@@ -1,0 +1,27 @@
+import React from 'react'
+import { createRoot } from 'react-dom/client'
+import { BrowserRouter } from 'react-router-dom'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import App from './App'
+import ErrorBoundary from './ErrorBoundary'
+import { LocaleProvider } from './locale'
+import { LocalWorkspaceProvider } from './localWorkspace'
+import './styles.css'
+import './motion.css'
+
+const queryClient = new QueryClient()
+createRoot(document.getElementById('root')!).render(
+  <React.StrictMode>
+    <LocaleProvider>
+      <LocalWorkspaceProvider>
+        <ErrorBoundary>
+          <QueryClientProvider client={queryClient}>
+            <BrowserRouter>
+              <App />
+            </BrowserRouter>
+          </QueryClientProvider>
+        </ErrorBoundary>
+      </LocalWorkspaceProvider>
+    </LocaleProvider>
+  </React.StrictMode>,
+)
