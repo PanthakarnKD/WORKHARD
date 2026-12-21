@@ -9,6 +9,8 @@ import { LocalWorkspaceProvider } from './localWorkspace'
 import './styles.css'
 import './motion.css'
 import './welcome.css'
+import './room.css'
+import './character.css'
 
 const queryClient = new QueryClient()
 createRoot(document.getElementById('root')!).render(

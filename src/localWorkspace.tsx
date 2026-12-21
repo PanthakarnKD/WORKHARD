@@ -1,5 +1,13 @@
 import { createContext, useContext, useState, type ReactNode } from 'react'
 import { z } from 'zod'
+import { furnitureCatalog } from './furnitureCatalog'
+import { defaultOutfit, outfitSchema, type Outfit } from './characterStyle'
+import {
+  initialRoomScene,
+  reconcileScene,
+  roomSceneSchema,
+  type RoomScene,
+} from './roomScene'
 
 const planSchema = z.enum(['member', 'gold'])
 export const animalSchema = z.enum([
@@ -32,6 +40,7 @@ const roomSchema = z.object({
   description: z.string(),
   createdAt: z.string(),
   memberIds: z.array(z.string()).default([]),
+  scene: roomSceneSchema.default(initialRoomScene),
 })
 const workspaceSchema = z.object({
   id: z.string(),
@@ -40,6 +49,8 @@ const workspaceSchema = z.object({
   rooms: z.array(roomSchema),
   plan: planSchema.default('member'),
   avatar: avatarSchema.default({ type: 'animal', animal: 'cat' }),
+  goldCoins: z.number().int().min(0).default(10000),
+  outfit: outfitSchema.default(defaultOutfit),
 })
 type Workspace = z.infer<typeof workspaceSchema>
 const STORAGE_KEY = 'workhard-local-workspace-v1'
@@ -59,6 +70,8 @@ function loadWorkspace(): { data: Workspace; persistent: boolean } {
     rooms: [],
     plan: 'member',
     avatar: { type: 'animal', animal: 'cat' },
+    goldCoins: 10000,
+    outfit: defaultOutfit,
   }
   try {
     const stored = localStorage.getItem(STORAGE_KEY)
@@ -78,12 +91,15 @@ type WorkspaceContextValue = {
   data: Workspace
   persistent: boolean
   setProfile: (nickname: string, avatar: Avatar) => void
+  setOutfit: (outfit: Outfit) => void
   setPlan: (plan: DemoPlan) => void
   addFriend: (id: string, nickname: string, plan?: DemoPlan) => boolean
   renameFriend: (id: string, nickname: string, plan?: DemoPlan) => void
   removeFriend: (id: string) => void
   createRoom: (name: string, description: string) => boolean
   updateRoomMembers: (roomId: string, ids: string[]) => boolean
+  updateRoomScene: (roomId: string, scene: RoomScene) => void
+  purchaseFurniture: (roomId: string, itemId: string) => boolean
 }
 const WorkspaceContext = createContext<WorkspaceContextValue | null>(null)
 
@@ -100,6 +116,54 @@ export function LocalWorkspaceProvider({ children }: { children: ReactNode }) {
   const { data } = state
   const value: WorkspaceContextValue = {
     data,
+    setOutfit: (outfit) =>
+      save({ ...data, outfit: outfitSchema.parse(outfit) }),
+    purchaseFurniture: (roomId, itemId) => {
+      const item = furnitureCatalog.find((entry) => entry.id === itemId)
+      const room = data.rooms.find((entry) => entry.id === roomId)
+      if (!item || !room || data.goldCoins < item.price) return false
+      const scene = room.scene
+      const id = uniqueId()
+      const next: RoomScene =
+        item.category === 'desk'
+          ? {
+              ...scene,
+              desks: [
+                ...scene.desks,
+                {
+                  id,
+                  style: item.style,
+                  occupant:
+                    room.memberIds.find(
+                      (member) =>
+                        !scene.desks.some((desk) => desk.occupant === member),
+                    ) ?? '',
+                  x: 12 + (scene.desks.length % 6) * 15,
+                  y: 15 + (Math.floor(scene.desks.length / 6) % 5) * 16,
+                },
+              ],
+            }
+          : {
+              ...scene,
+              decor: [
+                ...scene.decor,
+                {
+                  id,
+                  kind: item.kind,
+                  x: 25 + (scene.decor.length % 4) * 15,
+                  y: 75,
+                },
+              ],
+            }
+      save({
+        ...data,
+        goldCoins: data.goldCoins - item.price,
+        rooms: data.rooms.map((entry) =>
+          entry.id === roomId ? { ...entry, scene: next } : entry,
+        ),
+      })
+      return true
+    },
     persistent: state.persistent,
     setPlan: (plan) => save({ ...data, plan }),
     setProfile: (nickname, avatar) => save({ ...data, nickname, avatar }),
@@ -132,6 +196,10 @@ export function LocalWorkspaceProvider({ children }: { children: ReactNode }) {
         rooms: data.rooms.map((room) => ({
           ...room,
           memberIds: room.memberIds.filter((member) => member !== id),
+          scene: reconcileScene(
+            room.scene,
+            room.memberIds.filter((member) => member !== id),
+          ),
         })),
       }),
     createRoom: (name, description) => {
@@ -146,6 +214,7 @@ export function LocalWorkspaceProvider({ children }: { children: ReactNode }) {
             description,
             createdAt: new Date().toISOString(),
             memberIds: [],
+            scene: initialRoomScene(),
           },
         ],
       })
@@ -159,11 +228,32 @@ export function LocalWorkspaceProvider({ children }: { children: ReactNode }) {
       save({
         ...data,
         rooms: data.rooms.map((room) =>
-          room.id === roomId ? { ...room, memberIds: members } : room,
+          room.id === roomId
+            ? {
+                ...room,
+                memberIds: members,
+                scene: reconcileScene(room.scene, members),
+              }
+            : room,
         ),
       })
       return true
     },
+    updateRoomScene: (roomId, scene) =>
+      save({
+        ...data,
+        rooms: data.rooms.map((room) =>
+          room.id === roomId
+            ? {
+                ...room,
+                scene: reconcileScene(
+                  roomSceneSchema.parse(scene),
+                  room.memberIds,
+                ),
+              }
+            : room,
+        ),
+      }),
   }
   return (
     <WorkspaceContext.Provider value={value}>

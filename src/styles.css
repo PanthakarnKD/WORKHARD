@@ -1049,6 +1049,37 @@ h1 {
   align-items: center;
   gap: 10px;
 }
+.friends-link {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-height: 36px;
+  padding: 0 10px;
+  border: 1px solid #dce6f7;
+  border-radius: 11px;
+  background: #edf7f1;
+  color: #28734a;
+  text-decoration: none;
+  font-weight: 650;
+}
+.friends-link:hover,
+.friends-link.active {
+  background: #dcf3e5;
+}
+@media (max-width: 480px) {
+  .friends-link {
+    width: 36px;
+    padding: 0;
+  }
+  .friends-link span,
+  .topbar-title {
+    display: none;
+  }
+  .topbar-actions {
+    margin-left: auto;
+  }
+}
 .team-panel {
   width: 250px;
   flex-shrink: 0;

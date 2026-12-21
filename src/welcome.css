@@ -112,6 +112,22 @@
 .auth-card p {
   margin: 0;
 }
+.google-button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  border: 1px solid #d7dfec;
+  border-radius: 12px;
+  background: white;
+  color: #25324a;
+  padding: 11px 14px;
+  font-weight: 650;
+}
+.google-button:hover {
+  background: #f2f7ff;
+  border-color: #a8bfe9;
+}
 .auth-notice {
   color: #725418;
   background: #fff4d8;

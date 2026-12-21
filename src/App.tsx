@@ -29,6 +29,7 @@ import WelcomePage from './WelcomePage'
 const WorkspacePage = lazy(() => import('./WorkspacePage'))
 const FirebasePage = lazy(() => import('./FirebasePage'))
 const DemoAdminPage = lazy(() => import('./DemoAdminPage'))
+const RoomPage = lazy(() => import('./RoomPage'))
 const navigation = [
   {
     label: 'dashboard',
@@ -55,6 +56,10 @@ const navigation = [
   icon: typeof Bell
   color: string
 }[]
+
+const sidebarNavigation = navigation.filter(({ label }) =>
+  ['dashboard', 'tasks', 'rooms', 'notifications'].includes(label),
+)
 
 export default function App() {
   const [menuOpen, setMenuOpen] = useState(false)
@@ -121,21 +126,29 @@ export default function App() {
               transform: `translateY(${
                 Math.max(
                   0,
-                  navigation.findIndex(
-                    ({ path }) => path === location.pathname,
+                  sidebarNavigation.findIndex(
+                    ({ path }) =>
+                      path === location.pathname ||
+                      (path === '/rooms' &&
+                        location.pathname.startsWith('/rooms/')),
                   ),
                 ) * 58
               }px)`,
-              opacity: navigation.some(({ path }) => path === location.pathname)
+              opacity: sidebarNavigation.some(
+                ({ path }) =>
+                  path === location.pathname ||
+                  (path === '/rooms' &&
+                    location.pathname.startsWith('/rooms/')),
+              )
                 ? 1
                 : 0,
             }}
           />
-          {navigation.map(({ label, path, icon: Icon, color }) => (
+          {sidebarNavigation.map(({ label, path, icon: Icon, color }) => (
             <NavLink
               key={path}
               to={path}
-              end
+              end={path !== '/rooms'}
               aria-label={t(label)}
               title={t(label)}
               onClick={() => setMenuOpen(false)}
@@ -187,6 +200,15 @@ export default function App() {
           <span className="topbar-title">{t('workspace')}</span>
           <div className="topbar-actions">
             <NavLink
+              className="friends-link"
+              to="/friends"
+              aria-label={t('friends')}
+              title={t('friends')}
+            >
+              <UserRoundPlus size={19} />
+              <span>{t('friends')}</span>
+            </NavLink>
+            <NavLink
               className="icon-button"
               to="/"
               aria-label={t('exitDemo')}
@@ -235,6 +257,7 @@ export default function App() {
             }
           >
             <Routes>
+              <Route path="/rooms/:roomId" element={<RoomPage />} />
               {navigation.map(({ label, path, color }) => (
                 <Route
                   key={path}

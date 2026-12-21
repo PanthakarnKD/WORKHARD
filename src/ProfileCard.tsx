@@ -4,7 +4,9 @@ import { useLocale } from './locale'
 import { useLocalWorkspace, type Avatar } from './localWorkspace'
 import Modal from './Modal'
 import PlanBadge from './PlanBadge'
-import AnimalAvatar, { AnimalFace, animals } from './AnimalAvatar'
+import { AnimalFace, animals } from './AnimalAvatar'
+import Character from './Character'
+import DressUp from './DressUp'
 
 export default function ProfileCard() {
   const { t } = useLocale()
@@ -48,7 +50,19 @@ export default function ProfileCard() {
           title={t('editProfile')}
         >
           <span className="profile-avatar">
-            <AnimalAvatar avatar={data.avatar} />
+            <Character
+              animal={
+                data.avatar.type === 'animal' ? data.avatar.animal : 'cat'
+              }
+              outfit={data.outfit}
+            />
+            {data.avatar.type === 'photo' && (
+              <img
+                className="profile-photo-badge"
+                src={data.avatar.url}
+                alt=""
+              />
+            )}
           </span>
           <span className="profile-identity">
             <strong>{data.id}</strong>
@@ -65,6 +79,7 @@ export default function ProfileCard() {
             {t('onlineFriends')} <b>—</b>
           </span>
         </div>
+        <DressUp />
       </div>
       {editing && (
         <Modal

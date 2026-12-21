@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { Link } from 'react-router-dom'
 import { DoorOpen, UserRoundPlus, Pencil, Trash2 } from 'lucide-react'
 import { useLocale } from './locale'
 import { demoLimits, useLocalWorkspace, type DemoPlan } from './localWorkspace'
@@ -81,22 +82,31 @@ export default function LocalWorkspacePage({
           <div className="local-list">
             {data.rooms.map((room) => (
               <article className="local-item" key={room.id}>
-                <span className="shortcut-icon yellow">
-                  <DoorOpen size={21} />
-                </span>
-                <div>
-                  <h2>{room.name}</h2>
-                  {room.description && <p>{room.description}</p>}
-                  <small>
-                    {new Intl.DateTimeFormat(locale === 'th' ? 'th-TH' : 'en', {
-                      dateStyle: 'medium',
-                    }).format(new Date(room.createdAt))}
-                  </small>
-                  <p>
-                    {t('roomPeople')}: {room.memberIds.length} /{' '}
-                    {demoLimits[data.plan].people}
-                  </p>
-                </div>
+                <Link
+                  className="room-open"
+                  to={`/rooms/${room.id}`}
+                  aria-label={`${t('openRoom')} ${room.name}`}
+                >
+                  <span className="shortcut-icon yellow">
+                    <DoorOpen size={21} />
+                  </span>
+                  <div>
+                    <h2>{room.name}</h2>
+                    {room.description && <p>{room.description}</p>}
+                    <small>
+                      {new Intl.DateTimeFormat(
+                        locale === 'th' ? 'th-TH' : 'en',
+                        {
+                          dateStyle: 'medium',
+                        },
+                      ).format(new Date(room.createdAt))}
+                    </small>
+                    <p>
+                      {t('roomPeople')}: {room.memberIds.length} /{' '}
+                      {demoLimits[data.plan].people}
+                    </p>
+                  </div>
+                </Link>
                 <button
                   className="room-manage"
                   onClick={() => setSelectedRoom(room.id)}

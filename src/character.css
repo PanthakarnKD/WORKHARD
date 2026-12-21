@@ -1,0 +1,121 @@
+.dress-character {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+.profile-avatar:has(.dress-character) {
+  position: relative;
+  width: 42px;
+  height: 56px;
+  border-radius: 12px;
+  background: #e3ecff;
+}
+.profile-photo-badge {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  width: 17px;
+  height: 17px;
+  border: 1px solid white;
+  border-radius: 50%;
+  object-fit: cover;
+}
+.dress-up-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 9px;
+  color: #355b9c;
+  font-size: 12px;
+  font-weight: 650;
+  background: #e2ecff;
+  border-radius: 9px;
+  padding: 6px 9px;
+}
+.sidebar.collapsed .dress-up-trigger {
+  display: none;
+}
+.dress-preview {
+  display: grid;
+  place-items: center;
+  height: 175px;
+  margin: 12px 0;
+  border-radius: 16px;
+  background: #edf3ff;
+}
+.dress-preview .dress-character {
+  width: 105px;
+  height: 158px;
+}
+.dress-options fieldset {
+  border: 0;
+  margin: 12px 0;
+  padding: 0;
+}
+.dress-options legend {
+  color: #354766;
+  font-weight: 700;
+  margin-bottom: 7px;
+}
+.dress-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+}
+.dress-grid button {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  text-align: left;
+  padding: 8px;
+  border: 1px solid #dbe4f3;
+  border-radius: 9px;
+  background: white;
+  color: #3e4d67;
+  font-size: 12px;
+}
+.dress-grid button[aria-pressed='true'] {
+  border-color: #709cf0;
+  background: #e8f0ff;
+  box-shadow: inset 0 0 0 1px #709cf0;
+}
+.dress-grid i {
+  flex: 0 0 15px;
+  height: 15px;
+  border-radius: 50%;
+}
+.floor-worker {
+  width: 39px;
+  height: 58px;
+}
+.floor-worker .dress-character {
+  filter: drop-shadow(0 2px 1px #35435b30);
+}
+.walking .character-leg {
+  transform-box: fill-box;
+  transform-origin: center top;
+  animation: character-step 350ms ease-in-out infinite alternate;
+}
+.walking .leg-right {
+  animation-direction: alternate-reverse;
+}
+.walking .character-arms {
+  transform-box: fill-box;
+  transform-origin: center top;
+  animation: character-step 500ms ease-in-out infinite alternate-reverse;
+}
+@keyframes character-step {
+  from {
+    transform: rotate(-7deg);
+  }
+  to {
+    transform: rotate(7deg);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .walking .character-leg,
+  .walking .character-arms {
+    animation: none;
+  }
+}

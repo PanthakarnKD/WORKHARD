@@ -11,6 +11,7 @@ export default function WelcomePage() {
   const navigate = useNavigate()
   const [register, setRegister] = useState(false)
   const [selecting, setSelecting] = useState(false)
+  const [googleNotice, setGoogleNotice] = useState(false)
   const enter = (plan: DemoPlan) => {
     setPlan(plan)
     setSelecting(false)
@@ -81,6 +82,35 @@ export default function WelcomePage() {
           <p className="auth-notice" role="status">
             {t('accountUnavailable')}
           </p>
+          <button
+            className="google-button"
+            onClick={() => setGoogleNotice(true)}
+          >
+            <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">
+              <path
+                fill="#4285F4"
+                d="M21.6 12.23c0-.71-.06-1.39-.18-2.05H12v3.88h5.38a4.6 4.6 0 0 1-2 3.02v2.52h3.24c1.9-1.75 2.98-4.33 2.98-7.37Z"
+              />
+              <path
+                fill="#34A853"
+                d="M12 22c2.7 0 4.97-.9 6.62-2.4l-3.24-2.52a6.02 6.02 0 0 1-9.02-3.16H3.02v2.6A10 10 0 0 0 12 22Z"
+              />
+              <path
+                fill="#FBBC05"
+                d="M6.36 13.92a6 6 0 0 1 0-3.84v-2.6H3.02a10 10 0 0 0 0 9.04l3.34-2.6Z"
+              />
+              <path
+                fill="#EA4335"
+                d="M12 6.12c1.47 0 2.78.5 3.82 1.49l2.87-2.87A9.6 9.6 0 0 0 12 2a10 10 0 0 0-8.98 5.48l3.34 2.6A6 6 0 0 1 12 6.12Z"
+              />
+            </svg>
+            {t('continueGoogle')}
+          </button>
+          {googleNotice && (
+            <p className="auth-notice" role="status">
+              {t('googleUnavailable')}
+            </p>
+          )}
           <label>
             {t('email')}
             <input type="email" disabled placeholder="name@example.com" />
