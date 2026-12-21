@@ -8,6 +8,7 @@ import {
   Layers3,
 } from 'lucide-react'
 import { useLocale } from './locale'
+import GoldDashboard from './GoldDashboard'
 
 const shortcuts = [
   {
@@ -54,6 +55,7 @@ export default function WorkspacePage({
       <h1>{t(section)}</h1>
       {section === 'dashboard' && (
         <>
+          <GoldDashboard />
           <section className="welcome-panel">
             <div className="welcome-copy">
               <span className="welcome-label">WORKHARD</span>

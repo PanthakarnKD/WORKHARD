@@ -17,7 +17,7 @@ npm run build
 1. สร้าง repository บน GitHub ตามบัญชีที่ต้องการ แล้วส่ง commit จากเครื่องขึ้น repository เมื่อพร้อมเผยแพร่
 2. เปิด [Vercel](https://vercel.com/new) เลือก Import repository จาก GitHub
 3. เลือก Framework Preset เป็น Vite, Build Command เป็น `npm run build` และ Output Directory เป็น `dist`
-4. เพิ่มตัวแปร `VITE_FIREBASE_*` ทั้ง 6 รายการจาก `.env.example` ใน Project Settings → Environment Variables หากต้องการทดสอบ Firebase บนเว็บ
+4. เพิ่มตัวแปร `VITE_FIREBASE_*` ทั้ง 6 รายการจาก `.env.local` ใน Project Settings → Environment Variables หากต้องการทดสอบ Firebase บนเว็บ
 5. กด Deploy แล้วเปิด URL ที่ Vercel แสดง หากแก้ตัวแปรภายหลัง ให้สร้าง deployment ใหม่
 6. เปิด `/database` บน URL ที่เผยแพร่และกดทดสอบการเชื่อมต่อ
 

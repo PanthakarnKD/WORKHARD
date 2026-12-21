@@ -28,7 +28,7 @@ afterEach(() => {
 test('renders the workspace navigation and dashboard', async () => {
   render(
     <LocaleProvider>
-      <MemoryRouter>
+      <MemoryRouter initialEntries={['/dashboard']}>
         <TestApp />
       </MemoryRouter>
     </LocaleProvider>,
@@ -43,7 +43,7 @@ test('renders the workspace navigation and dashboard', async () => {
 test('switches to Thai and remembers the selection', async () => {
   render(
     <LocaleProvider>
-      <MemoryRouter>
+      <MemoryRouter initialEntries={['/dashboard']}>
         <TestApp />
       </MemoryRouter>
     </LocaleProvider>,
@@ -57,7 +57,7 @@ test('switches to Thai and remembers the selection', async () => {
 test('collapses navigation and opens the team panel', () => {
   render(
     <LocaleProvider>
-      <MemoryRouter>
+      <MemoryRouter initialEntries={['/dashboard']}>
         <TestApp />
       </MemoryRouter>
     </LocaleProvider>,
@@ -89,7 +89,7 @@ test('collapses navigation and opens the team panel', () => {
 test('adds click feedback and removes it after the animation', () => {
   render(
     <LocaleProvider>
-      <MemoryRouter>
+      <MemoryRouter initialEntries={['/dashboard']}>
         <TestApp />
       </MemoryRouter>
     </LocaleProvider>,
@@ -105,7 +105,7 @@ test('adds click feedback and removes it after the animation', () => {
 test('creates a local room and manages a friend nickname', () => {
   render(
     <LocaleProvider>
-      <MemoryRouter>
+      <MemoryRouter initialEntries={['/dashboard']}>
         <TestApp />
       </MemoryRouter>
     </LocaleProvider>,
@@ -139,7 +139,7 @@ test('creates a local room and manages a friend nickname', () => {
 test('saves a profile nickname', () => {
   render(
     <LocaleProvider>
-      <MemoryRouter>
+      <MemoryRouter initialEntries={['/dashboard']}>
         <TestApp />
       </MemoryRouter>
     </LocaleProvider>,
@@ -151,4 +151,111 @@ test('saves a profile nickname', () => {
   })
   fireEvent.click(screen.getByRole('button', { name: 'Save' }))
   expect(screen.getByText('Pase')).toBeTruthy()
+})
+
+test('saves an animal avatar on the device', () => {
+  render(
+    <LocaleProvider>
+      <MemoryRouter initialEntries={['/dashboard']}>
+        <TestApp />
+      </MemoryRouter>
+    </LocaleProvider>,
+  )
+  fireEvent.click(screen.getByRole('button', { name: 'EN' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Edit profile' }))
+  fireEvent.change(screen.getByLabelText('Nickname'), {
+    target: { value: 'Pase' },
+  })
+  fireEvent.click(screen.getByRole('button', { name: 'Bunny' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+  const saved = JSON.parse(
+    localStorage.getItem('workhard-local-workspace-v1') ?? '{}',
+  )
+  expect(saved.avatar).toEqual({ type: 'animal', animal: 'bunny' })
+})
+
+test('opens the Gold test workspace from the welcome page', async () => {
+  render(
+    <LocaleProvider>
+      <MemoryRouter>
+        <TestApp />
+      </MemoryRouter>
+    </LocaleProvider>,
+  )
+  fireEvent.click(screen.getByRole('button', { name: 'EN' }))
+  expect(screen.getByRole('heading', { name: 'Log in' })).toBeTruthy()
+  fireEvent.click(screen.getByRole('button', { name: 'Register' }))
+  expect(screen.getByRole('heading', { name: 'Register' })).toBeTruthy()
+  fireEvent.click(screen.getByRole('button', { name: 'Test app' }))
+  fireEvent.click(screen.getByRole('button', { name: /Gold Member/ }))
+  expect(
+    await screen.findByRole('heading', { name: 'Detailed dashboard' }),
+  ).toBeTruthy()
+  expect(screen.getByText('0 / 10')).toBeTruthy()
+})
+
+test('limits the Member test workspace to three rooms', () => {
+  render(
+    <LocaleProvider>
+      <MemoryRouter initialEntries={['/rooms']}>
+        <TestApp />
+      </MemoryRouter>
+    </LocaleProvider>,
+  )
+  fireEvent.click(screen.getByRole('button', { name: 'EN' }))
+  for (const name of ['One', 'Two', 'Three']) {
+    fireEvent.click(screen.getByRole('button', { name: 'Create room' }))
+    fireEvent.change(screen.getByLabelText('Room name'), {
+      target: { value: name },
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+  }
+  expect(
+    (screen.getByRole('button', { name: 'Create room' }) as HTMLButtonElement)
+      .disabled,
+  ).toBe(true)
+})
+
+test('enforces the Member room capacity in test mode', () => {
+  const friends = Array.from({ length: 8 }, (_, index) => ({
+    id: `WH-${index.toString(16).padStart(16, '0')}`,
+    nickname: `Friend ${index}`,
+    plan: 'member',
+  }))
+  localStorage.setItem(
+    'workhard-local-workspace-v1',
+    JSON.stringify({
+      id: 'WH-FFFFFFFFFFFFFFFF',
+      nickname: '',
+      plan: 'member',
+      friends,
+      rooms: [
+        {
+          id: 'ROOM-1',
+          name: 'Team',
+          description: '',
+          createdAt: '2026-01-01T00:00:00.000Z',
+          memberIds: [],
+        },
+      ],
+    }),
+  )
+  render(
+    <LocaleProvider>
+      <MemoryRouter initialEntries={['/rooms']}>
+        <TestApp />
+      </MemoryRouter>
+    </LocaleProvider>,
+  )
+  fireEvent.click(screen.getByRole('button', { name: 'EN' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Manage room members' }))
+  for (const friend of friends)
+    fireEvent.click(screen.getByRole('checkbox', { name: friend.nickname }))
+  fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+  expect(screen.getByRole('alert').textContent).toContain(
+    'Room capacity reached',
+  )
+  fireEvent.click(screen.getByRole('checkbox', { name: friends[0].nickname }))
+  fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+  expect(screen.getByText('People in room: 7 / 7')).toBeTruthy()
 })

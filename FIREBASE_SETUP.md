@@ -19,11 +19,7 @@
 | `VITE_FIREBASE_MESSAGING_SENDER_ID` | `messagingSenderId` |
 | `VITE_FIREBASE_APP_ID`              | `appId`             |
 
-ไฟล์ `.env.example` เป็นแม่แบบ หากยังไม่มี `.env.local` ให้คัดลอกด้วย PowerShell
-
-```powershell
-Copy-Item .env.example .env.local
-```
+หากยังไม่มี `.env.local` ให้สร้างไฟล์นี้ในโฟลเดอร์โครงการ แล้วเพิ่มตัวแปรทั้ง 6 รายการตามตาราง
 
 ใช้เฉพาะค่า Web app ของ Firebase ห้ามใส่ไฟล์ service account หรือ private key ในตัวแปร `VITE_` เพราะค่ากลุ่มนี้ถูกส่งไปยังเบราว์เซอร์
 

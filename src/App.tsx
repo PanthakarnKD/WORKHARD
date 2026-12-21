@@ -15,6 +15,8 @@ import {
   DoorOpen,
   UserRoundPlus,
   Database,
+  LogOut,
+  ClipboardList,
 } from 'lucide-react'
 import { useLocale, type MessageKey } from './locale'
 import { useSidebarWidth } from './useSidebarWidth'
@@ -22,11 +24,18 @@ import TeamPanel from './TeamPanel'
 import { useClickMotion } from './useClickMotion'
 import ProfileCard from './ProfileCard'
 import LocalWorkspacePage from './LocalWorkspacePage'
+import WelcomePage from './WelcomePage'
 
 const WorkspacePage = lazy(() => import('./WorkspacePage'))
 const FirebasePage = lazy(() => import('./FirebasePage'))
+const DemoAdminPage = lazy(() => import('./DemoAdminPage'))
 const navigation = [
-  { label: 'dashboard', path: '/', icon: LayoutDashboard, color: 'blue' },
+  {
+    label: 'dashboard',
+    path: '/dashboard',
+    icon: LayoutDashboard,
+    color: 'blue',
+  },
   { label: 'tasks', path: '/tasks', icon: ListTodo, color: 'coral' },
   { label: 'projects', path: '/projects', icon: FolderKanban, color: 'yellow' },
   { label: 'members', path: '/members', icon: Users, color: 'green' },
@@ -34,6 +43,12 @@ const navigation = [
   { label: 'friends', path: '/friends', icon: UserRoundPlus, color: 'green' },
   { label: 'notifications', path: '/notifications', icon: Bell, color: 'blue' },
   { label: 'database', path: '/database', icon: Database, color: 'blue' },
+  {
+    label: 'demoAdmin',
+    path: '/admin-preview',
+    icon: ClipboardList,
+    color: 'yellow',
+  },
 ] as const satisfies readonly {
   label: MessageKey
   path: string
@@ -49,6 +64,7 @@ export default function App() {
   const clickMotion = useClickMotion()
   const sidebar = useSidebarWidth()
   const { locale, setLocale, t } = useLocale()
+  if (location.pathname === '/') return <WelcomePage />
   return (
     <div className="app-shell" onClickCapture={clickMotion}>
       {menuOpen && (
@@ -119,7 +135,7 @@ export default function App() {
             <NavLink
               key={path}
               to={path}
-              end={path === '/'}
+              end
               aria-label={t(label)}
               title={t(label)}
               onClick={() => setMenuOpen(false)}
@@ -170,6 +186,14 @@ export default function App() {
           </button>
           <span className="topbar-title">{t('workspace')}</span>
           <div className="topbar-actions">
+            <NavLink
+              className="icon-button"
+              to="/"
+              aria-label={t('exitDemo')}
+              title={t('exitDemo')}
+            >
+              <LogOut size={18} />
+            </NavLink>
             <div
               className="language-switch"
               role="group"
@@ -216,7 +240,9 @@ export default function App() {
                   key={path}
                   path={path}
                   element={
-                    label === 'database' ? (
+                    label === 'demoAdmin' ? (
+                      <DemoAdminPage />
+                    ) : label === 'database' ? (
                       <FirebasePage />
                     ) : label === 'rooms' || label === 'friends' ? (
                       <LocalWorkspacePage section={label} />
@@ -231,7 +257,7 @@ export default function App() {
                 element={
                   <div className="content">
                     <h1>{t('notFound')}</h1>
-                    <NavLink to="/">{t('returnHome')}</NavLink>
+                    <NavLink to="/dashboard">{t('returnHome')}</NavLink>
                   </div>
                 }
               />

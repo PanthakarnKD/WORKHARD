@@ -1,12 +1,14 @@
 import { useState } from 'react'
 import { DoorOpen, UserRoundPlus, Pencil, Trash2 } from 'lucide-react'
 import { useLocale } from './locale'
-import { useLocalWorkspace } from './localWorkspace'
+import { demoLimits, useLocalWorkspace, type DemoPlan } from './localWorkspace'
 import Modal from './Modal'
+import PlanBadge from './PlanBadge'
+import RoomMembersModal from './RoomMembersModal'
 
 type Action =
   | { type: 'room' | 'friend' }
-  | { type: 'rename' | 'remove'; id: string; nickname: string }
+  | { type: 'rename' | 'remove'; id: string; nickname: string; plan: DemoPlan }
 
 export default function LocalWorkspacePage({
   section,
@@ -24,6 +26,7 @@ export default function LocalWorkspacePage({
   } = useLocalWorkspace()
   const [action, setAction] = useState<Action | null>(null)
   const [error, setError] = useState('')
+  const [selectedRoom, setSelectedRoom] = useState<string | null>(null)
   const open = (next: Action) => {
     setError('')
     setAction(next)
@@ -47,6 +50,10 @@ export default function LocalWorkspacePage({
         <h1>{t(section)}</h1>
         <button
           className="primary-action"
+          disabled={
+            section === 'rooms' &&
+            data.rooms.length >= demoLimits[data.plan].rooms
+          }
           onClick={() =>
             open({ type: section === 'rooms' ? 'room' : 'friend' })
           }
@@ -60,6 +67,10 @@ export default function LocalWorkspacePage({
         </button>
       </div>
       <p className="local-notice">{t('localNotice')}</p>
+      {section === 'rooms' &&
+        data.rooms.length >= demoLimits[data.plan].rooms && (
+          <p className="form-error">{t('roomLimit')}</p>
+        )}
       {!persistent && (
         <p className="form-error" role="alert">
           {t('storageWarning')}
@@ -81,7 +92,17 @@ export default function LocalWorkspacePage({
                       dateStyle: 'medium',
                     }).format(new Date(room.createdAt))}
                   </small>
+                  <p>
+                    {t('roomPeople')}: {room.memberIds.length} /{' '}
+                    {demoLimits[data.plan].people}
+                  </p>
                 </div>
+                <button
+                  className="room-manage"
+                  onClick={() => setSelectedRoom(room.id)}
+                >
+                  {t('managePeople')}
+                </button>
               </article>
             ))}
           </div>
@@ -106,6 +127,7 @@ export default function LocalWorkspacePage({
               <div className="local-item-copy">
                 <h2>{friend.nickname}</h2>
                 <small>{friend.id}</small>
+                <PlanBadge plan={friend.plan} />
               </div>
               <button
                 className="icon-button"
@@ -170,13 +192,24 @@ export default function LocalWorkspacePage({
                   setError(t('invalidId'))
                   return
                 }
-                if (action.type === 'room')
-                  createRoom(name, String(form.get('description') ?? '').trim())
-                if (action.type === 'friend' && !addFriend(id, name)) {
+                if (
+                  action.type === 'room' &&
+                  !createRoom(
+                    name,
+                    String(form.get('description') ?? '').trim(),
+                  )
+                ) {
+                  setError(t('roomLimit'))
+                  return
+                }
+                const plan: DemoPlan =
+                  form.get('plan') === 'gold' ? 'gold' : 'member'
+                if (action.type === 'friend' && !addFriend(id, name, plan)) {
                   setError(t('invalidFriend'))
                   return
                 }
-                if (action.type === 'rename') renameFriend(action.id, name)
+                if (action.type === 'rename')
+                  renameFriend(action.id, name, plan)
                 close()
               }}
             >
@@ -201,6 +234,20 @@ export default function LocalWorkspacePage({
                   <textarea name="description" maxLength={240} rows={3} />
                 </label>
               )}
+              {(action.type === 'friend' || action.type === 'rename') && (
+                <label>
+                  {t('plan')}
+                  <select
+                    name="plan"
+                    defaultValue={
+                      action.type === 'rename' ? action.plan : 'member'
+                    }
+                  >
+                    <option value="member">{t('memberPlan')}</option>
+                    <option value="gold">{t('goldPlan')}</option>
+                  </select>
+                </label>
+              )}
               {error && (
                 <p className="form-error" role="alert">
                   {error}
@@ -217,6 +264,12 @@ export default function LocalWorkspacePage({
             </form>
           )}
         </Modal>
+      )}
+      {selectedRoom && (
+        <RoomMembersModal
+          roomId={selectedRoom}
+          onClose={() => setSelectedRoom(null)}
+        />
       )}
     </div>
   )

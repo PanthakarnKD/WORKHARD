@@ -8,6 +8,7 @@ import { LocaleProvider } from './locale'
 import { LocalWorkspaceProvider } from './localWorkspace'
 import './styles.css'
 import './motion.css'
+import './welcome.css'
 
 const queryClient = new QueryClient()
 createRoot(document.getElementById('root')!).render(

@@ -1,18 +1,45 @@
 import { createContext, useContext, useState, type ReactNode } from 'react'
 import { z } from 'zod'
 
-const friendSchema = z.object({ id: z.string(), nickname: z.string() })
+const planSchema = z.enum(['member', 'gold'])
+export const animalSchema = z.enum([
+  'cat',
+  'bunny',
+  'bear',
+  'fox',
+  'panda',
+  'dog',
+])
+export type Animal = z.infer<typeof animalSchema>
+const avatarSchema = z.discriminatedUnion('type', [
+  z.object({ type: z.literal('animal'), animal: animalSchema }),
+  z.object({ type: z.literal('photo'), url: z.string().url() }),
+])
+export type Avatar = z.infer<typeof avatarSchema>
+export type DemoPlan = z.infer<typeof planSchema>
+export const demoLimits = {
+  member: { rooms: 3, people: 7 },
+  gold: { rooms: 10, people: 30 },
+} as const
+const friendSchema = z.object({
+  id: z.string(),
+  nickname: z.string(),
+  plan: planSchema.default('member'),
+})
 const roomSchema = z.object({
   id: z.string(),
   name: z.string(),
   description: z.string(),
   createdAt: z.string(),
+  memberIds: z.array(z.string()).default([]),
 })
 const workspaceSchema = z.object({
   id: z.string(),
   nickname: z.string(),
   friends: z.array(friendSchema),
   rooms: z.array(roomSchema),
+  plan: planSchema.default('member'),
+  avatar: avatarSchema.default({ type: 'animal', animal: 'cat' }),
 })
 type Workspace = z.infer<typeof workspaceSchema>
 const STORAGE_KEY = 'workhard-local-workspace-v1'
@@ -30,6 +57,8 @@ function loadWorkspace(): { data: Workspace; persistent: boolean } {
     nickname: '',
     friends: [],
     rooms: [],
+    plan: 'member',
+    avatar: { type: 'animal', animal: 'cat' },
   }
   try {
     const stored = localStorage.getItem(STORAGE_KEY)
@@ -48,11 +77,13 @@ function loadWorkspace(): { data: Workspace; persistent: boolean } {
 type WorkspaceContextValue = {
   data: Workspace
   persistent: boolean
-  setNickname: (nickname: string) => void
-  addFriend: (id: string, nickname: string) => boolean
-  renameFriend: (id: string, nickname: string) => void
+  setProfile: (nickname: string, avatar: Avatar) => void
+  setPlan: (plan: DemoPlan) => void
+  addFriend: (id: string, nickname: string, plan?: DemoPlan) => boolean
+  renameFriend: (id: string, nickname: string, plan?: DemoPlan) => void
   removeFriend: (id: string) => void
-  createRoom: (name: string, description: string) => void
+  createRoom: (name: string, description: string) => boolean
+  updateRoomMembers: (roomId: string, ids: string[]) => boolean
 }
 const WorkspaceContext = createContext<WorkspaceContextValue | null>(null)
 
@@ -70,8 +101,9 @@ export function LocalWorkspaceProvider({ children }: { children: ReactNode }) {
   const value: WorkspaceContextValue = {
     data,
     persistent: state.persistent,
-    setNickname: (nickname) => save({ ...data, nickname }),
-    addFriend: (id, nickname) => {
+    setPlan: (plan) => save({ ...data, plan }),
+    setProfile: (nickname, avatar) => save({ ...data, nickname, avatar }),
+    addFriend: (id, nickname, plan = 'member') => {
       const normalized = id.trim().toUpperCase()
       if (
         normalized === data.id ||
@@ -80,23 +112,30 @@ export function LocalWorkspaceProvider({ children }: { children: ReactNode }) {
         return false
       save({
         ...data,
-        friends: [...data.friends, { id: normalized, nickname }],
+        friends: [...data.friends, { id: normalized, nickname, plan }],
       })
       return true
     },
-    renameFriend: (id, nickname) =>
+    renameFriend: (id, nickname, plan) =>
       save({
         ...data,
         friends: data.friends.map((friend) =>
-          friend.id === id ? { ...friend, nickname } : friend,
+          friend.id === id
+            ? { ...friend, nickname, plan: plan ?? friend.plan }
+            : friend,
         ),
       }),
     removeFriend: (id) =>
       save({
         ...data,
         friends: data.friends.filter((friend) => friend.id !== id),
+        rooms: data.rooms.map((room) => ({
+          ...room,
+          memberIds: room.memberIds.filter((member) => member !== id),
+        })),
       }),
-    createRoom: (name, description) =>
+    createRoom: (name, description) => {
+      if (data.rooms.length >= demoLimits[data.plan].rooms) return false
       save({
         ...data,
         rooms: [
@@ -106,9 +145,25 @@ export function LocalWorkspaceProvider({ children }: { children: ReactNode }) {
             name,
             description,
             createdAt: new Date().toISOString(),
+            memberIds: [],
           },
         ],
-      }),
+      })
+      return true
+    },
+    updateRoomMembers: (roomId, ids) => {
+      const members = [...new Set(ids)].filter((id) =>
+        data.friends.some((friend) => friend.id === id),
+      )
+      if (members.length > demoLimits[data.plan].people) return false
+      save({
+        ...data,
+        rooms: data.rooms.map((room) =>
+          room.id === roomId ? { ...room, memberIds: members } : room,
+        ),
+      })
+      return true
+    },
   }
   return (
     <WorkspaceContext.Provider value={value}>

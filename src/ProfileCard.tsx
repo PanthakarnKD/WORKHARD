@@ -1,14 +1,35 @@
-import { useState } from 'react'
-import { Pencil, UserRound, Copy } from 'lucide-react'
+import { useEffect, useState } from 'react'
+import { Pencil, Copy } from 'lucide-react'
 import { useLocale } from './locale'
-import { useLocalWorkspace } from './localWorkspace'
+import { useLocalWorkspace, type Avatar } from './localWorkspace'
 import Modal from './Modal'
+import PlanBadge from './PlanBadge'
+import AnimalAvatar, { AnimalFace, animals } from './AnimalAvatar'
 
 export default function ProfileCard() {
   const { t } = useLocale()
-  const { data, setNickname, persistent } = useLocalWorkspace()
+  const { data, setProfile, persistent } = useLocalWorkspace()
   const [editing, setEditing] = useState(false)
+  const [avatar, setAvatar] = useState<Avatar>(data.avatar)
+  const [file, setFile] = useState<File | null>(null)
+  const [preview, setPreview] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
   const [copyMessage, setCopyMessage] = useState('')
+  useEffect(
+    () => () => {
+      if (preview) URL.revokeObjectURL(preview)
+    },
+    [preview],
+  )
+  const open = () => {
+    setAvatar(data.avatar)
+    setFile(null)
+    setPreview('')
+    setError('')
+    setCopyMessage('')
+    setEditing(true)
+  }
   const copyId = async () => {
     try {
       await navigator.clipboard.writeText(data.id)
@@ -22,19 +43,17 @@ export default function ProfileCard() {
       <div className="profile-card">
         <button
           className="profile-edit"
-          onClick={() => {
-            setCopyMessage('')
-            setEditing(true)
-          }}
+          onClick={open}
           aria-label={t('editProfile')}
           title={t('editProfile')}
         >
           <span className="profile-avatar">
-            <UserRound size={20} />
+            <AnimalAvatar avatar={data.avatar} />
           </span>
           <span className="profile-identity">
             <strong>{data.id}</strong>
             <small>{data.nickname || t('setNickname')}</small>
+            <PlanBadge plan={data.plan} />
           </span>
           <Pencil className="profile-pencil" size={14} />
         </button>
@@ -48,7 +67,12 @@ export default function ProfileCard() {
         </div>
       </div>
       {editing && (
-        <Modal title={t('editProfile')} onClose={() => setEditing(false)}>
+        <Modal
+          title={t('editProfile')}
+          onClose={() => {
+            if (!busy) setEditing(false)
+          }}
+        >
           <p className="modal-note">{t('localNotice')}</p>
           {!persistent && (
             <p className="form-error" role="alert">
@@ -67,13 +91,30 @@ export default function ProfileCard() {
           </div>
           {copyMessage && <p role="status">{copyMessage}</p>}
           <form
-            onSubmit={(event) => {
+            onSubmit={async (event) => {
               event.preventDefault()
-              const form = new FormData(event.currentTarget)
-              const name = String(form.get('nickname') ?? '').trim()
-              if (name) {
-                setNickname(name)
+              const name = String(
+                new FormData(event.currentTarget).get('nickname') ?? '',
+              ).trim()
+              if (!name) return
+              setBusy(true)
+              setError('')
+              try {
+                let selected = avatar
+                if (file) {
+                  const { uploadProfilePhoto } =
+                    await import('./lib/firebase/storage')
+                  selected = {
+                    type: 'photo',
+                    url: await uploadProfilePhoto(data.id, file),
+                  }
+                }
+                setProfile(name, selected)
                 setEditing(false)
+              } catch {
+                setError(t('photoError'))
+              } finally {
+                setBusy(false)
               }
             }}
           >
@@ -86,12 +127,74 @@ export default function ProfileCard() {
                 maxLength={40}
               />
             </label>
+            <div>
+              <p className="avatar-label">{t('chooseAvatar')}</p>
+              <div className="avatar-options">
+                {animals.map((animal) => (
+                  <button
+                    type="button"
+                    key={animal}
+                    className="avatar-option"
+                    aria-label={t(animal)}
+                    aria-pressed={
+                      !file &&
+                      avatar.type === 'animal' &&
+                      avatar.animal === animal
+                    }
+                    onClick={() => {
+                      setAvatar({ type: 'animal', animal })
+                      setFile(null)
+                      setPreview('')
+                      setError('')
+                    }}
+                  >
+                    <AnimalFace animal={animal} />
+                  </button>
+                ))}
+              </div>
+            </div>
+            <label>
+              {t('uploadPhoto')}
+              <input
+                type="file"
+                accept="image/jpeg,image/png,image/webp"
+                disabled={busy}
+                onChange={(event) => {
+                  const selected = event.target.files?.[0]
+                  if (!selected) return
+                  if (
+                    !['image/jpeg', 'image/png', 'image/webp'].includes(
+                      selected.type,
+                    ) ||
+                    selected.size > 5 * 1024 * 1024
+                  ) {
+                    setError(t('imageError'))
+                    event.target.value = ''
+                    return
+                  }
+                  setFile(selected)
+                  setPreview(URL.createObjectURL(selected))
+                  setError('')
+                }}
+              />
+            </label>
+            {preview && <img className="photo-preview" src={preview} alt="" />}
+            <p className="modal-note">{t('photoNote')}</p>
+            {error && (
+              <p className="form-error" role="alert">
+                {error}
+              </p>
+            )}
             <div className="form-actions">
-              <button type="button" onClick={() => setEditing(false)}>
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => setEditing(false)}
+              >
                 {t('cancel')}
               </button>
-              <button className="primary-action" type="submit">
-                {t('save')}
+              <button className="primary-action" type="submit" disabled={busy}>
+                {t(busy ? 'loading' : 'save')}
               </button>
             </div>
           </form>
