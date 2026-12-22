@@ -1,13 +1,28 @@
-import { useRef, useState, type CSSProperties, type PointerEvent } from 'react'
+import {
+  useEffect,
+  useRef,
+  useState,
+  type CSSProperties,
+  type PointerEvent,
+} from 'react'
 import { useLocale } from './locale'
 import type { RoomScene } from './roomScene'
 import type { DeskStyle, DecorKind } from './furnitureCatalog'
 import Character from './Character'
-import type { Animal } from './localWorkspace'
-import { defaultOutfit, type Outfit } from './characterStyle'
+import {
+  defaultOutfit,
+  type Outfit,
+  type CharacterGender,
+} from './characterStyle'
 
-type Person = { id: string; name: string; animal?: Animal; outfit?: Outfit }
+type Person = {
+  id: string
+  name: string
+  gender?: CharacterGender
+  outfit?: Outfit
+}
 type Drag = { id: string; x: number; y: number }
+type FloorAction = 'sitAtDesk' | 'drinkingCoffee'
 
 function DecorArt({ kind }: { kind: DecorKind }) {
   if (kind === 'coffeeTable')
@@ -138,6 +153,32 @@ export default function RoomFloor({
   const floor = useRef<HTMLDivElement>(null)
   const drag = useRef<Drag | null>(null)
   const [moving, setMoving] = useState<Drag | null>(null)
+  const [destination, setDestination] = useState<{
+    x: number
+    y: number
+  } | null>(null)
+  const [walking, setWalking] = useState(false)
+  const [activity, setActivity] = useState<FloorAction | null>(null)
+  const walkTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
+  useEffect(
+    () => () => {
+      if (walkTimer.current) clearTimeout(walkTimer.current)
+    },
+    [],
+  )
+  const walkTo = (x: number, y: number, action: FloorAction | null = null) => {
+    setDestination({
+      x: Math.max(4, Math.min(96, x)),
+      y: Math.max(6, Math.min(94, y)),
+    })
+    setWalking(true)
+    setActivity(null)
+    if (walkTimer.current) clearTimeout(walkTimer.current)
+    walkTimer.current = setTimeout(() => {
+      setWalking(false)
+      setActivity(action)
+    }, 750)
+  }
   const clamp = (n: number) => Math.max(9, Math.min(91, n))
   const move = (event: PointerEvent<HTMLButtonElement>) => {
     if (!drag.current || !floor.current) return
@@ -159,7 +200,7 @@ export default function RoomFloor({
     const current = moving?.id === item.id ? moving : item
     return { left: `${current.x}%`, top: `${current.y}%` }
   }
-  const controls = (item: Drag) => ({
+  const controls = (item: Drag, action?: FloorAction) => ({
     onPointerDown: (event: PointerEvent<HTMLButtonElement>) => {
       if (!editing) return
       event.currentTarget.setPointerCapture(event.pointerId)
@@ -175,6 +216,7 @@ export default function RoomFloor({
     },
     onClick: () => {
       if (editing) onSelect(item.id)
+      else if (action) walkTo(item.x, item.y + 7, action)
     },
     onKeyDown: (event: React.KeyboardEvent<HTMLButtonElement>) => {
       if (!editing) return
@@ -203,15 +245,56 @@ export default function RoomFloor({
     }
   return (
     <div className="room-floor-scroll">
-      <div className={`room-floor ${editing ? 'editing' : ''}`} ref={floor}>
+      <div
+        className={`room-floor ${editing ? 'editing' : ''}`}
+        ref={floor}
+        role="region"
+        aria-label={t('moveOnFloor')}
+        tabIndex={editing ? -1 : 0}
+        onClick={(event) => {
+          if (
+            editing ||
+            (event.target as HTMLElement).closest('.floor-item') ||
+            !floor.current
+          )
+            return
+          const rect = floor.current.getBoundingClientRect()
+          if (!rect.width || !rect.height) return
+          walkTo(
+            ((event.clientX - rect.left) / rect.width) * 100,
+            ((event.clientY - rect.top) / rect.height) * 100,
+          )
+        }}
+        onKeyDown={(event) => {
+          if (editing || event.target !== event.currentTarget) return
+          const delta: Record<string, [number, number]> = {
+            ArrowLeft: [-5, 0],
+            ArrowRight: [5, 0],
+            ArrowUp: [0, -5],
+            ArrowDown: [0, 5],
+          }
+          const direction = delta[event.key]
+          if (!direction) return
+          event.preventDefault()
+          const current = destination ?? deskFor('owner', 0)
+          walkTo(current.x + direction[0], current.y + direction[1])
+        }}
+      >
         {scene.decor.map((item) => (
           <button
             key={item.id}
             className={`floor-item floor-decor ${item.kind} ${selected === item.id && editing ? 'selected' : ''}`}
             style={position(item)}
-            {...controls(item)}
-            aria-label={`${t(item.kind)} · ${t('moveItem')}`}
-            tabIndex={editing ? 0 : -1}
+            {...controls(
+              item,
+              item.kind === 'coffeeTable' ? 'drinkingCoffee' : undefined,
+            )}
+            aria-label={
+              item.kind === 'coffeeTable' && !editing
+                ? t('drinkingCoffee')
+                : `${t(item.kind)} · ${t('moveItem')}`
+            }
+            tabIndex={editing || item.kind === 'coffeeTable' ? 0 : -1}
           >
             <DecorArt kind={item.kind} />
           </button>
@@ -221,35 +304,35 @@ export default function RoomFloor({
             key={desk.id}
             className={`floor-item floor-desk ${selected === desk.id && editing ? 'selected' : ''}`}
             style={position(desk)}
-            {...controls(desk)}
-            aria-label={`${t('assignDesk')} ${desk.id}`}
-            tabIndex={editing ? 0 : -1}
+            {...controls(desk, 'sitAtDesk')}
+            aria-label={
+              editing ? `${t('assignDesk')} ${desk.id}` : t('sitAtDesk')
+            }
+            tabIndex={0}
           >
             <DeskArt style={desk.style} />
           </button>
         ))}
         {people.map((person, index) => {
-          const spot = deskFor(person.id, index)
+          const spot =
+            person.id === 'owner' && destination
+              ? destination
+              : deskFor(person.id, index)
           return (
             <div
-              className="floor-worker"
+              className={`floor-worker ${person.id === 'owner' ? 'owner-worker ' + (activity ?? '') : ''}`}
               key={person.id}
               style={
                 {
-                  left: `${Math.max(5, spot.x - 7)}%`,
-                  top: `${Math.min(95, spot.y + 10)}%`,
+                  left: `${Math.max(5, spot.x - (person.id === 'owner' && destination ? 0 : 7))}%`,
+                  top: `${Math.min(95, spot.y + (person.id === 'owner' && destination ? 0 : 10))}%`,
                   '--worker-delay': `${-index * 0.8}s`,
                   '--walk-x': `${spot.x > 65 ? -32 : 32}px`,
                 } as CSSProperties
               }
             >
               <Character
-                animal={
-                  person.animal ??
-                  (['cat', 'bunny', 'bear', 'fox', 'panda', 'dog'] as const)[
-                    index % 6
-                  ]
-                }
+                gender={person.gender ?? (index % 2 ? 'female' : 'male')}
                 outfit={
                   person.outfit ?? {
                     ...defaultOutfit,
@@ -257,9 +340,14 @@ export default function RoomFloor({
                     bottom: index % 10,
                   }
                 }
-                walking
+                walking={person.id === 'owner' ? walking : true}
               />
               <span>{person.name}</span>
+              {person.id === 'owner' && activity === 'drinkingCoffee' && (
+                <b className="coffee-cup" aria-hidden="true">
+                  ☕
+                </b>
+              )}
             </div>
           )
         })}

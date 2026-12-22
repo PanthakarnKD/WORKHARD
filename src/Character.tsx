@@ -1,18 +1,17 @@
-import { AnimalFace } from './AnimalAvatar'
 import {
   bottomStyles,
   hatStyles,
   topStyles,
   type Outfit,
+  type CharacterGender,
 } from './characterStyle'
-import type { Animal } from './localWorkspace'
 
 export default function Character({
-  animal,
+  gender,
   outfit,
   walking = false,
 }: {
-  animal: Animal
+  gender: CharacterGender
   outfit: Outfit
   walking?: boolean
 }) {
@@ -125,9 +124,34 @@ export default function Character({
       {top.detail === 'badge' && (
         <path d="m61 82 5 2-1 6-4 2-4-2-1-6z" fill="#f3cf78" />
       )}
-      <svg x="16" y="15" width="68" height="64" viewBox="0 0 64 64">
-        <AnimalFace animal={animal} />
-      </svg>
+      {gender === 'female' && (
+        <path
+          d="M25 40q-2-28 25-28t25 28l5 34q-12 8-30 0-18 8-30 0z"
+          fill="#62404a"
+        />
+      )}
+      <circle cx="27" cy="49" r="6" fill="#e7b591" />
+      <circle cx="73" cy="49" r="6" fill="#e7b591" />
+      <path d="M43 65h14v13q-7 6-14 0z" fill="#d89c78" />
+      <ellipse cx="50" cy="46" rx="24" ry="27" fill="#edbe9b" />
+      <path
+        d="M26 45q-5-30 22-32 30-2 27 31-10-5-17-20-11 15-32 21z"
+        fill={gender === 'female' ? '#62404a' : '#493a43'}
+      />
+      {gender === 'female' && (
+        <path d="M29 38q-5 20 3 28-13-7-10-27z" fill="#62404a" />
+      )}
+      <ellipse cx="40" cy="48" rx="2.4" ry="3.4" fill="#40343b" />
+      <ellipse cx="60" cy="48" rx="2.4" ry="3.4" fill="#40343b" />
+      <ellipse cx="34" cy="55" rx="4" ry="2.5" fill="#e39485" />
+      <ellipse cx="66" cy="55" rx="4" ry="2.5" fill="#e39485" />
+      <path
+        d="M44 59q6 6 12 0"
+        fill="none"
+        stroke="#a56862"
+        strokeWidth="2"
+        strokeLinecap="round"
+      />
       {hat?.shape === 'cap' && (
         <g fill={hat.color}>
           <path d="M26 35q1-23 24-24 22 0 24 24z" />

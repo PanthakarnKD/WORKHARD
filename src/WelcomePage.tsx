@@ -4,18 +4,24 @@ import { Crown, FlaskConical, Globe, UserRound } from 'lucide-react'
 import { useLocale } from './locale'
 import { demoLimits, useLocalWorkspace, type DemoPlan } from './localWorkspace'
 import Modal from './Modal'
+import Character from './Character'
+import type { CharacterGender } from './characterStyle'
+import ChristmasTree from './ChristmasTree'
 
 export default function WelcomePage() {
   const { locale, setLocale, t } = useLocale()
-  const { setPlan } = useLocalWorkspace()
+  const { data, setPlan } = useLocalWorkspace()
   const navigate = useNavigate()
   const [register, setRegister] = useState(false)
   const [selecting, setSelecting] = useState(false)
   const [googleNotice, setGoogleNotice] = useState(false)
+  const [chosenPlan, setChosenPlan] = useState<DemoPlan | null>(null)
+  const [gender, setGender] = useState<CharacterGender>(data.gender)
   const enter = (plan: DemoPlan) => {
-    setPlan(plan)
+    setPlan(plan, gender)
     setSelecting(false)
-    navigate('/dashboard')
+    setChosenPlan(null)
+    navigate('/')
   }
   return (
     <div className="welcome-screen">
@@ -59,12 +65,7 @@ export default function WelcomePage() {
           <span className="welcome-label">WORKHARD</span>
           <h1>{t('welcomeTitle')}</h1>
           <p>{t('welcomeIntro')}</p>
-          <div className="hero-tiles" aria-hidden="true">
-            <i />
-            <i />
-            <i />
-            <i />
-          </div>
+          <ChristmasTree />
         </section>
         <section className="auth-card">
           <div className="auth-tabs">
@@ -130,7 +131,7 @@ export default function WelcomePage() {
           </div>
         </section>
       </main>
-      {selecting && (
+      {selecting && !chosenPlan && (
         <Modal title={t('choosePlan')} onClose={() => setSelecting(false)}>
           <p className="modal-note">{t('demoNotice')}</p>
           <div className="plan-options">
@@ -138,7 +139,10 @@ export default function WelcomePage() {
               <button
                 key={plan}
                 className={`plan-option ${plan}`}
-                onClick={() => enter(plan)}
+                onClick={() => {
+                  setChosenPlan(plan)
+                  setGender(data.gender)
+                }}
               >
                 <span className="plan-icon">
                   {plan === 'gold' ? (
@@ -159,6 +163,38 @@ export default function WelcomePage() {
                 </span>
               </button>
             ))}
+          </div>
+        </Modal>
+      )}
+      {selecting && chosenPlan && (
+        <Modal
+          title={t('chooseCharacter')}
+          onClose={() => {
+            setSelecting(false)
+            setChosenPlan(null)
+          }}
+        >
+          <div className="gender-options">
+            {(['female', 'male'] as const).map((option) => (
+              <button
+                key={option}
+                type="button"
+                aria-pressed={gender === option}
+                onClick={() => setGender(option)}
+              >
+                <Character gender={option} outfit={data.outfit} />
+                {t(option)}
+              </button>
+            ))}
+          </div>
+          <div className="form-actions">
+            <button onClick={() => setChosenPlan(null)}>{t('cancel')}</button>
+            <button
+              className="primary-action"
+              onClick={() => enter(chosenPlan)}
+            >
+              {t('continue')}
+            </button>
           </div>
         </Modal>
       )}

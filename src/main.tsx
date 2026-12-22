@@ -11,6 +11,7 @@ import './motion.css'
 import './welcome.css'
 import './room.css'
 import './character.css'
+import './christmas.css'
 
 const queryClient = new QueryClient()
 createRoot(document.getElementById('root')!).render(

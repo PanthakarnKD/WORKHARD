@@ -17,7 +17,6 @@ export default function DressUp() {
   const [open, setOpen] = useState(false)
   const [draft, setDraft] = useState<Outfit>(data.outfit)
   const close = useCallback(() => setOpen(false), [])
-  const animal = data.avatar.type === 'animal' ? data.avatar.animal : 'cat'
   const label = (name: readonly [string, string]) =>
     name[locale === 'th' ? 1 : 0]
   return (
@@ -34,7 +33,7 @@ export default function DressUp() {
       {open && (
         <Modal title={t('dressUp')} onClose={close}>
           <div className="dress-preview">
-            <Character animal={animal} outfit={draft} />
+            <Character gender={data.gender} outfit={draft} />
           </div>
           <div className="dress-options">
             <fieldset>

@@ -1,5 +1,5 @@
 import { lazy, Suspense, useState } from 'react'
-import { NavLink, Route, Routes, useLocation } from 'react-router-dom'
+import { Link, NavLink, Route, Routes, useLocation } from 'react-router-dom'
 import {
   LayoutDashboard,
   FolderKanban,
@@ -25,6 +25,9 @@ import { useClickMotion } from './useClickMotion'
 import ProfileCard from './ProfileCard'
 import LocalWorkspacePage from './LocalWorkspacePage'
 import WelcomePage from './WelcomePage'
+import ChristmasAtmosphere from './ChristmasAtmosphere'
+import HolidayNavIcon from './HolidayNavIcon'
+import { useLocalWorkspace } from './localWorkspace'
 
 const WorkspacePage = lazy(() => import('./WorkspacePage'))
 const FirebasePage = lazy(() => import('./FirebasePage'))
@@ -65,236 +68,285 @@ export default function App() {
   const [menuOpen, setMenuOpen] = useState(false)
   const [resizing, setResizing] = useState(false)
   const [teamOpen, setTeamOpen] = useState(() => window.innerWidth >= 1200)
+  const [roomsOpen, setRoomsOpen] = useState(false)
+  const { data } = useLocalWorkspace()
   const location = useLocation()
   const clickMotion = useClickMotion()
   const sidebar = useSidebarWidth()
   const { locale, setLocale, t } = useLocale()
-  if (location.pathname === '/') return <WelcomePage />
+  if (location.pathname === '/welcome')
+    return (
+      <>
+        <ChristmasAtmosphere />
+        <WelcomePage />
+      </>
+    )
   return (
-    <div className="app-shell" onClickCapture={clickMotion}>
-      {menuOpen && (
-        <button
-          className="backdrop"
-          aria-label={t('closeNavigation')}
-          onClick={() => setMenuOpen(false)}
-        />
-      )}
-      <aside
-        className={`sidebar ${menuOpen ? 'open' : ''} ${sidebar.collapsed ? 'collapsed' : ''} ${resizing ? 'resizing' : ''}`}
-        style={{ width: sidebar.width }}
-      >
-        <div className="brand">
-          <span className="brand-mark" aria-hidden="true">
-            <i />
-            <i />
-            <i />
-            <i />
-          </span>
-          <span className="brand-name">
-            <strong>WORKHARD</strong>
-            <small>by pasework</small>
-          </span>
+    <>
+      <ChristmasAtmosphere />
+      <div className="app-shell" onClickCapture={clickMotion}>
+        {menuOpen && (
           <button
-            className="close-menu"
-            onClick={() => setMenuOpen(false)}
+            className="backdrop"
             aria-label={t('closeNavigation')}
-          >
-            <X size={20} />
-          </button>
-        </div>
-        <ProfileCard />
-        <button
-          className="sidebar-toggle"
-          onClick={sidebar.toggle}
-          aria-label={t(
-            sidebar.collapsed ? 'expandSidebar' : 'collapseSidebar',
-          )}
-          title={t(sidebar.collapsed ? 'expandSidebar' : 'collapseSidebar')}
-        >
-          {sidebar.collapsed ? (
-            <PanelLeftOpen size={19} />
-          ) : (
-            <PanelLeftClose size={19} />
-          )}
-        </button>
-        <div className="nav-caption">{t('workspace')}</div>
-        <nav aria-label={t('navigation')}>
-          <span
-            className="nav-selection"
-            aria-hidden="true"
-            style={{
-              transform: `translateY(${
-                Math.max(
-                  0,
-                  sidebarNavigation.findIndex(
-                    ({ path }) =>
-                      path === location.pathname ||
-                      (path === '/rooms' &&
-                        location.pathname.startsWith('/rooms/')),
-                  ),
-                ) * 58
-              }px)`,
-              opacity: sidebarNavigation.some(
-                ({ path }) =>
-                  path === location.pathname ||
-                  (path === '/rooms' &&
-                    location.pathname.startsWith('/rooms/')),
-              )
-                ? 1
-                : 0,
-            }}
+            onClick={() => setMenuOpen(false)}
           />
-          {sidebarNavigation.map(({ label, path, icon: Icon, color }) => (
-            <NavLink
-              key={path}
-              to={path}
-              end={path !== '/rooms'}
-              aria-label={t(label)}
-              title={t(label)}
-              onClick={() => setMenuOpen(false)}
-            >
-              <span className={`nav-icon ${color}`}>
-                <Icon size={19} />
-              </span>
-              <span>{t(label)}</span>
-            </NavLink>
-          ))}
-        </nav>
-        <div className="sidebar-footer">
-          <span className="footer-dots" aria-hidden="true">
-            <i />
-            <i />
-            <i />
-            <i />
-          </span>{' '}
-          WORKHARD
-        </div>
-        <div
-          className="sidebar-resizer"
-          role="separator"
-          aria-orientation="vertical"
-          aria-label={t('resizeSidebar')}
-          aria-valuemin={sidebar.min}
-          aria-valuemax={sidebar.max}
-          aria-valuenow={sidebar.width}
-          tabIndex={0}
-          onPointerDown={(event) => {
-            event.currentTarget.setPointerCapture(event.pointerId)
-            setResizing(true)
-          }}
-          onLostPointerCapture={() => setResizing(false)}
-          onPointerMove={sidebar.onPointerMove}
-          onKeyDown={sidebar.onKeyDown}
-          onDoubleClick={sidebar.toggle}
-        />
-      </aside>
-      <main className="main-area">
-        <header className="topbar">
-          <button
-            className="menu-button"
-            onClick={() => setMenuOpen(true)}
-            aria-label={t('openNavigation')}
-          >
-            <Menu size={21} />
-          </button>
-          <span className="topbar-title">{t('workspace')}</span>
-          <div className="topbar-actions">
-            <NavLink
-              className="friends-link"
-              to="/friends"
-              aria-label={t('friends')}
-              title={t('friends')}
-            >
-              <UserRoundPlus size={19} />
-              <span>{t('friends')}</span>
-            </NavLink>
-            <NavLink
-              className="icon-button"
-              to="/"
-              aria-label={t('exitDemo')}
-              title={t('exitDemo')}
-            >
-              <LogOut size={18} />
-            </NavLink>
-            <div
-              className="language-switch"
-              role="group"
-              aria-label={t('language')}
-            >
-              <Globe size={17} aria-hidden="true" />
-              <button
-                lang="th"
-                aria-pressed={locale === 'th'}
-                onClick={() => setLocale('th')}
-              >
-                ไทย
-              </button>
-              <button
-                lang="en"
-                aria-pressed={locale === 'en'}
-                onClick={() => setLocale('en')}
-              >
-                EN
-              </button>
-            </div>
+        )}
+        <aside
+          className={`sidebar ${menuOpen ? 'open' : ''} ${sidebar.collapsed ? 'collapsed' : ''} ${resizing ? 'resizing' : ''}`}
+          style={{ width: sidebar.width }}
+        >
+          <div className="brand">
+            <span className="brand-mark" aria-hidden="true">
+              <i />
+              <i />
+              <i />
+              <i />
+            </span>
+            <span className="brand-name">
+              <strong>WORKHARD</strong>
+              <small>by pasework</small>
+            </span>
             <button
-              className="icon-button team-toggle"
-              onClick={() => setTeamOpen(!teamOpen)}
-              aria-expanded={teamOpen}
-              aria-label={t(teamOpen ? 'hideTeam' : 'showTeam')}
-              title={t(teamOpen ? 'hideTeam' : 'showTeam')}
+              className="close-menu"
+              onClick={() => setMenuOpen(false)}
+              aria-label={t('closeNavigation')}
             >
-              <PanelRight size={20} />
+              <X size={20} />
             </button>
           </div>
-        </header>
-        <div key={location.pathname} className="route-motion">
-          <Suspense
-            fallback={
-              <div className="content" role="status">
-                {t('loading')}
-              </div>
-            }
+          <ProfileCard />
+          <button
+            className="sidebar-toggle"
+            onClick={sidebar.toggle}
+            aria-label={t(
+              sidebar.collapsed ? 'expandSidebar' : 'collapseSidebar',
+            )}
+            title={t(sidebar.collapsed ? 'expandSidebar' : 'collapseSidebar')}
           >
-            <Routes>
-              <Route path="/rooms/:roomId" element={<RoomPage />} />
-              {navigation.map(({ label, path, color }) => (
-                <Route
+            {sidebar.collapsed ? (
+              <PanelLeftOpen size={19} />
+            ) : (
+              <PanelLeftClose size={19} />
+            )}
+          </button>
+          <div className="nav-caption">{t('workspace')}</div>
+          <nav aria-label={t('navigation')}>
+            {sidebarNavigation.map(({ label, path, color }) =>
+              label === 'rooms' ? (
+                <div className="work-zone-nav" key={path}>
+                  <NavLink
+                    to={path}
+                    end={false}
+                    className={({ isActive }) =>
+                      isActive || location.pathname === '/' ? 'active' : ''
+                    }
+                    aria-label={t('workZone')}
+                    aria-expanded={roomsOpen}
+                    onClick={() => {
+                      if (sidebar.collapsed) sidebar.toggle()
+                      setRoomsOpen(!roomsOpen)
+                    }}
+                  >
+                    <span className={'nav-icon ' + color}>
+                      <HolidayNavIcon name={label} />
+                    </span>
+                    <span>{t('workZone')}</span>
+                    <span
+                      className={
+                        'zone-chevron ' + (roomsOpen ? 'expanded' : '')
+                      }
+                    >
+                      ⌄
+                    </span>
+                  </NavLink>
+                  <div
+                    className={
+                      'zone-dropdown ' +
+                      (roomsOpen && !sidebar.collapsed ? 'expanded' : '')
+                    }
+                    inert={!roomsOpen || sidebar.collapsed}
+                    aria-hidden={!roomsOpen || sidebar.collapsed}
+                  >
+                    <div>
+                      {data.rooms.map((room) => (
+                        <Link
+                          key={room.id}
+                          to={'/rooms/' + room.id}
+                          onClick={() => setMenuOpen(false)}
+                        >
+                          <DoorOpen size={15} /> {room.name}
+                        </Link>
+                      ))}
+                      <Link
+                        to="/rooms?create=1"
+                        onClick={() => setMenuOpen(false)}
+                      >
+                        ＋ {t('createRoom')}
+                      </Link>
+                    </div>
+                  </div>
+                </div>
+              ) : (
+                <NavLink
                   key={path}
-                  path={path}
+                  to={path}
+                  end
+                  aria-label={t(label)}
+                  title={t(label)}
+                  onClick={() => setMenuOpen(false)}
+                >
+                  <span className={`nav-icon ${color}`}>
+                    <HolidayNavIcon name={label} />
+                  </span>
+                  <span>{t(label)}</span>
+                </NavLink>
+              ),
+            )}
+          </nav>
+          <div className="sidebar-footer">
+            <span className="footer-dots" aria-hidden="true">
+              <i />
+              <i />
+              <i />
+              <i />
+            </span>{' '}
+            WORKHARD
+          </div>
+          <div
+            className="sidebar-resizer"
+            role="separator"
+            aria-orientation="vertical"
+            aria-label={t('resizeSidebar')}
+            aria-valuemin={sidebar.min}
+            aria-valuemax={sidebar.max}
+            aria-valuenow={sidebar.width}
+            tabIndex={0}
+            onPointerDown={(event) => {
+              event.currentTarget.setPointerCapture(event.pointerId)
+              setResizing(true)
+            }}
+            onLostPointerCapture={() => setResizing(false)}
+            onPointerMove={sidebar.onPointerMove}
+            onKeyDown={sidebar.onKeyDown}
+            onDoubleClick={sidebar.toggle}
+          />
+        </aside>
+        <main className="main-area">
+          <header className="topbar">
+            <button
+              className="menu-button"
+              onClick={() => setMenuOpen(true)}
+              aria-label={t('openNavigation')}
+            >
+              <Menu size={21} />
+            </button>
+            <span className="topbar-title">{t('workspace')}</span>
+            <div className="topbar-actions">
+              <NavLink
+                className="friends-link"
+                to="/friends"
+                aria-label={t('friends')}
+                title={t('friends')}
+              >
+                <UserRoundPlus size={19} />
+                <span>{t('friends')}</span>
+              </NavLink>
+              <NavLink
+                className="icon-button"
+                to="/welcome"
+                aria-label={t('exitDemo')}
+                title={t('exitDemo')}
+              >
+                <LogOut size={18} />
+              </NavLink>
+              <div
+                className="language-switch"
+                role="group"
+                aria-label={t('language')}
+              >
+                <Globe size={17} aria-hidden="true" />
+                <button
+                  lang="th"
+                  aria-pressed={locale === 'th'}
+                  onClick={() => setLocale('th')}
+                >
+                  ไทย
+                </button>
+                <button
+                  lang="en"
+                  aria-pressed={locale === 'en'}
+                  onClick={() => setLocale('en')}
+                >
+                  EN
+                </button>
+              </div>
+              <button
+                className="icon-button team-toggle"
+                onClick={() => setTeamOpen(!teamOpen)}
+                aria-expanded={teamOpen}
+                aria-label={t(teamOpen ? 'hideTeam' : 'showTeam')}
+                title={t(teamOpen ? 'hideTeam' : 'showTeam')}
+              >
+                <PanelRight size={20} />
+              </button>
+            </div>
+          </header>
+          <div
+            key={location.pathname + location.search}
+            className="route-motion"
+          >
+            <Suspense
+              fallback={
+                <div className="content" role="status">
+                  {t('loading')}
+                </div>
+              }
+            >
+              <Routes>
+                <Route
+                  path="/"
+                  element={<LocalWorkspacePage section="rooms" />}
+                />
+                <Route path="/rooms/:roomId" element={<RoomPage />} />
+                {navigation.map(({ label, path, color }) => (
+                  <Route
+                    key={path}
+                    path={path}
+                    element={
+                      label === 'demoAdmin' ? (
+                        <DemoAdminPage />
+                      ) : label === 'database' ? (
+                        <FirebasePage />
+                      ) : label === 'rooms' || label === 'friends' ? (
+                        <LocalWorkspacePage section={label} />
+                      ) : (
+                        <WorkspacePage section={label} color={color} />
+                      )
+                    }
+                  />
+                ))}
+                <Route
+                  path="*"
                   element={
-                    label === 'demoAdmin' ? (
-                      <DemoAdminPage />
-                    ) : label === 'database' ? (
-                      <FirebasePage />
-                    ) : label === 'rooms' || label === 'friends' ? (
-                      <LocalWorkspacePage section={label} />
-                    ) : (
-                      <WorkspacePage section={label} color={color} />
-                    )
+                    <div className="content">
+                      <h1>{t('notFound')}</h1>
+                      <NavLink to="/dashboard">{t('returnHome')}</NavLink>
+                    </div>
                   }
                 />
-              ))}
-              <Route
-                path="*"
-                element={
-                  <div className="content">
-                    <h1>{t('notFound')}</h1>
-                    <NavLink to="/dashboard">{t('returnHome')}</NavLink>
-                  </div>
-                }
-              />
-            </Routes>
-          </Suspense>
+              </Routes>
+            </Suspense>
+          </div>
+        </main>
+        <div
+          className={`team-drawer ${teamOpen ? 'visible' : ''}`}
+          aria-hidden={!teamOpen}
+          inert={!teamOpen}
+        >
+          <TeamPanel onClose={() => setTeamOpen(false)} />
         </div>
-      </main>
-      <div
-        className={`team-drawer ${teamOpen ? 'visible' : ''}`}
-        aria-hidden={!teamOpen}
-        inert={!teamOpen}
-      >
-        <TeamPanel onClose={() => setTeamOpen(false)} />
       </div>
-    </div>
+    </>
   )
 }

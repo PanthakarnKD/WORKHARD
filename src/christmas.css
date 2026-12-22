@@ -1,0 +1,414 @@
+:root {
+  --holiday-red: #bd3e48;
+  --holiday-green: #27765b;
+  --holiday-gold: #a96e18;
+  --holiday-ice: #e7f3ff;
+}
+body {
+  background: #f3f8fb;
+}
+.app-shell,
+.welcome-screen {
+  background: #f3f8fb;
+}
+.sidebar {
+  background: #fffaf6;
+  border-color: #e7dcd1;
+}
+.topbar,
+.welcome-header {
+  position: relative;
+  background: #fffdf8;
+  border-color: #d9e7df;
+}
+.topbar::before,
+.welcome-header::before {
+  content: '';
+  position: absolute;
+  inset: 0 0 auto;
+  height: 5px;
+  background: repeating-linear-gradient(
+    110deg,
+    #3d9272 0 18px,
+    #f5cd70 18px 25px,
+    #d35c60 25px 43px,
+    #edf7ff 43px 49px
+  );
+  pointer-events: none;
+}
+.topbar::after,
+.welcome-header::after {
+  content: '';
+  position: absolute;
+  top: 5px;
+  left: 12%;
+  width: min(36%, 220px);
+  height: 8px;
+  background:
+    radial-gradient(circle at 5px 3px, #e27b70 0 2.5px, transparent 3px) 0 0 /
+      30px 8px repeat-x,
+    radial-gradient(circle at 15px 5px, #e8b84f 0 2.5px, transparent 3px) 0 0 /
+      30px 8px repeat-x,
+    radial-gradient(circle at 25px 3px, #6aae8b 0 2.5px, transparent 3px) 0 0 /
+      30px 8px repeat-x;
+  pointer-events: none;
+}
+.brand-mark {
+  position: relative;
+}
+.brand-mark::after {
+  content: '';
+  position: absolute;
+  width: 17px;
+  height: 11px;
+  top: -7px;
+  right: -3px;
+  background: #d74c53;
+  border-bottom: 3px solid #fff7e9;
+  border-radius: 13px 8px 2px 2px;
+  transform: rotate(22deg);
+}
+.brand-name strong {
+  color: #22684f;
+}
+.welcome-hero {
+  background: #e4f2ff;
+  border-color: #bfd9ed;
+  position: relative;
+}
+.christmas-tree {
+  display: block;
+  width: min(100%, 340px);
+  margin: 12px auto 0;
+}
+.auth-card,
+.gold-dashboard,
+.empty-card,
+.room-detail-card,
+.room-editor,
+.local-item,
+.shop-card {
+  border-color: #d6e5df;
+}
+.empty-card,
+.room-detail-card,
+.room-editor,
+.local-item,
+.auth-card {
+  box-shadow: 0 4px 14px #27634e0d;
+}
+nav a.active,
+.nav-selection {
+  background: #e1f2e8;
+  color: #216b50;
+}
+nav a:hover,
+.room-actions button:hover {
+  background: #edf8f0;
+}
+.primary-action,
+.retry-button {
+  background: #28785d;
+  color: white;
+}
+.primary-action:hover,
+.retry-button:hover {
+  background: #20654d;
+}
+.language-switch button[aria-pressed='true'],
+.auth-tabs button[aria-pressed='true'] {
+  color: #216b50;
+}
+.profile-card,
+.dress-preview,
+.shop-card {
+  background: #eef8f4;
+}
+.profile-card {
+  border-color: #d3e8db;
+}
+.room-floor {
+  border-color: #b8d9e9;
+}
+.room-floor.editing {
+  border-color: #82bca5;
+}
+/* Colored icon accents remain legible on the light surfaces. */
+svg.lucide {
+  stroke: #397b63;
+}
+svg.lucide-bell,
+svg.lucide-crown,
+svg.lucide-coins,
+svg.lucide-clipboard-list {
+  stroke: #a9701d;
+}
+svg.lucide-list-todo,
+svg.lucide-pencil,
+svg.lucide-log-out,
+svg.lucide-trash-2 {
+  stroke: #bd4852;
+}
+svg.lucide-layout-dashboard,
+svg.lucide-globe,
+svg.lucide-database,
+svg.lucide-panel-right {
+  stroke: #397ab3;
+}
+.nav-icon {
+  border-radius: 10px;
+}
+.nav-icon svg:not(.lucide) {
+  filter: drop-shadow(0 1px 1px #6e584026);
+  transition: transform 180ms ease;
+}
+nav a:hover .nav-icon svg:not(.lucide) {
+  transform: rotate(-8deg) scale(1.08);
+}
+.nav-icon.blue {
+  background: #dceeff;
+  color: #397ab3;
+}
+.nav-icon.coral {
+  background: #ffe3dd;
+  color: #bd4852;
+}
+.nav-icon.yellow {
+  background: #fff0c6;
+  color: #a9701d;
+}
+.nav-icon.green {
+  background: #dff3e5;
+  color: #397b63;
+}
+.auth-icon,
+.plan-icon,
+.empty-icon,
+.shortcut-icon,
+.team-heading-icon {
+  border-radius: 14px;
+}
+.auth-icon,
+.empty-icon {
+  background: #e1f1e6;
+  color: #27765b;
+}
+.coin-balance,
+.shop-price {
+  color: #946311;
+}
+.modal-card {
+  border: 1px solid #d4e7dc;
+  background: #fffefa;
+}
+.modal-heading h2,
+.section-heading h1 {
+  color: #234e43;
+}
+.plan-option.gold,
+.gold-dashboard {
+  border-color: #e8c66d;
+  background: #fff9e8;
+}
+.room-actions button,
+.room-manage,
+.test-entry button,
+.dress-up-trigger {
+  border-color: #cce3d4;
+  background: #e8f5eb;
+  color: #28684f;
+}
+.shop-card button,
+.dress-grid button[aria-pressed='true'] {
+  background: #e4f3e9;
+  color: #28684f;
+  border-color: #8bc2a4;
+}
+.sidebar-footer::after {
+  content: '✦';
+  color: #b98125;
+  margin-left: 6px;
+}
+.christmas-atmosphere {
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+  z-index: 7;
+  pointer-events: none;
+  user-select: none;
+}
+.snowfall {
+  position: absolute;
+  inset: 0;
+  opacity: 0.42;
+}
+.snowfall i {
+  position: absolute;
+  top: -12px;
+  width: var(--size);
+  height: var(--size);
+  border-radius: 50%;
+  background: #fff;
+  box-shadow:
+    0 0 3px #85b6d9,
+    0 0 1px #508ab7;
+  animation: snow-fall var(--duration) linear var(--delay) infinite;
+}
+@keyframes snow-fall {
+  from {
+    transform: translate(0, -12px);
+  }
+  to {
+    transform: translate(var(--drift), calc(100vh + 24px));
+  }
+}
+.sleigh-flight {
+  pointer-events: auto;
+  border: 0;
+  padding: 0;
+  background: transparent;
+  position: absolute;
+  top: 5px;
+  left: 0;
+  width: 125px;
+  height: 41px;
+  opacity: 0.88;
+  animation: sleigh-flight 44s linear infinite;
+}
+.sleigh-flight:focus-visible {
+  outline: 2px solid #397b63;
+  border-radius: 9px;
+}
+.falling-gift {
+  position: absolute;
+  pointer-events: auto;
+  border: 1px solid #e6bc6d;
+  border-radius: 12px;
+  padding: 5px 8px;
+  background: #fff6db;
+  font-size: 25px;
+  box-shadow: 0 3px 9px #745a3b30;
+  animation: gift-drop 900ms ease-in both;
+}
+@keyframes gift-drop {
+  from {
+    transform: translate(-50%, -65vh) rotate(-20deg);
+    opacity: 0;
+  }
+  to {
+    transform: translate(-50%, 0) rotate(0);
+    opacity: 1;
+  }
+}
+.gift-message:not(:empty) {
+  position: absolute;
+  right: 16px;
+  bottom: 16px;
+  background: #fff4d3;
+  color: #765116;
+  border: 1px solid #e4c376;
+  border-radius: 12px;
+  padding: 9px 14px;
+  font-weight: 650;
+}
+.sidebar nav a.active,
+.sidebar nav a.active:hover {
+  background: #e1f2e8;
+  color: #216b50;
+}
+.profile-identity strong {
+  font-size: 14px;
+  font-weight: 750;
+  color: #234e43;
+}
+.profile-identity small {
+  font-size: 10px;
+  color: #68778a;
+}
+.zone-chevron {
+  margin-left: auto;
+  transition: transform 220ms ease;
+}
+.zone-chevron.expanded {
+  transform: rotate(180deg);
+}
+.zone-dropdown {
+  display: grid;
+  grid-template-rows: 0fr;
+  opacity: 0;
+  transition:
+    grid-template-rows 240ms ease,
+    opacity 180ms ease;
+}
+.zone-dropdown.expanded {
+  grid-template-rows: 1fr;
+  opacity: 1;
+}
+.zone-dropdown > div {
+  overflow: hidden;
+  padding-left: 13px;
+}
+.sidebar nav .zone-dropdown a {
+  padding: 8px 10px;
+  margin: 2px 0;
+  font-size: 13px;
+  color: #39705b;
+}
+.sidebar.collapsed .zone-chevron {
+  display: none;
+}
+.sleigh-art {
+  width: 100%;
+  height: 100%;
+  animation: sleigh-turn 44s linear infinite;
+  filter: drop-shadow(0 2px 2px #456b7c35);
+}
+@keyframes sleigh-flight {
+  0% {
+    transform: translate(-140px, 0);
+  }
+  25% {
+    transform: translate(50vw, 4px);
+  }
+  50% {
+    transform: translate(calc(100vw + 10px), 0);
+  }
+  75% {
+    transform: translate(50vw, 6px);
+  }
+  100% {
+    transform: translate(-140px, 0);
+  }
+}
+@keyframes sleigh-turn {
+  0%,
+  49.9% {
+    transform: scaleX(1);
+  }
+  50%,
+  100% {
+    transform: scaleX(-1);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .falling-gift {
+    animation: none;
+    transform: translateX(-50%);
+  }
+  .zone-dropdown,
+  .zone-chevron {
+    transition: none;
+  }
+  .snowfall i {
+    animation: none;
+    display: none;
+  }
+  .sleigh-flight,
+  .sleigh-art {
+    animation: none;
+  }
+  .sleigh-flight {
+    left: auto;
+    right: 12px;
+  }
+}

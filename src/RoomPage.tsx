@@ -47,8 +47,7 @@ function RoomInterior({ room }: { room: Room }) {
     {
       id: 'owner',
       name: data.nickname || t('owner'),
-      animal:
-        data.avatar.type === 'animal' ? data.avatar.animal : ('cat' as const),
+      gender: data.gender,
       outfit: data.outfit,
     },
     ...members.map((friend) => ({ id: friend.id, name: friend.nickname })),

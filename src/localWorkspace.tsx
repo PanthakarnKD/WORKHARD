@@ -1,7 +1,21 @@
-import { createContext, useContext, useState, type ReactNode } from 'react'
+import {
+  createContext,
+  useContext,
+  useEffect,
+  useState,
+  type ReactNode,
+} from 'react'
 import { z } from 'zod'
 import { furnitureCatalog } from './furnitureCatalog'
-import { defaultOutfit, outfitSchema, type Outfit } from './characterStyle'
+import {
+  defaultOutfit,
+  outfitSchema,
+  genderSchema,
+  workStatusSchema,
+  type Outfit,
+  type CharacterGender,
+  type WorkStatus,
+} from './characterStyle'
 import {
   initialRoomScene,
   reconcileScene,
@@ -33,6 +47,7 @@ const friendSchema = z.object({
   id: z.string(),
   nickname: z.string(),
   plan: planSchema.default('member'),
+  status: z.object({ value: workStatusSchema, date: z.string() }).optional(),
 })
 const roomSchema = z.object({
   id: z.string(),
@@ -51,6 +66,11 @@ const workspaceSchema = z.object({
   avatar: avatarSchema.default({ type: 'animal', animal: 'cat' }),
   goldCoins: z.number().int().min(0).default(10000),
   outfit: outfitSchema.default(defaultOutfit),
+  gender: genderSchema.default('male'),
+  status: z
+    .object({ value: workStatusSchema, date: z.string() })
+    .nullable()
+    .default(null),
 })
 type Workspace = z.infer<typeof workspaceSchema>
 const STORAGE_KEY = 'workhard-local-workspace-v1'
@@ -72,6 +92,8 @@ function loadWorkspace(): { data: Workspace; persistent: boolean } {
     avatar: { type: 'animal', animal: 'cat' },
     goldCoins: 10000,
     outfit: defaultOutfit,
+    gender: 'male',
+    status: null,
   }
   try {
     const stored = localStorage.getItem(STORAGE_KEY)
@@ -90,9 +112,15 @@ function loadWorkspace(): { data: Workspace; persistent: boolean } {
 type WorkspaceContextValue = {
   data: Workspace
   persistent: boolean
-  setProfile: (nickname: string, avatar: Avatar) => void
+  setProfile: (
+    nickname: string,
+    avatar: Avatar,
+    gender?: CharacterGender,
+  ) => void
   setOutfit: (outfit: Outfit) => void
-  setPlan: (plan: DemoPlan) => void
+  setGender: (gender: CharacterGender) => void
+  setWorkStatus: (status: WorkStatus) => void
+  setPlan: (plan: DemoPlan, gender?: CharacterGender) => void
   addFriend: (id: string, nickname: string, plan?: DemoPlan) => boolean
   renameFriend: (id: string, nickname: string, plan?: DemoPlan) => void
   removeFriend: (id: string) => void
@@ -100,11 +128,26 @@ type WorkspaceContextValue = {
   updateRoomMembers: (roomId: string, ids: string[]) => boolean
   updateRoomScene: (roomId: string, scene: RoomScene) => void
   purchaseFurniture: (roomId: string, itemId: string) => boolean
+  collectGift: (coins: 25 | 50 | 100) => void
 }
 const WorkspaceContext = createContext<WorkspaceContextValue | null>(null)
 
 export function LocalWorkspaceProvider({ children }: { children: ReactNode }) {
   const [state, setState] = useState(loadWorkspace)
+  useEffect(() => {
+    const sync = (event: StorageEvent) => {
+      if (event.key === STORAGE_KEY && event.newValue) {
+        try {
+          const parsed = workspaceSchema.safeParse(JSON.parse(event.newValue))
+          if (parsed.success) setState({ data: parsed.data, persistent: true })
+        } catch {
+          // Ignore incomplete data written by another tab.
+        }
+      }
+    }
+    window.addEventListener('storage', sync)
+    return () => window.removeEventListener('storage', sync)
+  }, [])
   const save = (data: Workspace) => {
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(data))
@@ -116,6 +159,15 @@ export function LocalWorkspaceProvider({ children }: { children: ReactNode }) {
   const { data } = state
   const value: WorkspaceContextValue = {
     data,
+    collectGift: (coins) =>
+      save({ ...data, goldCoins: data.goldCoins + coins }),
+    setGender: (gender) =>
+      save({ ...data, gender: genderSchema.parse(gender) }),
+    setWorkStatus: (value) => {
+      const now = new Date()
+      const date = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`
+      save({ ...data, status: { value: workStatusSchema.parse(value), date } })
+    },
     setOutfit: (outfit) =>
       save({ ...data, outfit: outfitSchema.parse(outfit) }),
     purchaseFurniture: (roomId, itemId) => {
@@ -165,8 +217,9 @@ export function LocalWorkspaceProvider({ children }: { children: ReactNode }) {
       return true
     },
     persistent: state.persistent,
-    setPlan: (plan) => save({ ...data, plan }),
-    setProfile: (nickname, avatar) => save({ ...data, nickname, avatar }),
+    setPlan: (plan, gender = data.gender) => save({ ...data, plan, gender }),
+    setProfile: (nickname, avatar, gender = data.gender) =>
+      save({ ...data, nickname, avatar, gender }),
     addFriend: (id, nickname, plan = 'member') => {
       const normalized = id.trim().toUpperCase()
       if (

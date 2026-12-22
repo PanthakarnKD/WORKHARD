@@ -5,6 +5,7 @@ import {
   cleanup,
   fireEvent,
   within,
+  waitFor,
 } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, expect, test } from 'vitest'
@@ -25,6 +26,28 @@ afterEach(() => {
   localStorage.clear()
 })
 
+test('opens Work zone first and collects a Santa gift', () => {
+  render(
+    <LocaleProvider>
+      <MemoryRouter>
+        <TestApp />
+      </MemoryRouter>
+    </LocaleProvider>,
+  )
+  fireEvent.click(screen.getByRole('button', { name: 'EN' }))
+  expect(screen.getByRole('heading', { name: 'Work zone' })).toBeTruthy()
+  fireEvent.click(screen.getByRole('link', { name: 'Work zone' }))
+  expect(screen.getByRole('link', { name: /Create room/ })).toBeTruthy()
+  fireEvent.click(
+    screen.getByRole('button', { name: 'Click Santa for a gift' }),
+  )
+  fireEvent.click(screen.getByRole('button', { name: 'Collect gift' }))
+  const saved = JSON.parse(
+    localStorage.getItem('workhard-local-workspace-v1') ?? '{}',
+  )
+  expect([10025, 10050, 10100]).toContain(saved.goldCoins)
+})
+
 test('saves a character outfit from the profile', () => {
   render(
     <LocaleProvider>
@@ -34,6 +57,7 @@ test('saves a character outfit from the profile', () => {
     </LocaleProvider>,
   )
   fireEvent.click(screen.getByRole('button', { name: 'EN' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Edit profile' }))
   fireEvent.click(screen.getByRole('button', { name: 'Dress up' }))
   const dialog = screen.getByRole('dialog', { name: 'Dress up' })
   fireEvent.click(within(dialog).getByRole('button', { name: 'Mint polo' }))
@@ -150,7 +174,7 @@ test('creates a local room and manages a friend nickname', () => {
     </LocaleProvider>,
   )
   fireEvent.click(screen.getByRole('button', { name: 'EN' }))
-  fireEvent.click(screen.getByRole('link', { name: 'Work rooms' }))
+  fireEvent.click(screen.getByRole('link', { name: 'Work zone' }))
   fireEvent.click(screen.getByRole('button', { name: 'Create room' }))
   fireEvent.change(screen.getByLabelText('Room name'), {
     target: { value: 'Design' },
@@ -192,7 +216,7 @@ test('saves a profile nickname', () => {
   expect(screen.getByText('Pase')).toBeTruthy()
 })
 
-test('saves an animal avatar on the device', () => {
+test('saves a human character and work status on the device', () => {
   render(
     <LocaleProvider>
       <MemoryRouter initialEntries={['/dashboard']}>
@@ -205,18 +229,25 @@ test('saves an animal avatar on the device', () => {
   fireEvent.change(screen.getByLabelText('Nickname'), {
     target: { value: 'Pase' },
   })
-  fireEvent.click(screen.getByRole('button', { name: 'Bunny' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Woman' }))
   fireEvent.click(screen.getByRole('button', { name: 'Save' }))
   const saved = JSON.parse(
     localStorage.getItem('workhard-local-workspace-v1') ?? '{}',
   )
-  expect(saved.avatar).toEqual({ type: 'animal', animal: 'bunny' })
+  expect(saved.gender).toBe('female')
+  fireEvent.change(screen.getByLabelText('Today’s work status'), {
+    target: { value: 'working' },
+  })
+  const updated = JSON.parse(
+    localStorage.getItem('workhard-local-workspace-v1') ?? '{}',
+  )
+  expect(updated.status.value).toBe('working')
 })
 
 test('opens the Gold test workspace from the welcome page', async () => {
   render(
     <LocaleProvider>
-      <MemoryRouter>
+      <MemoryRouter initialEntries={['/welcome']}>
         <TestApp />
       </MemoryRouter>
     </LocaleProvider>,
@@ -227,16 +258,19 @@ test('opens the Gold test workspace from the welcome page', async () => {
   expect(screen.getByRole('heading', { name: 'Register' })).toBeTruthy()
   fireEvent.click(screen.getByRole('button', { name: 'Test app' }))
   fireEvent.click(screen.getByRole('button', { name: /Gold Member/ }))
-  expect(
-    await screen.findByRole('heading', { name: 'Detailed dashboard' }),
-  ).toBeTruthy()
-  expect(screen.getByText('0 / 10')).toBeTruthy()
+  fireEvent.click(screen.getByRole('button', { name: 'Woman' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Continue' }))
+  expect(await screen.findByRole('heading', { name: 'Work zone' })).toBeTruthy()
+  const saved = JSON.parse(
+    localStorage.getItem('workhard-local-workspace-v1') ?? '{}',
+  )
+  expect(saved.plan).toBe('gold')
 })
 
 test('shows the Google sign-in availability message', () => {
   render(
     <LocaleProvider>
-      <MemoryRouter>
+      <MemoryRouter initialEntries={['/welcome']}>
         <TestApp />
       </MemoryRouter>
     </LocaleProvider>,
@@ -291,6 +325,8 @@ test('opens a room and saves layout, tasks and positions', async () => {
   expect(screen.getByText('9,900 Gold coins')).toBeTruthy()
   const flowers = screen.getByText('Flower pot').closest('article')!
   fireEvent.click(within(flowers).getByRole('button', { name: 'Buy & place' }))
+  const coffee = screen.getByText('Coffee table').closest('article')!
+  fireEvent.click(within(coffee).getByRole('button', { name: 'Buy & place' }))
   fireEvent.click(screen.getByRole('button', { name: 'Add task' }))
   fireEvent.change(screen.getByLabelText('Task title'), {
     target: { value: 'Draft plan' },
@@ -309,9 +345,24 @@ test('opens a room and saves layout, tasks and positions', async () => {
   )
   expect(saved.rooms[0].scene.desks).toHaveLength(2)
   expect(saved.rooms[0].scene.decor[0].kind).toBe('flowers')
-  expect(saved.goldCoins).toBe(9760)
+  expect(saved.goldCoins).toBe(9540)
   expect(saved.rooms[0].scene.tasks).toHaveLength(1)
   expect(saved.rooms[0].scene.roles).toHaveLength(2)
+  fireEvent.click(screen.getByRole('button', { name: 'Finish editing' }))
+  fireEvent.click(screen.getAllByRole('button', { name: 'Sitting at desk' })[0])
+  await waitFor(
+    () =>
+      expect(document.querySelector('.owner-worker.sitAtDesk')).toBeTruthy(),
+    { timeout: 1500 },
+  )
+  fireEvent.click(screen.getByRole('button', { name: 'Drinking coffee' }))
+  await waitFor(
+    () =>
+      expect(
+        document.querySelector('.owner-worker.drinkingCoffee'),
+      ).toBeTruthy(),
+    { timeout: 1500 },
+  )
 })
 
 test('enforces the Member room capacity in test mode', () => {

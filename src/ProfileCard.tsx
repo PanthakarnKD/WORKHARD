@@ -4,15 +4,17 @@ import { useLocale } from './locale'
 import { useLocalWorkspace, type Avatar } from './localWorkspace'
 import Modal from './Modal'
 import PlanBadge from './PlanBadge'
-import { AnimalFace, animals } from './AnimalAvatar'
 import Character from './Character'
 import DressUp from './DressUp'
+import WorkStatusPicker from './WorkStatusPicker'
+import type { CharacterGender } from './characterStyle'
 
 export default function ProfileCard() {
   const { t } = useLocale()
   const { data, setProfile, persistent } = useLocalWorkspace()
   const [editing, setEditing] = useState(false)
   const [avatar, setAvatar] = useState<Avatar>(data.avatar)
+  const [gender, setGender] = useState<CharacterGender>(data.gender)
   const [file, setFile] = useState<File | null>(null)
   const [preview, setPreview] = useState('')
   const [busy, setBusy] = useState(false)
@@ -26,6 +28,7 @@ export default function ProfileCard() {
   )
   const open = () => {
     setAvatar(data.avatar)
+    setGender(data.gender)
     setFile(null)
     setPreview('')
     setError('')
@@ -50,12 +53,7 @@ export default function ProfileCard() {
           title={t('editProfile')}
         >
           <span className="profile-avatar">
-            <Character
-              animal={
-                data.avatar.type === 'animal' ? data.avatar.animal : 'cat'
-              }
-              outfit={data.outfit}
-            />
+            <Character gender={data.gender} outfit={data.outfit} />
             {data.avatar.type === 'photo' && (
               <img
                 className="profile-photo-badge"
@@ -65,8 +63,8 @@ export default function ProfileCard() {
             )}
           </span>
           <span className="profile-identity">
-            <strong>{data.id}</strong>
-            <small>{data.nickname || t('setNickname')}</small>
+            <strong>{data.nickname || data.id}</strong>
+            <small>{data.nickname ? data.id : t('setNickname')}</small>
             <PlanBadge plan={data.plan} />
           </span>
           <Pencil className="profile-pencil" size={14} />
@@ -79,7 +77,7 @@ export default function ProfileCard() {
             {t('onlineFriends')} <b>—</b>
           </span>
         </div>
-        <DressUp />
+        <WorkStatusPicker />
       </div>
       {editing && (
         <Modal
@@ -105,6 +103,7 @@ export default function ProfileCard() {
             </button>
           </div>
           {copyMessage && <p role="status">{copyMessage}</p>}
+          <DressUp />
           <form
             onSubmit={async (event) => {
               event.preventDefault()
@@ -124,7 +123,7 @@ export default function ProfileCard() {
                     url: await uploadProfilePhoto(data.id, file),
                   }
                 }
-                setProfile(name, selected)
+                setProfile(name, selected, gender)
                 setEditing(false)
               } catch {
                 setError(t('photoError'))
@@ -143,27 +142,22 @@ export default function ProfileCard() {
               />
             </label>
             <div>
-              <p className="avatar-label">{t('chooseAvatar')}</p>
+              <p className="avatar-label">{t('chooseCharacter')}</p>
               <div className="avatar-options">
-                {animals.map((animal) => (
+                {(['female', 'male'] as const).map((option) => (
                   <button
                     type="button"
-                    key={animal}
+                    key={option}
                     className="avatar-option"
-                    aria-label={t(animal)}
-                    aria-pressed={
-                      !file &&
-                      avatar.type === 'animal' &&
-                      avatar.animal === animal
-                    }
+                    aria-pressed={gender === option}
                     onClick={() => {
-                      setAvatar({ type: 'animal', animal })
-                      setFile(null)
-                      setPreview('')
-                      setError('')
+                      setGender(option)
                     }}
                   >
-                    <AnimalFace animal={animal} />
+                    <span className="gender-thumbnail">
+                      <Character gender={option} outfit={data.outfit} />
+                    </span>
+                    {t(option)}
                   </button>
                 ))}
               </div>

@@ -79,3 +79,15 @@ export const outfitSchema = z.object({
 })
 export type Outfit = z.infer<typeof outfitSchema>
 export const defaultOutfit: Outfit = { top: 0, bottom: 0, hat: -1 }
+
+export const genderSchema = z.enum(['female', 'male'])
+export type CharacterGender = z.infer<typeof genderSchema>
+export const workStatuses = [
+  'motivated',
+  'working',
+  'personalLeave',
+  'sickLeave',
+  'vacation',
+] as const
+export const workStatusSchema = z.enum(workStatuses)
+export type WorkStatus = z.infer<typeof workStatusSchema>

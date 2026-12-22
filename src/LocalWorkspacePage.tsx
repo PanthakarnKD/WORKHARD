@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 import { DoorOpen, UserRoundPlus, Pencil, Trash2 } from 'lucide-react'
 import { useLocale } from './locale'
 import { demoLimits, useLocalWorkspace, type DemoPlan } from './localWorkspace'
@@ -25,7 +25,12 @@ export default function LocalWorkspacePage({
     renameFriend,
     removeFriend,
   } = useLocalWorkspace()
-  const [action, setAction] = useState<Action | null>(null)
+  const [searchParams, setSearchParams] = useSearchParams()
+  const [action, setAction] = useState<Action | null>(() =>
+    section === 'rooms' && searchParams.get('create') === '1'
+      ? { type: 'room' }
+      : null,
+  )
   const [error, setError] = useState('')
   const [selectedRoom, setSelectedRoom] = useState<string | null>(null)
   const open = (next: Action) => {
@@ -35,6 +40,7 @@ export default function LocalWorkspacePage({
   const close = () => {
     setAction(null)
     setError('')
+    if (searchParams.has('create')) setSearchParams({}, { replace: true })
   }
   const title =
     action?.type === 'room'
@@ -48,7 +54,7 @@ export default function LocalWorkspacePage({
     <div className="content">
       <div className="eyebrow">{t('workspace')}</div>
       <div className="section-heading">
-        <h1>{t(section)}</h1>
+        <h1>{t(section === 'rooms' ? 'workZone' : section)}</h1>
         <button
           className="primary-action"
           disabled={
