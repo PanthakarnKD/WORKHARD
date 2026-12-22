@@ -1,0 +1,224 @@
+.dashboard-stats,
+.dashboard-grid {
+  display: grid;
+  gap: 14px;
+}
+.dashboard-stats {
+  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+}
+.dashboard-stats section {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 17px;
+  background: #fff;
+  border: 1px solid #dce7f5;
+  border-radius: 16px;
+  box-shadow: 0 4px 12px #3549680b;
+}
+.dashboard-stats section > div {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+}
+.dashboard-stat-icon {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  flex: 0 0 44px;
+  border-radius: 14px;
+}
+.dashboard-stats strong {
+  font-size: 26px;
+  color: #344d75;
+}
+.dashboard-stats .dashboard-nearest {
+  font-size: 17px;
+  overflow-wrap: anywhere;
+}
+.dashboard-section {
+  margin: 24px 0;
+  padding: 17px;
+  border: 1px solid #dce7f5;
+  border-radius: 17px;
+  background: #f8fbff;
+}
+.dashboard-section h2 span {
+  font-size: 13px;
+  color: #526e99;
+  background: #e5efff;
+  border-radius: 20px;
+  padding: 3px 8px;
+}
+.dashboard-section summary {
+  cursor: pointer;
+  font-weight: 650;
+  color: #405475;
+}
+.dashboard-grid {
+  grid-template-columns: repeat(auto-fit, minmax(min(245px, 100%), 1fr));
+  margin-top: 12px;
+  align-items: start;
+}
+.dashboard-item,
+.dashboard-room-item {
+  border: 1px solid #dce7f5;
+  border-radius: 13px;
+  padding: 12px;
+  background: white;
+  overflow-wrap: anywhere;
+}
+.dashboard-item {
+  display: grid;
+  gap: 5px;
+}
+.dashboard-item a,
+.dashboard-room-item > a {
+  color: #365caa;
+  font-weight: 650;
+}
+.dashboard-room-item > a {
+  display: block;
+  margin-bottom: 8px;
+}
+.overdue-section {
+  border-color: #f1c9c9;
+  background: #fff8f7;
+}
+.dashboard-item.late a,
+.overdue-section h2,
+.overdue-section .room-process-card h3 {
+  color: #b42332;
+}
+.room-header-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  justify-content: flex-end;
+}
+.room-history-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 9px 12px;
+  color: #36547e;
+  background: #eaf2ff;
+  border: 1px solid #d3e1f6;
+  border-radius: 10px;
+  font-weight: 600;
+}
+
+.dashboard-page {
+  container-type: inline-size;
+}
+.dashboard-stats section {
+  align-items: flex-start;
+  min-height: 96px;
+}
+.dashboard-stats small {
+  font-size: 13px;
+  color: #455c7d;
+}
+.dashboard-sections {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 16px;
+  margin-top: 20px;
+}
+.dashboard-sections .dashboard-section {
+  margin: 0;
+  min-width: 0;
+}
+.dashboard-section h2 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 19px;
+  color: #284368;
+}
+.dashboard-section h2 > svg {
+  flex-shrink: 0;
+  color: #416db5;
+}
+.overdue-section h2 > svg {
+  color: #b42332;
+}
+.dashboard-sections .dashboard-grid {
+  grid-template-columns: minmax(0, 1fr);
+}
+.dashboard-room-item {
+  padding: 14px;
+  border-color: #cbd9ec;
+  box-shadow: 0 3px 9px #243c5a0a;
+}
+.dashboard-room-item > a {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0 0 10px;
+  padding-bottom: 9px;
+  border-bottom: 1px solid #e0e8f4;
+  font-size: 13px;
+}
+.dashboard-room-item .compact-process {
+  border: 0;
+  padding: 0;
+  background: transparent;
+}
+.compact-process .process-card-heading {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.compact-process .process-card-heading small {
+  color: #59708f;
+  font-size: 12px;
+}
+.compact-process h3 {
+  font-size: 20px;
+  color: #253d60;
+}
+.compact-process .process-check {
+  font-size: 12px;
+  color: #455c7d;
+}
+.compact-process > p {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 7px 0 10px;
+  font-size: 14px;
+}
+.compact-process .process-due {
+  align-items: center;
+  gap: 5px 7px;
+  font-size: 14px;
+}
+.compact-process .process-card-actions button {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  background: #edf4ff;
+  color: #285398;
+  font-weight: 600;
+  font-size: 13px;
+}
+.compact-process .process-history summary,
+.dashboard-date,
+.dashboard-item small {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+.overdue-section .compact-process h3 {
+  color: #a91f30;
+}
+@container (min-width: 850px) {
+  .dashboard-sections {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: start;
+  }
+}

@@ -10,8 +10,13 @@ import './styles.css'
 import './motion.css'
 import './welcome.css'
 import './room.css'
+import './dashboard.css'
 import './character.css'
 import './christmas.css'
+import './welcome-entry.css'
+import './tracking/tracking.css'
+import './workspace-theme.css'
+import './responsive-ui.css'
 
 const queryClient = new QueryClient()
 createRoot(document.getElementById('root')!).render(

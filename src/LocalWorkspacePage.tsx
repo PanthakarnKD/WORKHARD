@@ -1,6 +1,15 @@
 import { useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
-import { DoorOpen, UserRoundPlus, Pencil, Trash2 } from 'lucide-react'
+import {
+  DoorOpen,
+  UserRoundPlus,
+  Pencil,
+  Trash2,
+  Search,
+  ArrowUpRight,
+  Users,
+  FolderKanban,
+} from 'lucide-react'
 import { useLocale } from './locale'
 import { demoLimits, useLocalWorkspace, type DemoPlan } from './localWorkspace'
 import Modal from './Modal'
@@ -33,6 +42,12 @@ export default function LocalWorkspacePage({
   )
   const [error, setError] = useState('')
   const [selectedRoom, setSelectedRoom] = useState<string | null>(null)
+  const [roomSearch, setRoomSearch] = useState('')
+  const matchingRooms = data.rooms.filter((room) =>
+    (room.name + ' ' + room.description)
+      .toLocaleLowerCase()
+      .includes(roomSearch.trim().toLocaleLowerCase()),
+  )
   const open = (next: Action) => {
     setError('')
     setAction(next)
@@ -51,7 +66,9 @@ export default function LocalWorkspacePage({
           ? t('renameFriend')
           : t('removeFriend')
   return (
-    <div className="content">
+    <div
+      className={section === 'rooms' ? 'content workspace-index' : 'content'}
+    >
       <div className="eyebrow">{t('workspace')}</div>
       <div className="section-heading">
         <h1>{t(section === 'rooms' ? 'workZone' : section)}</h1>
@@ -85,43 +102,69 @@ export default function LocalWorkspacePage({
       )}
       {section === 'rooms' ? (
         data.rooms.length ? (
-          <div className="local-list">
-            {data.rooms.map((room) => (
-              <article className="local-item" key={room.id}>
-                <Link
-                  className="room-open"
-                  to={`/rooms/${room.id}`}
-                  aria-label={`${t('openRoom')} ${room.name}`}
-                >
-                  <span className="shortcut-icon yellow">
-                    <DoorOpen size={21} />
-                  </span>
-                  <div>
-                    <h2>{room.name}</h2>
-                    {room.description && <p>{room.description}</p>}
+          <>
+            <div className="room-list-toolbar">
+              <label className="room-search">
+                <Search size={18} />
+                <input
+                  value={roomSearch}
+                  onChange={(e) => setRoomSearch(e.target.value)}
+                  placeholder={t('searchRooms')}
+                  aria-label={t('searchRooms')}
+                />
+              </label>
+              <span>
+                {matchingRooms.length} / {data.rooms.length}
+              </span>
+            </div>
+            {matchingRooms.length === 0 && (
+              <p role="status">{t('noMatchingRooms')}</p>
+            )}
+            <div className="local-list room-tile-grid">
+              {matchingRooms.map((room) => (
+                <article className="local-item room-tile" key={room.id}>
+                  <Link
+                    className="room-open"
+                    to={`/rooms/${room.id}`}
+                    aria-label={`${t('openRoom')} ${room.name}`}
+                  >
+                    <span className="room-tile-icon">
+                      <DoorOpen size={24} />
+                    </span>
+                    <ArrowUpRight className="room-tile-arrow" size={19} />
+                    <div className="room-tile-copy">
+                      <h2>{room.name}</h2>
+                      {room.description && <p>{room.description}</p>}
+                    </div>
+                  </Link>
+                  <div className="room-tile-metrics">
+                    <span>
+                    <Users size={15} /> {t('roomPeople')}: {room.memberIds.length} /{' '}
+                      {demoLimits[data.plan].people}
+                    </span>
+                    <span>
+                      <FolderKanban size={15} /> {t('roomProjects')}{' '}
+                      {room.scene.projects.filter((p) => !p.archivedAt).length}
+                    </span>
+                  </div>
+                  <div className="room-tile-footer">
                     <small>
                       {new Intl.DateTimeFormat(
                         locale === 'th' ? 'th-TH' : 'en',
-                        {
-                          dateStyle: 'medium',
-                        },
+                        { dateStyle: 'medium' },
                       ).format(new Date(room.createdAt))}
                     </small>
-                    <p>
-                      {t('roomPeople')}: {room.memberIds.length} /{' '}
-                      {demoLimits[data.plan].people}
-                    </p>
+                    <button
+                      className="room-manage"
+                      onClick={() => setSelectedRoom(room.id)}
+                    >
+                      {t('managePeople')}
+                    </button>
                   </div>
-                </Link>
-                <button
-                  className="room-manage"
-                  onClick={() => setSelectedRoom(room.id)}
-                >
-                  {t('managePeople')}
-                </button>
-              </article>
-            ))}
-          </div>
+                </article>
+              ))}
+            </div>
+          </>
         ) : (
           <div className="empty-card">
             <span className="empty-icon yellow">

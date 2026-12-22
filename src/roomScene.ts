@@ -24,18 +24,66 @@ const roleSchema = z.object({
   name: z.string(),
   responsibilities: z.array(z.enum(responsibilities)),
 })
-const taskSchema = z.object({
+const projectProcessSchema = z.object({
   id: z.string(),
-  title: z.string(),
-  assignee: z.string(),
+  name: z.string(),
+  assigneeId: z.string(),
+  assigneeName: z.string(),
   completed: z.boolean(),
+  dueDate: z.string().default(''),
+  originalDue: z.string().default(''),
+  deadlineChanges: z
+    .array(
+      z.object({
+        previous: z.string(),
+        next: z.string(),
+        reason: z.string(),
+        by: z.string(),
+        at: z.string(),
+      }),
+    )
+    .default([]),
+  updates: z
+    .array(
+      z.object({
+        id: z.string(),
+        author: z.string(),
+        text: z.string(),
+        at: z.string(),
+      }),
+    )
+    .default([]),
 })
+const taskSchema = projectProcessSchema
+  .pick({
+    dueDate: true,
+    originalDue: true,
+    deadlineChanges: true,
+    updates: true,
+  })
+  .extend({
+    id: z.string(),
+    title: z.string(),
+    assignee: z.string(),
+    completed: z.boolean(),
+  })
+const roomProjectSchema = z.object({
+  id: z.string(),
+  name: z.string(),
+  description: z.string(),
+  dueDate: z.string(),
+  processes: z.array(projectProcessSchema),
+  createdAt: z.string(),
+  archivedAt: z.string().default(''),
+})
+export type RoomProject = z.infer<typeof roomProjectSchema>
 export const roomSceneSchema = z.object({
   desks: z.array(deskSchema),
   decor: z.array(decorSchema),
   roles: z.array(roleSchema),
   memberRoles: z.record(z.string(), z.string()),
   tasks: z.array(taskSchema),
+  projects: z.array(roomProjectSchema).default([]),
 })
 export type RoomScene = z.infer<typeof roomSceneSchema>
 export type Responsibility = (typeof responsibilities)[number]
@@ -51,6 +99,7 @@ export function initialRoomScene(): RoomScene {
     ],
     memberRoles: {},
     tasks: [],
+    projects: [],
   }
 }
 

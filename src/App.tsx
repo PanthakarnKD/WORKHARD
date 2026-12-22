@@ -17,6 +17,8 @@ import {
   Database,
   LogOut,
   ClipboardList,
+  UserRound,
+  ListChecks,
 } from 'lucide-react'
 import { useLocale, type MessageKey } from './locale'
 import { useSidebarWidth } from './useSidebarWidth'
@@ -33,6 +35,8 @@ const WorkspacePage = lazy(() => import('./WorkspacePage'))
 const FirebasePage = lazy(() => import('./FirebasePage'))
 const DemoAdminPage = lazy(() => import('./DemoAdminPage'))
 const RoomPage = lazy(() => import('./RoomPage'))
+const TrackingPage = lazy(() => import('./tracking/TrackingPage'))
+const AssignedTasksPage = lazy(() => import('./tracking/AssignedTasksPage'))
 const navigation = [
   {
     label: 'dashboard',
@@ -74,7 +78,7 @@ export default function App() {
   const clickMotion = useClickMotion()
   const sidebar = useSidebarWidth()
   const { locale, setLocale, t } = useLocale()
-  if (location.pathname === '/welcome')
+  if (location.pathname === '/' || location.pathname === '/welcome')
     return (
       <>
         <ChristmasAtmosphere />
@@ -116,31 +120,57 @@ export default function App() {
             </button>
           </div>
           <ProfileCard />
-          <button
-            className="sidebar-toggle"
-            onClick={sidebar.toggle}
-            aria-label={t(
-              sidebar.collapsed ? 'expandSidebar' : 'collapseSidebar',
-            )}
-            title={t(sidebar.collapsed ? 'expandSidebar' : 'collapseSidebar')}
-          >
-            {sidebar.collapsed ? (
-              <PanelLeftOpen size={19} />
-            ) : (
-              <PanelLeftClose size={19} />
-            )}
-          </button>
           <div className="nav-caption">{t('workspace')}</div>
           <nav aria-label={t('navigation')}>
             {sidebarNavigation.map(({ label, path, color }) =>
-              label === 'rooms' ? (
+              label === 'tasks' ? (
+                <div className="task-nav-links" key={path}>
+                  {(
+                    [
+                      {
+                        label: 'personalTasks',
+                        path: '/tasks/personal',
+                        icon: UserRound,
+                        color: 'coral',
+                      },
+                      {
+                        label: 'assignedTasks',
+                        path: '/tasks/assigned',
+                        icon: ListChecks,
+                        color: 'blue',
+                      },
+                    ] as const
+                  ).map(({ label, path, icon: Icon, color }) => (
+                    <NavLink
+                      key={path}
+                      to={path}
+                      className={({ isActive }) =>
+                        isActive ||
+                        (label === 'personalTasks' &&
+                          location.pathname.startsWith('/tasks/') &&
+                          !location.pathname.startsWith('/tasks/assigned')) ||
+                        (label === 'personalTasks' &&
+                          location.pathname === '/tasks')
+                          ? 'active'
+                          : ''
+                      }
+                      aria-label={t(label)}
+                      title={t(label)}
+                      onClick={() => setMenuOpen(false)}
+                    >
+                      <span className={`nav-icon ${color}`}>
+                        <Icon size={23} />
+                      </span>
+                      <span>{t(label)}</span>
+                    </NavLink>
+                  ))}
+                </div>
+              ) : label === 'rooms' ? (
                 <div className="work-zone-nav" key={path}>
                   <NavLink
                     to={path}
                     end={false}
-                    className={({ isActive }) =>
-                      isActive || location.pathname === '/' ? 'active' : ''
-                    }
+                    className={({ isActive }) => (isActive ? 'active' : '')}
                     aria-label={t('workZone')}
                     aria-expanded={roomsOpen}
                     onClick={() => {
@@ -204,6 +234,31 @@ export default function App() {
               ),
             )}
           </nav>
+          <div className="sidebar-bottom-actions">
+            <button
+              className="sidebar-toggle"
+              onClick={sidebar.toggle}
+              aria-label={t(
+                sidebar.collapsed ? 'expandSidebar' : 'collapseSidebar',
+              )}
+              title={t(sidebar.collapsed ? 'expandSidebar' : 'collapseSidebar')}
+            >
+              {sidebar.collapsed ? (
+                <PanelLeftOpen size={19} />
+              ) : (
+                <PanelLeftClose size={19} />
+              )}
+              <span>
+                {t(sidebar.collapsed ? 'expandSidebar' : 'collapseSidebar')}
+              </span>
+            </button>
+            <button
+              className="mobile-sidebar-close"
+              onClick={() => setMenuOpen(false)}
+            >
+              <X size={18} /> {t('closeNavigation')}
+            </button>
+          </div>
           <div className="sidebar-footer">
             <span className="footer-dots" aria-hidden="true">
               <i />
@@ -304,17 +359,18 @@ export default function App() {
               }
             >
               <Routes>
-                <Route
-                  path="/"
-                  element={<LocalWorkspacePage section="rooms" />}
-                />
                 <Route path="/rooms/:roomId" element={<RoomPage />} />
+                <Route path="/tasks/personal" element={<TrackingPage />} />
+                <Route path="/tasks/assigned" element={<AssignedTasksPage />} />
+                <Route path="/tasks/:taskId" element={<TrackingPage />} />
                 {navigation.map(({ label, path, color }) => (
                   <Route
                     key={path}
                     path={path}
                     element={
-                      label === 'demoAdmin' ? (
+                      label === 'tasks' ? (
+                        <TrackingPage />
+                      ) : label === 'demoAdmin' ? (
                         <DemoAdminPage />
                       ) : label === 'database' ? (
                         <FirebasePage />

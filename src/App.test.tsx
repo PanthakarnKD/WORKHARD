@@ -8,16 +8,27 @@ import {
   waitFor,
 } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
-import { afterEach, expect, test } from 'vitest'
+import { afterEach, expect, test, vi } from 'vitest'
+import { useState } from 'react'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import App from './App'
 import { LocaleProvider } from './locale'
 import { LocalWorkspaceProvider } from './localWorkspace'
 
+vi.mock('./tracking/service', () => ({
+  listTasks: vi.fn(async () => ({ items: [], cursor: undefined })),
+}))
+
 function TestApp() {
+  const [client] = useState(
+    () => new QueryClient({ defaultOptions: { queries: { retry: false } } }),
+  )
   return (
-    <LocalWorkspaceProvider>
-      <App />
-    </LocalWorkspaceProvider>
+    <QueryClientProvider client={client}>
+      <LocalWorkspaceProvider>
+        <App />
+      </LocalWorkspaceProvider>
+    </QueryClientProvider>
   )
 }
 
@@ -26,7 +37,7 @@ afterEach(() => {
   localStorage.clear()
 })
 
-test('opens Work zone first and collects a Santa gift', () => {
+test('opens Welcome first, enters Work zone and collects a Santa gift', () => {
   render(
     <LocaleProvider>
       <MemoryRouter>
@@ -35,6 +46,17 @@ test('opens Work zone first and collects a Santa gift', () => {
     </LocaleProvider>,
   )
   fireEvent.click(screen.getByRole('button', { name: 'EN' }))
+  expect(
+    screen.getByRole('heading', { name: 'Welcome to WORKHARD' }),
+  ).toBeTruthy()
+  fireEvent.click(screen.getByRole('button', { name: 'Register' }))
+  expect(screen.getByRole('heading', { name: 'Register' })).toBeTruthy()
+  expect(screen.getByPlaceholderText('Nickname')).toBeTruthy()
+  fireEvent.click(screen.getByRole('button', { name: 'Log in' }))
+  expect(screen.getByRole('heading', { name: 'Log in' })).toBeTruthy()
+  fireEvent.click(screen.getByRole('button', { name: 'Test app' }))
+  fireEvent.click(screen.getByRole('button', { name: /^Member/ }))
+  fireEvent.click(screen.getByRole('button', { name: 'Continue' }))
   expect(screen.getByRole('heading', { name: 'Work zone' })).toBeTruthy()
   fireEvent.click(screen.getByRole('link', { name: 'Work zone' }))
   expect(screen.getByRole('link', { name: /Create room/ })).toBeTruthy()
@@ -85,7 +107,7 @@ test('renders the workspace navigation and dashboard', async () => {
   expect(await screen.findByRole('heading', { name: 'Dashboard' })).toBeTruthy()
 })
 
-test('keeps four sidebar links and moves friends to the header', () => {
+test('separates personal and assigned tasks in the sidebar and keeps friends in the header', () => {
   render(
     <LocaleProvider>
       <MemoryRouter initialEntries={['/dashboard']}>
@@ -97,7 +119,13 @@ test('keeps four sidebar links and moves friends to the header', () => {
   const navigation = screen.getByRole('navigation', {
     name: 'Workspace navigation',
   })
-  expect(within(navigation).getAllByRole('link')).toHaveLength(4)
+  expect(within(navigation).getAllByRole('link')).toHaveLength(5)
+  expect(
+    within(navigation).getByRole('link', { name: 'Personal tasks' }),
+  ).toBeTruthy()
+  expect(
+    within(navigation).getByRole('link', { name: 'Assigned tasks' }),
+  ).toBeTruthy()
   expect(within(navigation).queryByRole('link', { name: 'Friends' })).toBeNull()
   fireEvent.click(screen.getByRole('link', { name: 'Friends' }))
   expect(screen.getByRole('button', { name: 'Add friend' })).toBeTruthy()
@@ -318,7 +346,7 @@ test('opens a room and saves layout, tasks and positions', async () => {
   fireEvent.click(screen.getByRole('button', { name: 'Save' }))
   fireEvent.click(screen.getByRole('link', { name: 'Open room Studio' }))
   expect(await screen.findByRole('heading', { name: 'Studio' })).toBeTruthy()
-  fireEvent.click(screen.getByRole('button', { name: 'Edit room layout' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Manage room' }))
   expect(screen.getByText('10,000 Gold coins')).toBeTruthy()
   const classic = screen.getByText('Classic desk').closest('article')!
   fireEvent.click(within(classic).getByRole('button', { name: 'Buy & place' }))
@@ -327,18 +355,63 @@ test('opens a room and saves layout, tasks and positions', async () => {
   fireEvent.click(within(flowers).getByRole('button', { name: 'Buy & place' }))
   const coffee = screen.getByText('Coffee table').closest('article')!
   fireEvent.click(within(coffee).getByRole('button', { name: 'Buy & place' }))
-  fireEvent.click(screen.getByRole('button', { name: 'Add task' }))
-  fireEvent.change(screen.getByLabelText('Task title'), {
-    target: { value: 'Draft plan' },
+  fireEvent.click(screen.getByRole('button', { name: 'Create project' }))
+  const projectDialog = screen.getByRole('dialog', { name: 'Create project' })
+  fireEvent.change(within(projectDialog).getByLabelText('Project name'), {
+    target: { value: 'New Product' },
   })
-  fireEvent.click(screen.getByRole('button', { name: 'Save' }))
-  expect(screen.getByText('Draft plan')).toBeTruthy()
+  fireEvent.change(within(projectDialog).getByLabelText('Process name'), {
+    target: { value: 'Design' },
+  })
+  fireEvent.change(within(projectDialog).getByLabelText('Process due date'), {
+    target: { value: '2020-01-01' },
+  })
+  fireEvent.change(within(projectDialog).getByLabelText('Assignee'), {
+    target: { value: 'external' },
+  })
+  fireEvent.change(
+    within(projectDialog).getByLabelText('External assignee name'),
+    {
+      target: { value: 'Somchai' },
+    },
+  )
+  fireEvent.click(
+    within(projectDialog).getByRole('button', { name: 'Add process' }),
+  )
+  const names = within(projectDialog).getAllByLabelText('Process name')
+  fireEvent.change(names[1], { target: { value: 'Casting' } })
+  const assignees = within(projectDialog).getAllByLabelText('Assignee')
+  fireEvent.change(assignees[1], { target: { value: 'owner' } })
+  fireEvent.click(within(projectDialog).getByRole('button', { name: 'Save' }))
+  expect(screen.getByText('Design')).toBeTruthy()
+  expect(screen.getByText(/Overdue by/)).toBeTruthy()
+  const designCard = screen.getByText('Design').closest('article')!
+  fireEvent.click(
+    within(designCard).getByRole('button', { name: 'Post update' }),
+  )
+  let dialog = screen.getByRole('dialog')
+  fireEvent.change(
+    within(dialog).getByLabelText('What are you working on or waiting for?'),
+    {
+      target: { value: 'Waiting for materials' },
+    },
+  )
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Save' }))
+  fireEvent.click(within(designCard).getByRole('button', { name: 'Postpone' }))
+  dialog = screen.getByRole('dialog')
+  fireEvent.change(within(dialog).getByLabelText('New due date'), {
+    target: { value: '2021-01-01' },
+  })
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Save' }))
+  expect(within(designCard).getByText(/Original due: 2020-01-01/)).toBeTruthy()
   fireEvent.click(screen.getByRole('button', { name: 'Add position' }))
   fireEvent.change(screen.getByLabelText('Position name'), {
     target: { value: 'Coordinator' },
   })
   fireEvent.click(screen.getByRole('checkbox', { name: 'Create tasks' }))
-  fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+  fireEvent.click(
+    within(screen.getByRole('dialog')).getByRole('button', { name: 'Save' }),
+  )
   expect(screen.getByText('Coordinator')).toBeTruthy()
   const saved = JSON.parse(
     localStorage.getItem('workhard-local-workspace-v1') ?? '{}',
@@ -346,9 +419,18 @@ test('opens a room and saves layout, tasks and positions', async () => {
   expect(saved.rooms[0].scene.desks).toHaveLength(2)
   expect(saved.rooms[0].scene.decor[0].kind).toBe('flowers')
   expect(saved.goldCoins).toBe(9540)
-  expect(saved.rooms[0].scene.tasks).toHaveLength(1)
+  expect(saved.rooms[0].scene.projects[0].processes).toHaveLength(2)
+  expect(saved.rooms[0].scene.projects[0].processes[0].assigneeName).toBe(
+    'Somchai',
+  )
+  expect(saved.rooms[0].scene.projects[0].processes[0].updates[0].text).toBe(
+    'Waiting for materials',
+  )
+  expect(
+    saved.rooms[0].scene.projects[0].processes[0].deadlineChanges[0].next,
+  ).toBe('2021-01-01')
   expect(saved.rooms[0].scene.roles).toHaveLength(2)
-  fireEvent.click(screen.getByRole('button', { name: 'Finish editing' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Done managing' }))
   fireEvent.click(screen.getAllByRole('button', { name: 'Sitting at desk' })[0])
   await waitFor(
     () =>
@@ -363,6 +445,30 @@ test('opens a room and saves layout, tasks and positions', async () => {
       ).toBeTruthy(),
     { timeout: 1500 },
   )
+  expect(screen.queryByRole('button', { name: 'Project complete' })).toBeNull()
+  const projectCard = screen
+    .getByRole('heading', { name: 'New Product' })
+    .closest('article')!
+  const completed = within(projectCard).getAllByRole('checkbox', {
+    name: 'Completed',
+  })
+  completed.forEach((checkbox) => fireEvent.click(checkbox))
+  fireEvent.click(screen.getByRole('button', { name: 'Project complete' }))
+  const celebration = screen.getByRole('dialog', { name: 'Project complete' })
+  expect(within(celebration).getByText('Somchai')).toBeTruthy()
+  expect(within(celebration).getByText('Casting')).toBeTruthy()
+  fireEvent.click(
+    within(celebration).getByRole('button', { name: 'Close project' }),
+  )
+  fireEvent.click(screen.getByRole('button', { name: 'History Project' }))
+  expect(
+    screen.getByRole('heading', { name: 'History Project (1)' }),
+  ).toBeTruthy()
+  expect(screen.queryByRole('button', { name: 'Project complete' })).toBeNull()
+  const archived = JSON.parse(
+    localStorage.getItem('workhard-local-workspace-v1') ?? '{}',
+  )
+  expect(archived.rooms[0].scene.projects[0].archivedAt).toBeTruthy()
 })
 
 test('enforces the Member room capacity in test mode', () => {

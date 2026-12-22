@@ -127,6 +127,7 @@ type WorkspaceContextValue = {
   createRoom: (name: string, description: string) => boolean
   updateRoomMembers: (roomId: string, ids: string[]) => boolean
   updateRoomScene: (roomId: string, scene: RoomScene) => void
+  updateRoomInfo: (roomId: string, name: string, description: string) => void
   purchaseFurniture: (roomId: string, itemId: string) => boolean
   collectGift: (coins: 25 | 50 | 100) => void
 }
@@ -291,6 +292,17 @@ export function LocalWorkspaceProvider({ children }: { children: ReactNode }) {
         ),
       })
       return true
+    },
+    updateRoomInfo: (roomId, name, description) => {
+      if (!name.trim()) return
+      save({
+        ...data,
+        rooms: data.rooms.map((room) =>
+          room.id === roomId
+            ? { ...room, name: name.trim(), description: description.trim() }
+            : room,
+        ),
+      })
     },
     updateRoomScene: (roomId, scene) =>
       save({

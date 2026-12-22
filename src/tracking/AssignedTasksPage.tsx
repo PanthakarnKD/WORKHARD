@@ -1,0 +1,199 @@
+import { useState } from 'react'
+import { Link } from 'react-router-dom'
+import {
+  ArrowUpRight,
+  CalendarDays,
+  ClipboardList,
+  DoorOpen,
+  Search,
+} from 'lucide-react'
+import { useLocalWorkspace } from '../localWorkspace'
+import { useTrackingText } from './ui'
+import { assignedRoomProcesses, assignedRoomTasks } from './roomAssignments'
+import { overdueDays } from '../roomProcessDates'
+
+export default function AssignedTasksPage() {
+  const { data, updateRoomScene } = useLocalWorkspace()
+  const { l } = useTrackingText()
+  const [filter, setFilter] = useState<'all' | 'open' | 'completed'>('all')
+  const [search, setSearch] = useState('')
+  const processes = assignedRoomProcesses(data.rooms, data.id)
+  const tasks = assignedRoomTasks(data.rooms, data.id)
+  const entries = [
+    ...processes.map(({ room, project, process }) => ({
+      key: [room.id, project.id, process.id].join(':'),
+      name: process.name,
+      room,
+      source: project.name,
+      due: process.dueDate,
+      originalDue: process.originalDue,
+      completed: process.completed,
+      setCompleted: (completed: boolean) =>
+        updateRoomScene(room.id, {
+          ...room.scene,
+          projects: room.scene.projects.map((p) =>
+            p.id === project.id
+              ? {
+                  ...p,
+                  processes: p.processes.map((step) =>
+                    step.id === process.id ? { ...step, completed } : step,
+                  ),
+                }
+              : p,
+          ),
+        }),
+    })),
+    ...tasks.map(({ room, task }) => ({
+      key: [room.id, task.id].join(':'),
+      name: task.title,
+      room,
+      source: '',
+      due: task.dueDate,
+      originalDue: task.originalDue,
+      completed: task.completed,
+      setCompleted: (completed: boolean) =>
+        updateRoomScene(room.id, {
+          ...room.scene,
+          tasks: room.scene.tasks.map((item) =>
+            item.id === task.id ? { ...item, completed } : item,
+          ),
+        }),
+    })),
+  ]
+  const visible = entries.filter(
+    (item) =>
+      (filter === 'all' || (filter === 'completed') === item.completed) &&
+      [item.name, item.room.name, item.source]
+        .join(' ')
+        .toLocaleLowerCase()
+        .includes(search.trim().toLocaleLowerCase()),
+  )
+  const counts = {
+    all: entries.length,
+    open: entries.filter((e) => !e.completed).length,
+    completed: entries.filter((e) => e.completed).length,
+  }
+  return (
+    <div className="content tracking-page assigned-page">
+      <div className="eyebrow">WORKHARD / Assigned tasks</div>
+      <div className="assigned-page-heading">
+        <span className="assigned-heading-icon">
+          <ClipboardList size={25} />
+        </span>
+        <div>
+          <h1>{l('งานที่ได้รับมอบหมาย', 'Assigned tasks')}</h1>
+          <p>
+            {l(
+              'ติดตามขั้นตอนงานจากห้องทำงานของคุณ',
+              'Track your work-room assignments',
+            )}
+          </p>
+        </div>
+      </div>
+      <p className="local-notice">
+        {l(
+          'รายการห้องและงานมาจากข้อมูลในอุปกรณ์นี้',
+          'Room assignments come from this device’s workspace.',
+        )}
+      </p>
+      <div className="assigned-toolbar">
+        <div
+          className="assigned-filters"
+          aria-label={l('กรองสถานะ', 'Filter status')}
+        >
+          {(['all', 'open', 'completed'] as const).map((value) => (
+            <button
+              key={value}
+              aria-pressed={filter === value}
+              onClick={() => setFilter(value)}
+            >
+              {value === 'all'
+                ? l('ทั้งหมด', 'All')
+                : value === 'open'
+                  ? l('รอทำ', 'Open')
+                  : l('เสร็จแล้ว', 'Completed')}{' '}
+              <span>{counts[value]}</span>
+            </button>
+          ))}
+        </div>
+        <label className="assigned-search">
+          <Search size={17} />
+          <input
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder={l('ค้นหางานหรือห้อง', 'Search tasks or rooms')}
+            aria-label={l('ค้นหางานหรือห้อง', 'Search tasks or rooms')}
+          />
+        </label>
+      </div>
+      {visible.length === 0 ? (
+        <section className="assigned-empty">
+          <ClipboardList size={28} />
+          <p>
+            {entries.length
+              ? l('ไม่พบงานที่ตรงกับตัวกรอง', 'No matching tasks')
+              : l('ยังไม่มีงานที่ได้รับมอบหมาย', 'No assigned tasks yet')}
+          </p>
+          {!entries.length && (
+            <Link to="/rooms">
+              {l('ไปห้องทำงาน', 'Go to work rooms')} <ArrowUpRight size={15} />
+            </Link>
+          )}
+        </section>
+      ) : (
+        <ol className="assigned-rows">
+          {visible.map((item, index) => {
+            const late = item.completed ? 0 : overdueDays(item.due)
+            return (
+              <li
+                className={
+                  'assigned-row' + (item.completed ? ' is-completed' : '')
+                }
+                key={item.key}
+              >
+                <span className="assigned-number" aria-hidden="true">
+                  {index + 1}.
+                </span>
+                <label className="assigned-check">
+                  <input
+                    type="checkbox"
+                    checked={item.completed}
+                    onChange={(e) => item.setCompleted(e.target.checked)}
+                    aria-label={
+                      l('ทำเครื่องหมายเสร็จ', 'Mark completed') + ': ' + item.name
+                    }
+                  />
+                </label>
+                <div className="assigned-row-main">
+                  <strong>{item.name}</strong>
+                  <Link to={'/rooms/' + item.room.id}>
+                    <DoorOpen size={15} /> {item.room.name}
+                    {item.source ? ' · ' + item.source : ''}{' '}
+                    <ArrowUpRight size={14} />
+                  </Link>
+                </div>
+                <div className={'assigned-deadline' + (late ? ' late' : '')}>
+                  <CalendarDays size={17} />
+                  <div>
+                    <small>{l('กำหนดส่ง / Due date', 'Due date')}</small>
+                    <strong>{item.due || l('ยังไม่กำหนด', 'No due date')}</strong>
+                    {late > 0 && (
+                      <small>
+                        {l('เลยกำหนด', 'Overdue')} {late} {l('วัน', 'days')}
+                      </small>
+                    )}
+                    {item.originalDue && item.originalDue !== item.due && (
+                      <small>
+                        {l('เดิม', 'Original')}: {item.originalDue}
+                      </small>
+                    )}
+                  </div>
+                </div>
+              </li>
+            )
+          })}
+        </ol>
+      )}
+    </div>
+  )
+}

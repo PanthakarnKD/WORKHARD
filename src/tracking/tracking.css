@@ -1,0 +1,238 @@
+.tracking-page {
+  color: #26384b;
+}
+.task-nav-links,
+.assigned-task-list {
+  display: grid;
+  gap: 7px;
+}
+.assigned-task-list {
+  margin-top: 16px;
+  gap: 10px;
+}
+.assigned-task-card {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+}
+.assigned-task-card label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: 1;
+}
+.tracking-page .section-heading {
+  gap: 12px;
+}
+.tracking-metrics {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(125px, 1fr));
+  gap: 10px;
+  margin: 18px 0;
+}
+.tracking-metrics > div,
+.tracking-section,
+.process-card,
+.activity-entry {
+  border: 1px solid #d8e6e0;
+  border-radius: 14px;
+  background: #fffefa;
+  padding: 14px;
+}
+.tracking-metrics > div {
+  display: grid;
+  gap: 3px;
+}
+.tracking-metrics strong {
+  font-size: 25px;
+  color: #28684f;
+}
+.tracking-metrics small,
+.tracking-table small {
+  color: #627588;
+}
+.tracking-tabs,
+.tracking-filters,
+.column-settings > div {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 12px 0;
+}
+.tracking-tabs button,
+.column-settings button,
+.workload-row button {
+  background: #eef5f2;
+  border: 1px solid #cfe0d8;
+  border-radius: 9px;
+  padding: 7px 11px;
+  color: #28684f;
+}
+.tracking-tabs button[aria-pressed='true'] {
+  background: #d5eee0;
+  border-color: #80b99d;
+}
+.tracking-filters input,
+.tracking-filters select,
+.tracking-page select,
+.column-settings input,
+.tracking-page form input:not([type='checkbox']),
+.tracking-page textarea {
+  border: 1px solid #cbdbe5;
+  border-radius: 9px;
+  padding: 7px 9px;
+  background: white;
+  color: #26384b;
+  max-width: 100%;
+}
+.tracking-table-wrap {
+  overflow-x: auto;
+}
+.tracking-table {
+  border-collapse: collapse;
+  width: 100%;
+  background: white;
+}
+.tracking-table th,
+.tracking-table td {
+  border-bottom: 1px solid #e0e9e5;
+  padding: 10px;
+  text-align: left;
+}
+.tracking-table th {
+  background: #ecf5ef;
+}
+.tracking-table small {
+  display: block;
+  font-size: 10px;
+}
+.tracking-page a {
+  color: #276f91;
+}
+.tracking-badge {
+  display: inline-block;
+  border-radius: 20px;
+  padding: 3px 9px;
+  background: #e9edf0;
+  color: #536170;
+  font-size: 12px;
+  font-weight: 650;
+}
+.tracking-badge.completed {
+  background: #d9f3df;
+  color: #246742;
+}
+.tracking-badge.in_progress,
+.tracking-badge.rework {
+  background: #dceeff;
+  color: #28669d;
+}
+.tracking-badge.waiting,
+.tracking-badge.pending_information,
+.tracking-badge.pending_approval {
+  background: #ffebd4;
+  color: #935513;
+}
+.tracking-badge.overdue {
+  background: #ffe0dd;
+  color: #a63838;
+}
+.tracking-badge.due-soon {
+  background: #fff0b9;
+  color: #805b12;
+}
+.process-board {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr));
+  gap: 12px;
+  margin-top: 14px;
+}
+.process-card {
+  display: grid;
+  align-content: start;
+  gap: 8px;
+  min-width: 0;
+}
+.process-card p {
+  margin: 0;
+}
+.time-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 6px;
+  font-size: 13px;
+}
+.time-grid > div {
+  background: #f0f6f4;
+  border-radius: 8px;
+  padding: 6px;
+}
+.time-grid dt {
+  color: #607285;
+}
+.time-grid dd {
+  font-weight: 650;
+}
+.tracking-page progress {
+  accent-color: #489a73;
+  max-width: 100%;
+}
+.tracking-section,
+.activity-entry {
+  margin-top: 10px;
+}
+.deadline-grid {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 4px;
+}
+.deadline-grid > div {
+  min-height: 65px;
+  border: 1px solid #dce8e2;
+  border-radius: 7px;
+  padding: 5px;
+  overflow-wrap: anywhere;
+}
+.deadline-grid a,
+.workload-row a {
+  display: block;
+  font-size: 12px;
+}
+.workload-row,
+.bottleneck-bar {
+  padding: 9px 0;
+  border-bottom: 1px solid #e0e9e5;
+}
+.workload-row span,
+.bottleneck-bar small {
+  display: block;
+  color: #627588;
+}
+.bottleneck-bar progress {
+  display: block;
+  width: 100%;
+}
+.check-line {
+  display: flex;
+  gap: 7px;
+  align-items: center;
+}
+.deadline-grid .calendar-blank {
+  border: 0;
+  background: transparent;
+}
+@media (max-width: 600px) {
+  .deadline-grid {
+    gap: 2px;
+    font-size: 11px;
+  }
+  .deadline-grid > div {
+    padding: 2px;
+    min-height: 40px;
+  }
+  .deadline-grid a {
+    font-size: 10px;
+  }
+}
