@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from 'react'
+import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
 import { useNavigate } from 'react-router-dom'
 import {
   Crown,
@@ -77,6 +77,8 @@ export default function WelcomePage() {
   const [error, setError] = useState<MessageKey | null>(null)
   const [verifyNotice, setVerifyNotice] = useState('')
   const [cooldown, setCooldown] = useState(0)
+  const [exiting, setExiting] = useState(false)
+  const exitingRef = useRef(false)
 
   useEffect(() => {
     if (cooldown <= 0) return
@@ -84,13 +86,37 @@ export default function WelcomePage() {
     return () => window.clearTimeout(timer)
   }, [cooldown])
 
+  const finishAuth = useCallback(() => {
+    if (exitingRef.current) return
+    exitingRef.current = true
+    try {
+      sessionStorage.setItem('workhard-enter-anim', '1')
+    } catch {
+      // ignore storage errors
+    }
+    setExiting(true)
+    window.setTimeout(() => {
+      navigate('/dashboard', { replace: true })
+    }, 420)
+  }, [navigate])
+
+  // Automatically transition into the workspace as soon as a verified user signs in
+  // (handles LocalWorkspaceProvider remounting cleanly on first login).
+  useEffect(() => {
+    if (!configured || !user || !user.emailVerified) return
+    const timer = window.setTimeout(() => {
+      finishAuth()
+    }, 0)
+    return () => window.clearTimeout(timer)
+  }, [configured, user, finishAuth])
+
   useEffect(() => {
     if (!user || user.emailVerified) return
     if (!window.location.search.includes('verified=1')) return
     void refreshUser().then((updated) => {
-      if (updated?.emailVerified) navigate('/dashboard')
+      if (updated?.emailVerified) finishAuth()
     })
-  }, [user, refreshUser, navigate])
+  }, [user, refreshUser, finishAuth])
   const enter = (plan: DemoPlan) => {
     setPlan(plan, gender)
     setSelecting(false)
@@ -101,9 +127,6 @@ export default function WelcomePage() {
     setRegister(next)
     setModeChange((count) => count + 1)
     setError(null)
-  }
-  const finishAuth = () => {
-    navigate('/dashboard')
   }
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
@@ -157,7 +180,7 @@ export default function WelcomePage() {
     try {
       const updated = await refreshUser()
       if (updated?.emailVerified) {
-        navigate('/dashboard')
+        finishAuth()
       } else {
         setVerifyNotice(
           l(
@@ -208,7 +231,7 @@ export default function WelcomePage() {
     }
   }
   return (
-    <div className="welcome-screen">
+    <div className={`welcome-screen ${exiting ? 'is-exiting' : ''}`}>
       <header className="welcome-header">
         <div className="brand">
           <span className="brand-mark" aria-hidden="true">
@@ -330,16 +353,18 @@ export default function WelcomePage() {
             </button>
           </div>
           <div className="auth-panel" key={modeChange}>
-            <span className="auth-icon">
-              {register ? <UserRoundPlus size={23} /> : <LogIn size={23} />}
-            </span>
-            <h2>{t(register ? 'register' : 'login')}</h2>
+            <div className="auth-panel-head">
+              <span className="auth-icon">
+                {register ? <UserRoundPlus size={21} /> : <LogIn size={21} />}
+              </span>
+              <h2>{t(register ? 'register' : 'login')}</h2>
+            </div>
             {user && (
               <p className="auth-notice" role="status">
                 {t('authSignedInAs')}: {user.displayName || user.email}{' '}
                 <button
                   type="button"
-                  onClick={() => navigate('/dashboard')}
+                  onClick={() => finishAuth()}
                 >
                   {t('continue')}
                 </button>
@@ -381,7 +406,10 @@ export default function WelcomePage() {
               </svg>
               {t('continueGoogle')}
             </button>
-            <form onSubmit={handleSubmit}>
+            <div className="auth-divider" aria-hidden="true">
+              <span>{l('หรือ', 'or')}</span>
+            </div>
+            <form className="auth-form" onSubmit={handleSubmit}>
               <label>
                 {t('email')}
                 <input
@@ -426,7 +454,7 @@ export default function WelcomePage() {
                 </p>
               )}
               <button
-                className="primary-action"
+                className="primary-action auth-submit-btn"
                 type="submit"
                 disabled={busy || !configured}
               >
@@ -436,12 +464,14 @@ export default function WelcomePage() {
           </div>
             </>
           )}
-          <div className="test-entry">
-            <button onClick={() => setSelecting(true)}>
-              <FlaskConical size={18} />
-              {t('testApp')}
-            </button>
-          </div>
+          {!configured && (
+            <div className="test-entry">
+              <button onClick={() => setSelecting(true)}>
+                <FlaskConical size={18} />
+                {t('testApp')}
+              </button>
+            </div>
+          )}
         </section>
       </main>
       {selecting && !chosenPlan && (

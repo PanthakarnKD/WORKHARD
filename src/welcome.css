@@ -366,3 +366,136 @@
 .demo-search:focus-within {
   outline: 2px solid #79a7f5;
 }
+
+/* ===== Stable Scrollbar, Equal Login/Register Card & Shrink Exit Animation ===== */
+html {
+  overflow-y: scroll;
+  scrollbar-gutter: stable;
+}
+
+.welcome-screen .auth-card {
+  width: min(460px, 100%);
+  min-height: 495px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 26px 28px;
+  border-radius: 24px;
+  border: 1px solid #d5e2f2;
+  background: rgba(255, 255, 255, 0.96);
+  box-shadow: 0 14px 36px rgba(30, 58, 95, 0.1);
+}
+
+.welcome-screen .auth-panel {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.auth-panel-head {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+}
+
+.auth-panel-head h2 {
+  font-size: 20px;
+  font-weight: 800;
+  color: #162a47;
+}
+
+.auth-divider {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: #7b8ea8;
+  font-size: 12px;
+  font-weight: 650;
+}
+
+.auth-divider::before,
+.auth-divider::after {
+  content: '';
+  flex: 1;
+  height: 1px;
+  background: #e2e9f4;
+}
+
+.auth-form {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 13px;
+}
+
+.auth-form input {
+  width: 100%;
+  padding: 11px 13px;
+  border-radius: 12px;
+  border: 1.5px solid #d5e1f0;
+  background: #f8fbff;
+  font-size: 14px;
+  transition:
+    border-color 140ms ease,
+    box-shadow 140ms ease,
+    background-color 140ms ease;
+}
+
+.auth-form input:focus {
+  outline: none;
+  border-color: #2563eb;
+  background: #ffffff;
+  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.12);
+}
+
+.auth-submit-btn {
+  margin-top: auto;
+  width: 100%;
+  justify-content: center;
+  padding: 12px 16px;
+  border-radius: 13px;
+  font-size: 15px;
+  font-weight: 750;
+}
+
+/* Shrink-to-zero exit transition on successful login */
+@keyframes welcome-shrink-out {
+  0% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(0);
+  }
+}
+
+.welcome-screen.is-exiting {
+  pointer-events: none;
+  overflow: hidden;
+}
+
+.welcome-screen.is-exiting .welcome-header,
+.welcome-screen.is-exiting .welcome-heading,
+.welcome-screen.is-exiting .auth-card {
+  transform-origin: center center;
+  animation: welcome-shrink-out 400ms cubic-bezier(0.55, 0.06, 0.68, 0.19) forwards;
+}
+
+.welcome-screen.is-exiting .welcome-heading {
+  animation-delay: 25ms;
+}
+
+.welcome-screen.is-exiting .auth-card {
+  animation-delay: 50ms;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .welcome-screen.is-exiting .welcome-header,
+  .welcome-screen.is-exiting .welcome-heading,
+  .welcome-screen.is-exiting .auth-card {
+    animation: none;
+    opacity: 0;
+  }
+}

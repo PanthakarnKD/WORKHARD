@@ -105,6 +105,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       const { loginWithEmail } = await import('./lib/firebase/auth')
       const signed = toAuthUser(await loginWithEmail(email, password))
       setUser(signed)
+      setLoading(false)
       return signed
     },
     register: async (email, password, nickname, locale) => {
@@ -113,12 +114,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         await registerWithEmail(email, password, nickname, locale),
       )
       setUser(created)
+      setLoading(false)
       return created
     },
     loginGoogle: async () => {
       const { loginWithGoogle } = await import('./lib/firebase/auth')
       const signed = toAuthUser(await loginWithGoogle())
       setUser(signed)
+      setLoading(false)
       return signed
     },
     resendVerification: async (locale) => {

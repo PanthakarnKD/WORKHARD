@@ -221,6 +221,18 @@ export default function LocalWorkspacePage({
       const { respondRoomInvite } = await import('./lib/firebase/roomInvites')
       await respondRoomInvite(invite.id, decision)
       if (decision === 'accepted') {
+        if (user?.uid && configured) {
+          import('./lib/firebase/sharedRooms')
+            .then(({ joinSharedRoom }) =>
+              joinSharedRoom(invite.roomId, {
+                uid: user.uid,
+                email: user.email || '',
+                nickname:
+                  data.nickname || user.displayName || user.email || 'Member',
+              }),
+            )
+            .catch(() => {})
+        }
         joinInvitedRoom({
           roomId: invite.roomId,
           roomName: invite.roomName,

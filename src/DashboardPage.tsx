@@ -7,9 +7,7 @@ import {
   CalendarClock,
   CalendarDays,
   ClipboardList,
-  Coins,
   DoorOpen,
-  Gift,
 } from 'lucide-react'
 import { useLocalWorkspace } from './localWorkspace'
 import { useAuth } from './authContext'
@@ -26,15 +24,11 @@ import RoomProcessCard from './RoomProcessCard'
 import { localDate, overdueDays, type RoomProcess } from './roomProcessDates'
 
 export default function DashboardPage() {
-  const { data, updateRoomScene, claimDailyReward } = useLocalWorkspace()
+  const { data, updateRoomScene } = useLocalWorkspace()
   const { user } = useAuth()
   const workspaceId = user?.uid ?? data.id
   const { l } = useTrackingText()
   const [today, setToday] = useState(localDate)
-  const [dailyNotice, setDailyNotice] = useState('')
-  const claimedToday = data.lastDailyClaimDate === today
-  const nextStreak = claimedToday ? data.loginStreak : data.loginStreak + 1
-  const nextReward = nextStreak % 7 === 0 ? 50 : 10
   useEffect(() => {
     const timer = window.setInterval(() => setToday(localDate()), 60000)
     return () => window.clearInterval(timer)
@@ -177,51 +171,6 @@ export default function DashboardPage() {
     <div className="content dashboard-page">
       <div className="eyebrow">WORKHARD / Dashboard</div>
       <h1>Dashboard</h1>
-      <section className="daily-reward-bar" aria-label="Daily login reward">
-        <div className="daily-reward-info">
-          <span className="daily-reward-icon" aria-hidden="true">
-            <Gift size={20} />
-          </span>
-          <div>
-            <strong>
-              {l('รางวัล Login รายวัน', 'Daily Login Reward')} ·{' '}
-              <span className="daily-coin-chip">
-                <Coins size={14} aria-hidden="true" /> {data.goldCoins} Gold
-              </span>
-            </strong>
-            <small>
-              {l(
-                `สะสมต่อเนื่อง ${data.loginStreak} วัน · รับ 10 Gold/วัน และทุกวันที่ 7 รับ 50 Gold`,
-                `Streak: ${data.loginStreak} days · 10 Gold/day, 50 Gold every 7th day`,
-              )}
-            </small>
-          </div>
-        </div>
-        <div className="daily-reward-action">
-          {dailyNotice && <span role="status">{dailyNotice}</span>}
-          <button
-            type="button"
-            className="gold-upgrade-btn"
-            disabled={claimedToday}
-            onClick={() => {
-              const reward = claimDailyReward()
-              if (reward) {
-                setDailyNotice(
-                  l(
-                    `รับแล้ว +${reward.coins} Gold!`,
-                    `Claimed +${reward.coins} Gold!`,
-                  ),
-                )
-              }
-            }}
-          >
-            <Coins size={14} aria-hidden="true" />
-            {claimedToday
-              ? l('รับแล้ววันนี้', 'Claimed today')
-              : l(`รับ +${nextReward} Gold`, `Claim +${nextReward} Gold`)}
-          </button>
-        </div>
-      </section>
       <MiniCalendar />
       <div className="dashboard-stats">
         <section>

@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import {
   ArrowLeft,
@@ -13,6 +13,7 @@ import {
 import { useLocale } from './locale'
 import { getRoomPeopleLimit, useLocalWorkspace } from './localWorkspace'
 import { useAuth } from './authContext'
+import { useEmailProfiles } from './useEmailNicknames'
 import {
   responsibilities,
   sceneId,
@@ -48,7 +49,7 @@ function RoomInterior({ room }: { room: Room }) {
   const { t, locale } = useLocale()
   const l = (th: string, en: string) => (locale === 'th' ? th : en)
   const { data, updateRoomScene, updateRoomInfo } = useLocalWorkspace()
-  const { user } = useAuth()
+  const { user, configured } = useAuth()
   const [editing, setEditing] = useState(false)
   const [historyOpen, setHistoryOpen] = useState(false)
   const [inviteOpen, setInviteOpen] = useState(false)
@@ -60,6 +61,50 @@ function RoomInterior({ room }: { room: Room }) {
   const members = data.friends.filter((friend) =>
     room.memberIds.includes(friend.id),
   )
+  const { getProfile } = useEmailProfiles(
+    members.flatMap((friend) => (friend.email ? [friend.email] : [])),
+  )
+
+  // Auto-migrate legacy rooms (created before workhard_rooms existed) when opened by their owner
+  useEffect(() => {
+    if (!user?.uid || !configured) return
+    if (room.scene.projects.length === 0 && room.memberIds.length === 0) return
+    let active = true
+    let unsub: (() => void) | null = null
+    import('./lib/firebase/sharedRooms')
+      .then(({ subscribeSharedRoom, publishSharedRoom }) => {
+        if (!active) return
+        unsub = subscribeSharedRoom(room.id, (shared) => {
+          if (!active || shared) return
+          const extraMembers = data.friends
+            .filter((f) => room.memberIds.includes(f.id))
+            .map((f) => ({
+              uid: f.id,
+              email: f.email || '',
+              nickname: f.nickname,
+            }))
+          publishSharedRoom({
+            id: room.id,
+            name: room.name,
+            description: room.description,
+            tier: room.tier === 'premium' ? 'premium' : 'office',
+            ownerUid: user.uid,
+            ownerEmail: user.email || '',
+            ownerNickname:
+              data.nickname || user.displayName || user.email || 'Host',
+            extraMembers,
+            scene: room.scene,
+          }).catch(() => {})
+        })
+      })
+      .catch(() => {})
+    return () => {
+      active = false
+      unsub?.()
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [room.id, user?.uid, configured])
+
   const people = [
     {
       id: 'owner',
@@ -68,11 +113,16 @@ function RoomInterior({ room }: { room: Room }) {
       gender: data.gender,
       outfit: data.outfit,
     },
-    ...members.map((friend) => ({
-      id: friend.id,
-      name: friend.nickname,
-      email: friend.email ?? '',
-    })),
+    ...members.map((friend) => {
+      const live = getProfile(friend.email, friend.nickname, friend.id)
+      return {
+        id: friend.id,
+        name: live.nickname,
+        email: friend.email ?? '',
+        gender: live.gender,
+        outfit: live.outfit,
+      }
+    }),
   ]
   const commit = (next: RoomScene) => updateRoomScene(room.id, next)
   const move = (id: string, x: number, y: number) =>

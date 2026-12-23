@@ -124,6 +124,31 @@ service cloud.firestore {
       );
     }
 
+    // Shared real-time Office rooms (owner + accepted members read/write live scene, projects & members)
+    match /workhard_rooms/{roomId} {
+      allow get, list: if isAdmin() || (
+        isNotBlocked()
+        && request.auth.uid in resource.data.memberUids
+      );
+      allow create: if isNotBlocked()
+        && request.resource.data.ownerUid == request.auth.uid
+        && request.auth.uid in request.resource.data.memberUids;
+      allow update: if isAdmin() || (
+        isNotBlocked() && (
+          request.auth.uid in resource.data.memberUids
+          || (
+            exists(/databases/$(database)/documents/workhard_room_invites/$(roomId + '__' + request.auth.uid))
+            && get(/databases/$(database)/documents/workhard_room_invites/$(roomId + '__' + request.auth.uid)).data.toUid == request.auth.uid
+            && request.auth.uid in request.resource.data.memberUids
+          )
+        )
+      );
+      allow delete: if isAdmin() || (
+        isNotBlocked()
+        && resource.data.ownerUid == request.auth.uid
+      );
+    }
+
     // Full user workspace (profile, rooms, projects, friends, outfit, status, calendarNotes)
     match /workhard_workspaces/{uid} {
       allow get: if (isOwner(uid) && isNotBlocked()) || isAdmin();

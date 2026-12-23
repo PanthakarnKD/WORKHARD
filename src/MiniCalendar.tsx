@@ -8,6 +8,8 @@ import {
   ChevronLeft,
   ChevronRight,
   Clock,
+  Coins,
+  Gift,
   NotebookPen,
   Plus,
   Trash2,
@@ -32,10 +34,15 @@ export default function MiniCalendar({
   compact?: boolean
   onNavigate?: () => void
 }) {
-  const { data, addCalendarNote, removeCalendarNote } = useLocalWorkspace()
+  const { data, addCalendarNote, removeCalendarNote, claimDailyReward } =
+    useLocalWorkspace()
   const { locale } = useLocale()
   const l = (th: string, en: string) => (locale === 'th' ? th : en)
   const today = localDate()
+  const claimedToday = data.lastDailyClaimDate === today
+  const nextStreak = claimedToday ? data.loginStreak : data.loginStreak + 1
+  const nextReward = nextStreak % 7 === 0 ? 50 : 10
+  const [dailyNotice, setDailyNotice] = useState('')
   const [month, setMonth] = useState(() => {
     const now = new Date()
     return new Date(now.getFullYear(), now.getMonth(), 1)
@@ -127,23 +134,62 @@ export default function MiniCalendar({
       aria-label={l('ปฏิทินย่อ', 'Mini calendar')}
     >
       <div className="mini-cal-header">
-        <div className="mini-cal-title">
-          <span className="mini-cal-icon-badge" aria-hidden="true">
-            <CalendarDays size={18} />
-          </span>
-          <div>
-            <strong>
-              {month.toLocaleDateString(locale === 'th' ? 'th-TH' : 'en-GB', {
-                month: 'long',
-                year: 'numeric',
-              })}
-            </strong>
-            {!compact && (
-              <small>
-                {l('กำหนดส่งและโน้ตประชุม', 'Deadlines & meeting notes')}
-              </small>
-            )}
+        <div className="mini-cal-title-group">
+          <div className="mini-cal-title">
+            <span className="mini-cal-icon-badge" aria-hidden="true">
+              <CalendarDays size={18} />
+            </span>
+            <div>
+              <strong>
+                {month.toLocaleDateString(locale === 'th' ? 'th-TH' : 'en-GB', {
+                  month: 'long',
+                  year: 'numeric',
+                })}
+              </strong>
+              {!compact && (
+                <small>
+                  {l('กำหนดส่งและโน้ตประชุม', 'Deadlines & meeting notes')}
+                </small>
+              )}
+            </div>
           </div>
+          {!compact && (
+            <div className="mini-cal-daily-login">
+              <button
+                type="button"
+                className={`mini-cal-daily-btn ${claimedToday ? 'is-claimed' : ''}`}
+                disabled={claimedToday}
+                onClick={() => {
+                  const reward = claimDailyReward()
+                  if (reward) {
+                    setDailyNotice(`+${reward.coins} Gold!`)
+                  }
+                }}
+              >
+                {claimedToday ? (
+                  <>
+                    <CheckCircle2 size={14} aria-hidden="true" />
+                    <span>{l('รับแล้ววันนี้', 'Claimed')}</span>
+                  </>
+                ) : (
+                  <>
+                    <Gift size={14} aria-hidden="true" />
+                    <span>
+                      {l(`Login รายวัน +${nextReward}`, `Daily +${nextReward}`)}
+                    </span>
+                    <Coins size={13} aria-hidden="true" />
+                  </>
+                )}
+              </button>
+              <small className="mini-cal-daily-hint" role="status">
+                {dailyNotice ||
+                  l(
+                    '10 gold/วัน · 50 gold ทุกๆ 7 วัน',
+                    '10 gold/day · 50 gold every 7 days',
+                  )}
+              </small>
+            </div>
+          )}
         </div>
         <div className="mini-cal-nav">
           <button

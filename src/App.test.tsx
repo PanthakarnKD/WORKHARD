@@ -67,7 +67,7 @@ test('opens Welcome first, enters Work zone and collects a Santa gift', () => {
   const saved = JSON.parse(
     localStorage.getItem('workhard-local-workspace-v1') ?? '{}',
   )
-  expect([25, 50, 100]).toContain(saved.goldCoins)
+  expect([1, 2]).toContain(saved.goldCoins)
 })
 
 test('buys and equips items from the empty wardrobe shop', () => {
@@ -136,7 +136,7 @@ test('separates personal and assigned tasks in the sidebar and opens friends dra
   const navigation = screen.getByRole('navigation', {
     name: 'Workspace navigation',
   })
-  expect(within(navigation).getAllByRole('link')).toHaveLength(5)
+  expect(within(navigation).getAllByRole('link')).toHaveLength(4)
   expect(
     within(navigation).getByRole('link', { name: 'Personal tasks' }),
   ).toBeTruthy()

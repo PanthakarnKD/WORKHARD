@@ -101,9 +101,14 @@ export default function RoomInviteModal({
     else setSending(true)
 
     try {
-      const [{ lookupUserByEmail }, { sendRoomInvite }] = await Promise.all([
+      const [
+        { lookupUserByEmail },
+        { sendRoomInvite },
+        { publishSharedRoom },
+      ] = await Promise.all([
         import('./lib/firebase/userDirectory'),
         import('./lib/firebase/roomInvites'),
+        import('./lib/firebase/sharedRooms'),
       ])
       const found = await lookupUserByEmail(clean)
       if (!found) {
@@ -120,6 +125,24 @@ export default function RoomInviteModal({
         })
         return
       }
+      const extraMembers = data.friends
+        .filter((f) => room.memberIds.includes(f.id))
+        .map((f) => ({
+          uid: f.id,
+          email: f.email || '',
+          nickname: f.nickname,
+        }))
+      await publishSharedRoom({
+        id: room.id,
+        name: room.name,
+        description: room.description,
+        tier: room.tier === 'premium' ? 'premium' : 'office',
+        ownerUid: user.uid,
+        ownerEmail: user.email || '',
+        ownerNickname: data.nickname || user.displayName || user.email || 'Host',
+        extraMembers,
+        scene: room.scene,
+      })
       await sendRoomInvite({
         roomId: room.id,
         roomName: room.name,

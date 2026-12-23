@@ -6,7 +6,7 @@ import { localDate } from './roomProcessDates'
 export default function WorkStatusPicker() {
   const { t } = useLocale()
   const { data, setWorkStatus } = useLocalWorkspace()
-  const current = data.status?.date === localDate() ? data.status.value : ''
+  const current = data.status?.date === localDate() ? data.status.value : 'working'
   return (
     <div className="work-status-picker">
       <label>
@@ -15,9 +15,6 @@ export default function WorkStatusPicker() {
           value={current}
           onChange={(event) => setWorkStatus(event.target.value as WorkStatus)}
         >
-          <option value="" disabled>
-            {t('selectStatus')}
-          </option>
           {workStatuses.map((status) => (
             <option key={status} value={status}>
               {t(status)}

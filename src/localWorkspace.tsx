@@ -97,6 +97,8 @@ const workspaceSchema = z.object({
   goldExpiresAt: z.number().nullable().default(null),
   loginStreak: z.number().int().min(0).default(0),
   lastDailyClaimDate: z.string().default(''),
+  santaGoldDate: z.string().default(''),
+  santaGoldToday: z.number().int().min(0).default(0),
 })
 type Workspace = z.infer<typeof workspaceSchema>
 const GUEST_STORAGE_KEY = 'workhard-local-workspace-v1'
@@ -136,6 +138,8 @@ function loadWorkspace(
     goldExpiresAt: null,
     loginStreak: 0,
     lastDailyClaimDate: '',
+    santaGoldDate: '',
+    santaGoldToday: 0,
   }
   try {
     const stored = localStorage.getItem(storageKey)
@@ -182,7 +186,7 @@ type WorkspaceContextValue = {
   updateRoomScene: (roomId: string, scene: RoomScene) => void
   updateRoomInfo: (roomId: string, name: string, description: string) => void
   purchaseFurniture: (roomId: string, itemId: string) => boolean
-  collectGift: (coins: 25 | 50 | 100) => void
+  collectGift: (coins: 1 | 2) => { awarded: number; capped: boolean }
   addCalendarNote: (date: string, text: string) => void
   removeCalendarNote: (date: string, noteId: string) => void
   buyWardrobeItem: (itemKey: string, price: number) => boolean
@@ -416,6 +420,108 @@ function LocalWorkspaceSession({
     }
   }, [uid, configured, storageKey])
   useEffect(() => {
+    if (!uid || !configured) return
+    let active = true
+    let unsubscribe: (() => void) | null = null
+    import('./lib/firebase/sharedRooms')
+      .then(({ subscribeMySharedRooms }) => {
+        if (!active) return
+        unsubscribe = subscribeMySharedRooms(uid, (sharedList) => {
+          if (!active || !sharedList.length) return
+          const current = stateRef.current.data
+          let changed = false
+          let nextFriends = [...current.friends]
+          const byId = new Map(sharedList.map((s) => [s.id, s]))
+
+          const syncSharedToLocal = (
+            shared: (typeof sharedList)[number],
+            existing?: Workspace['rooms'][number],
+          ): Workspace['rooms'][number] => {
+            const otherUids = shared.memberUids.filter((id) => id !== uid)
+            for (const mUid of otherUids) {
+              const info = shared.members[mUid]
+              if (!info) continue
+              const lower = info.email.trim().toLowerCase()
+              const exists = nextFriends.some(
+                (f) =>
+                  f.id === mUid ||
+                  (lower && f.email?.trim().toLowerCase() === lower),
+              )
+              if (!exists) {
+                nextFriends = [
+                  ...nextFriends,
+                  {
+                    id: mUid,
+                    nickname: info.nickname || info.email || mUid,
+                    email: lower || undefined,
+                    plan: 'member',
+                  },
+                ]
+                changed = true
+              }
+            }
+            const resolvedMemberIds = otherUids.map((mUid) => {
+              const info = shared.members[mUid]
+              const lower = info?.email.trim().toLowerCase()
+              const matched = nextFriends.find(
+                (f) =>
+                  f.id === mUid ||
+                  (lower && f.email?.trim().toLowerCase() === lower),
+              )
+              return matched ? matched.id : mUid
+            })
+            return {
+              id: shared.id,
+              name: shared.name,
+              description: shared.description,
+              tier: shared.tier,
+              createdAt: existing?.createdAt ?? new Date().toISOString(),
+              memberIds: resolvedMemberIds,
+              scene: shared.scene,
+            }
+          }
+
+          const mergedRooms = current.rooms.map((localRoom) => {
+            const shared = byId.get(localRoom.id)
+            if (!shared) return localRoom
+            byId.delete(localRoom.id)
+            const synced = syncSharedToLocal(shared, localRoom)
+            if (JSON.stringify(synced) !== JSON.stringify(localRoom)) {
+              changed = true
+              return synced
+            }
+            return localRoom
+          })
+
+          for (const shared of byId.values()) {
+            mergedRooms.push(syncSharedToLocal(shared))
+            changed = true
+          }
+
+          if (changed) {
+            const nextData: Workspace = {
+              ...current,
+              friends: nextFriends,
+              rooms: mergedRooms,
+            }
+            try {
+              localStorage.setItem(storageKey, JSON.stringify(nextData))
+            } catch {
+              // ignore storage errors
+            }
+            const nextState = { data: nextData, persistent: true }
+            stateRef.current = nextState
+            setState(nextState)
+          }
+        })
+      })
+      .catch(() => {})
+    return () => {
+      active = false
+      unsubscribe?.()
+    }
+  }, [uid, configured, storageKey])
+  useEffect(() => {
     const sync = (event: StorageEvent) => {
       if (event.key === storageKey && event.newValue) {
         try {
@@ -474,8 +580,23 @@ function LocalWorkspaceSession({
   const { data } = state
   const value: WorkspaceContextValue = {
     data,
-    collectGift: (coins) =>
-      save({ ...data, goldCoins: data.goldCoins + coins }),
+    collectGift: (coins) => {
+      const today = localDate()
+      const earnedToday =
+        data.santaGoldDate === today ? data.santaGoldToday : 0
+      const remaining = Math.max(0, 20 - earnedToday)
+      const awarded = Math.min(coins, remaining)
+      if (awarded <= 0) {
+        return { awarded: 0, capped: true }
+      }
+      save({
+        ...data,
+        goldCoins: data.goldCoins + awarded,
+        santaGoldDate: today,
+        santaGoldToday: earnedToday + awarded,
+      })
+      return { awarded, capped: earnedToday + awarded >= 20 }
+    },
     setGender: (gender) =>
       save({ ...data, gender: genderSchema.parse(gender) }),
     setWorkStatus: (value) => {
@@ -695,21 +816,35 @@ function LocalWorkspaceSession({
         if (usedOffice >= limits.officeRooms) return false
       }
       if (data.rooms.length >= limits.rooms) return false
+      const newRoom = {
+        id: `ROOM-${uniqueId()}`,
+        name,
+        description,
+        tier,
+        createdAt: new Date().toISOString(),
+        memberIds: [],
+        scene: initialRoomScene(),
+      }
       save({
         ...data,
-        rooms: [
-          ...data.rooms,
-          {
-            id: `ROOM-${uniqueId()}`,
-            name,
-            description,
-            tier,
-            createdAt: new Date().toISOString(),
-            memberIds: [],
-            scene: initialRoomScene(),
-          },
-        ],
+        rooms: [...data.rooms, newRoom],
       })
+      if (uid && configured) {
+        import('./lib/firebase/sharedRooms')
+          .then(({ publishSharedRoom }) =>
+            publishSharedRoom({
+              id: newRoom.id,
+              name: newRoom.name,
+              description: newRoom.description,
+              tier: newRoom.tier,
+              ownerUid: uid,
+              ownerEmail: email || '',
+              ownerNickname: data.nickname || displayName || email || 'Host',
+              scene: newRoom.scene,
+            }),
+          )
+          .catch(() => {})
+      }
       return true
     },
     joinInvitedRoom: (invite) => {
@@ -754,6 +889,7 @@ function LocalWorkspaceSession({
     updateRoomInfo: (roomId, name, description) => {
       const cleanName = name.trim().slice(0, 100)
       if (!cleanName) return
+      const cleanDesc = description.trim().slice(0, 240)
       save({
         ...data,
         rooms: data.rooms.map((room) =>
@@ -761,27 +897,44 @@ function LocalWorkspaceSession({
             ? {
               ...room,
               name: cleanName,
-              description: description.trim().slice(0, 240),
+              description: cleanDesc,
             }
             : room,
         ),
       })
+      if (uid && configured) {
+        import('./lib/firebase/sharedRooms')
+          .then(({ updateSharedRoomInfo }) =>
+            updateSharedRoomInfo(roomId, cleanName, cleanDesc),
+          )
+          .catch(() => {})
+      }
     },
-    updateRoomScene: (roomId, scene) =>
+    updateRoomScene: (roomId, scene) => {
+      const target = data.rooms.find((r) => r.id === roomId)
+      const reconciled = reconcileScene(
+        roomSceneSchema.parse(scene),
+        target?.memberIds ?? [],
+      )
       save({
         ...data,
         rooms: data.rooms.map((room) =>
           room.id === roomId
             ? {
               ...room,
-              scene: reconcileScene(
-                roomSceneSchema.parse(scene),
-                room.memberIds,
-              ),
+              scene: reconciled,
             }
             : room,
         ),
-      }),
+      })
+      if (uid && configured) {
+        import('./lib/firebase/sharedRooms')
+          .then(({ updateSharedRoomScene }) =>
+            updateSharedRoomScene(roomId, reconciled),
+          )
+          .catch(() => {})
+      }
+    },
   }
   return (
     <WorkspaceContext.Provider value={value}>

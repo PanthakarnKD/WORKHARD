@@ -1,4 +1,4 @@
-import { lazy, Suspense, useState } from 'react'
+import { lazy, Suspense, useEffect, useState, type ReactNode } from 'react'
 import {
   Link,
   NavLink,
@@ -78,8 +78,43 @@ const navigation = [
 }[]
 
 const sidebarNavigation = navigation.filter(({ label }) =>
-  ['dashboard', 'tasks', 'rooms', 'notifications'].includes(label),
+  ['dashboard', 'tasks', 'rooms'].includes(label),
 )
+
+function consumeEnterAnimFlag() {
+  try {
+    if (sessionStorage.getItem('workhard-enter-anim') === '1') {
+      sessionStorage.removeItem('workhard-enter-anim')
+      return true
+    }
+  } catch {
+    // ignore storage errors
+  }
+  return false
+}
+
+function WorkspaceShellWrap({
+  onClickCapture,
+  children,
+}: {
+  onClickCapture: (event: React.MouseEvent<HTMLDivElement>) => void
+  children: ReactNode
+}) {
+  const [entering, setEntering] = useState(consumeEnterAnimFlag)
+  useEffect(() => {
+    if (!entering) return
+    const timer = window.setTimeout(() => setEntering(false), 1300)
+    return () => window.clearTimeout(timer)
+  }, [entering])
+  return (
+    <div
+      className={`app-shell ${entering ? 'app-entering' : ''}`}
+      onClickCapture={onClickCapture}
+    >
+      {children}
+    </div>
+  )
+}
 
 export default function App() {
   const [menuOpen, setMenuOpen] = useState(false)
@@ -125,7 +160,7 @@ export default function App() {
   return (
     <>
       <ChristmasAtmosphere />
-      <div className="app-shell" onClickCapture={clickMotion}>
+      <WorkspaceShellWrap onClickCapture={clickMotion}>
         {menuOpen && (
           <button
             className="backdrop"
@@ -349,6 +384,75 @@ export default function App() {
             </button>
             <span className="topbar-title">{t('workspace')}</span>
             <div className="topbar-actions">
+              <span
+                className="topbar-gold-pill"
+                title={locale === 'th' ? 'Gold ของฉัน' : 'My Gold'}
+              >
+                <svg
+                  className="gold-coin-3d"
+                  width="20"
+                  height="20"
+                  viewBox="0 0 28 28"
+                  fill="none"
+                  aria-hidden="true"
+                >
+                  <defs>
+                    <linearGradient id="gcRim" x1="2" y1="2" x2="26" y2="26">
+                      <stop offset="0%" stopColor="#fef9c3" />
+                      <stop offset="45%" stopColor="#f59e0b" />
+                      <stop offset="100%" stopColor="#92400e" />
+                    </linearGradient>
+                    <radialGradient id="gcFace" cx="35%" cy="30%" r="70%">
+                      <stop offset="0%" stopColor="#fffbeb" />
+                      <stop offset="32%" stopColor="#fde047" />
+                      <stop offset="72%" stopColor="#f59e0b" />
+                      <stop offset="100%" stopColor="#b45309" />
+                    </radialGradient>
+                  </defs>
+                  {/* 3D thickness edge */}
+                  <ellipse cx="14" cy="15.4" rx="11.5" ry="11.2" fill="#92400e" />
+                  {/* Outer metallic rim */}
+                  <circle
+                    cx="14"
+                    cy="13.5"
+                    r="11.5"
+                    fill="url(#gcRim)"
+                    stroke="#78350f"
+                    strokeWidth="0.7"
+                  />
+                  {/* Inner recessed 3D face */}
+                  <circle
+                    cx="14"
+                    cy="13.5"
+                    r="9.2"
+                    fill="url(#gcFace)"
+                    stroke="#fef08a"
+                    strokeWidth="0.9"
+                  />
+                  {/* Glossy top-left shine */}
+                  <ellipse
+                    cx="10.8"
+                    cy="9.2"
+                    rx="3.4"
+                    ry="1.7"
+                    transform="rotate(-28 10.8 9.2)"
+                    fill="#ffffff"
+                    opacity="0.65"
+                  />
+                  {/* Embossed G / star emblem */}
+                  <path
+                    d="M14 7.8L15.45 11.1L19 11.45L16.3 13.8L17.1 17.3L14 15.45L10.9 17.3L11.7 13.8L9 11.45L12.55 11.1L14 7.8Z"
+                    fill="#b45309"
+                    opacity="0.85"
+                  />
+                  <path
+                    d="M14 8.3L15.2 11.1L18.2 11.4L15.9 13.4L16.6 16.4L14 14.8L11.4 16.4L12.1 13.4L9.8 11.4L12.8 11.1L14 8.3Z"
+                    fill="#fef08a"
+                  />
+                </svg>
+                <strong>{data.goldCoins.toLocaleString()}</strong>
+                <span>Gold</span>
+              </span>
               {location.pathname !== '/dashboard' && (
                 <div className="topbar-calendar-wrap">
                   <button
@@ -480,7 +584,7 @@ export default function App() {
         >
           <TeamPanel onClose={() => setTeamOpen(false)} />
         </div>
-      </div>
+      </WorkspaceShellWrap>
     </>
   )
 }

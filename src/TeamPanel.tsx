@@ -269,7 +269,7 @@ export default function TeamPanel({ onClose }: { onClose: () => void }) {
                       <span className="friend-status-line">
                         {profile.todayStatus
                           ? t(profile.todayStatus)
-                          : l('ยังไม่ได้ตั้งสถานะ', 'No status today')}
+                          : t('working')}
                       </span>
                     </div>
                   </button>
