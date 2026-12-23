@@ -3,6 +3,8 @@ import {
   createUserWithEmailAndPassword,
   getAuth,
   onAuthStateChanged,
+  reload,
+  sendEmailVerification,
   signInWithEmailAndPassword,
   signInWithPopup,
   signOut as firebaseSignOut,
@@ -11,9 +13,20 @@ import {
 } from 'firebase/auth'
 import { getWorkhardFirestore } from './firestore'
 
-function getWorkhardAuth() {
+function getWorkhardAuth(locale?: string) {
   const app = getWorkhardFirestore().app
-  return getAuth(app)
+  const auth = getAuth(app)
+  if (locale === 'th' || locale === 'en') {
+    auth.languageCode = locale
+  }
+  return auth
+}
+
+function verificationActionSettings() {
+  return {
+    url: `${window.location.origin}/welcome?verified=1`,
+    handleCodeInApp: false,
+  }
 }
 
 export function observeAuth(callback: (user: User | null) => void) {
@@ -33,9 +46,10 @@ export async function registerWithEmail(
   email: string,
   password: string,
   nickname: string,
+  locale?: string,
 ) {
   const credential = await createUserWithEmailAndPassword(
-    getWorkhardAuth(),
+    getWorkhardAuth(locale),
     email.trim(),
     password,
   )
@@ -43,7 +57,21 @@ export async function registerWithEmail(
   if (cleanName) {
     await updateProfile(credential.user, { displayName: cleanName })
   }
+  await sendEmailVerification(credential.user, verificationActionSettings())
   return credential.user
+}
+
+export async function resendVerificationEmail(locale?: string) {
+  const auth = getWorkhardAuth(locale)
+  if (!auth.currentUser) throw new Error('auth/no-current-user')
+  await sendEmailVerification(auth.currentUser, verificationActionSettings())
+}
+
+export async function reloadCurrentUser() {
+  const auth = getWorkhardAuth()
+  if (!auth.currentUser) return null
+  await reload(auth.currentUser)
+  return auth.currentUser
 }
 
 export async function loginWithGoogle() {

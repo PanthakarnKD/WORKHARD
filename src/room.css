@@ -635,3 +635,283 @@
     animation: none;
   }
 }
+
+/* ===== Room Hero Banner & Invite Modal ===== */
+.room-hero-card {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 20px 24px;
+  margin-bottom: 20px;
+  background: #ffffff;
+  border: 1.5px solid #d5e2f2;
+  border-radius: 20px;
+  box-shadow: 0 6px 20px rgba(30, 58, 95, 0.06);
+}
+.room-hero-card.is-premium {
+  background: linear-gradient(135deg, #ffffff 0%, #fffdf5 65%, #fef9e7 100%);
+  border-color: #eab30899;
+  box-shadow: 0 8px 24px rgba(217, 119, 6, 0.1);
+}
+.room-hero-info {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.room-hero-badges {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.room-hero-cap {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: #f1f5fb;
+  color: #365075;
+  font-size: 12px;
+  font-weight: 700;
+}
+.room-hero-info h1 {
+  margin: 0;
+  font-size: 26px;
+  font-weight: 800;
+  color: #162a47;
+  line-height: 1.2;
+}
+.room-hero-desc {
+  margin: 0;
+  font-size: 14px;
+  color: #526784;
+}
+.room-invite-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 10px 16px;
+  border-radius: 12px;
+  border: 0;
+  background: linear-gradient(135deg, #10b981 0%, #059669 100%);
+  color: #ffffff;
+  font-size: 14px;
+  font-weight: 750;
+  cursor: pointer;
+  box-shadow: 0 4px 12px rgba(16, 185, 129, 0.25);
+  transition:
+    transform 130ms ease,
+    filter 130ms ease,
+    box-shadow 130ms ease;
+}
+.room-invite-button:hover {
+  transform: translateY(-1px);
+  filter: brightness(1.05);
+  box-shadow: 0 6px 16px rgba(16, 185, 129, 0.34);
+}
+
+.invite-modal-body {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.invite-capacity-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px 14px;
+  border-radius: 12px;
+  background: #f4f7fc;
+  border: 1px solid #dbe5f4;
+  font-size: 13px;
+  color: #365075;
+}
+.invite-capacity-bar span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 700;
+}
+.invite-capacity-bar strong {
+  color: #162a47;
+  font-weight: 800;
+}
+.invite-email-form {
+  display: flex;
+  gap: 8px;
+}
+.invite-email-input-wrap {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 12px;
+  border-radius: 12px;
+  border: 1.5px solid #cbd8ec;
+  background: #ffffff;
+  color: #5b7294;
+}
+.invite-email-input-wrap:focus-within {
+  border-color: #2563eb;
+  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.12);
+}
+.invite-email-input-wrap input {
+  width: 100%;
+  min-width: 0;
+  border: 0;
+  padding: 10px 0;
+  background: transparent;
+  font: inherit;
+  color: #162a47;
+  outline: none;
+}
+.invite-send-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 10px 16px;
+  border-radius: 12px;
+  border: 0;
+  background: linear-gradient(135deg, #2563eb 0%, #1d4ed8 100%);
+  color: #ffffff;
+  font-size: 13.5px;
+  font-weight: 750;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.invite-send-btn:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+.invite-feedback {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: 11px;
+  font-size: 13px;
+  font-weight: 650;
+}
+.invite-feedback.is-success {
+  background: #ecfdf5;
+  border: 1px solid #a7f3d0;
+  color: #065f46;
+}
+.invite-feedback.is-error {
+  background: #fef2f2;
+  border: 1px solid #fecaca;
+  color: #991b1b;
+}
+.invite-friends-section {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.invite-friends-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 13px;
+  font-weight: 750;
+  color: #365075;
+}
+.invite-friends-header small {
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: #e9f0fb;
+  color: #1e3a8a;
+  font-weight: 700;
+}
+.invite-friends-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-height: 260px;
+  overflow-y: auto;
+  padding-right: 2px;
+}
+.invite-friend-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 12px;
+  border-radius: 13px;
+  border: 1px solid #dde6f3;
+  background: #f9fbff;
+}
+.invite-friend-info {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.invite-friend-info strong {
+  font-size: 14px;
+  font-weight: 750;
+  color: #162a47;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.invite-friend-info small {
+  font-size: 12px;
+  color: #5a708f;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.invite-friend-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 7px 13px;
+  border-radius: 10px;
+  border: 0;
+  background: #10b981;
+  color: #ffffff;
+  font-size: 12.5px;
+  font-weight: 750;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.invite-friend-btn:hover:not(:disabled) {
+  background: #059669;
+}
+.invite-friend-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+.invite-state-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 5px 10px;
+  border-radius: 999px;
+  font-size: 11.5px;
+  font-weight: 750;
+  white-space: nowrap;
+}
+.invite-state-pill.is-member {
+  background: #ecfdf5;
+  color: #047857;
+  border: 1px solid #a7f3d0;
+}
+.invite-state-pill.is-pending {
+  background: #fffbeb;
+  color: #b45309;
+  border: 1px solid #fde68a;
+}
+.invite-friends-empty {
+  margin: 4px 0;
+  font-size: 13px;
+  color: #6b7f9e;
+  text-align: center;
+  padding: 14px;
+  border-radius: 12px;
+  background: #f6f9fd;
+}

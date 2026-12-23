@@ -2,14 +2,17 @@ import { useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import {
   ArrowLeft,
+  Crown,
   History,
   Pencil,
   Users,
   ListTodo,
   Layers3,
+  UserPlus,
 } from 'lucide-react'
 import { useLocale } from './locale'
-import { demoLimits, useLocalWorkspace } from './localWorkspace'
+import { getRoomPeopleLimit, useLocalWorkspace } from './localWorkspace'
+import { useAuth } from './authContext'
 import {
   responsibilities,
   sceneId,
@@ -18,6 +21,7 @@ import {
 } from './roomScene'
 import RoomFloor from './RoomFloor'
 import RoomMembersModal from './RoomMembersModal'
+import RoomInviteModal from './RoomInviteModal'
 import Modal from './Modal'
 import FurnitureShop from './FurnitureShop'
 import RoomProjects from './RoomProjects'
@@ -41,24 +45,34 @@ export default function RoomPage() {
 }
 
 function RoomInterior({ room }: { room: Room }) {
-  const { t } = useLocale()
+  const { t, locale } = useLocale()
+  const l = (th: string, en: string) => (locale === 'th' ? th : en)
   const { data, updateRoomScene, updateRoomInfo } = useLocalWorkspace()
+  const { user } = useAuth()
   const [editing, setEditing] = useState(false)
   const [historyOpen, setHistoryOpen] = useState(false)
+  const [inviteOpen, setInviteOpen] = useState(false)
   const [selected, setSelected] = useState<string | null>(null)
   const [editor, setEditor] = useState<Editor | null>(null)
   const scene = room.scene
+  const isPremium = room.tier === 'premium'
+  const roomCap = getRoomPeopleLimit(room.tier)
   const members = data.friends.filter((friend) =>
     room.memberIds.includes(friend.id),
   )
   const people = [
     {
       id: 'owner',
-      name: data.nickname || t('owner'),
+      name: data.nickname || user?.displayName || t('owner'),
+      email: user?.email ?? '',
       gender: data.gender,
       outfit: data.outfit,
     },
-    ...members.map((friend) => ({ id: friend.id, name: friend.nickname })),
+    ...members.map((friend) => ({
+      id: friend.id,
+      name: friend.nickname,
+      email: friend.email ?? '',
+    })),
   ]
   const commit = (next: RoomScene) => updateRoomScene(room.id, next)
   const move = (id: string, x: number, y: number) =>
@@ -93,9 +107,39 @@ function RoomInterior({ room }: { room: Room }) {
         <ArrowLeft size={17} />
         {t('rooms')}
       </Link>
-      <div className="section-heading">
-        <h1>{room.name}</h1>
+      <header className={`room-hero-card ${isPremium ? 'is-premium' : ''}`}>
+        <div className="room-hero-info">
+          <div className="room-hero-badges">
+            <span
+              className={`office-tier-badge ${isPremium ? 'is-premium' : 'is-standard'}`}
+            >
+              {isPremium ? (
+                <>
+                  <Crown size={12} aria-hidden="true" />
+                  Premium Office
+                </>
+              ) : (
+                'Office'
+              )}
+            </span>
+            <span className="room-hero-cap">
+              <Users size={13} aria-hidden="true" />
+              {members.length} / {roomCap} {l('คน', 'people')}
+            </span>
+          </div>
+          <h1>{room.name}</h1>
+          {room.description && (
+            <p className="room-hero-desc">{room.description}</p>
+          )}
+        </div>
         <div className="room-header-actions">
+          <button
+            type="button"
+            className="room-invite-button"
+            onClick={() => setInviteOpen(true)}
+          >
+            <UserPlus size={17} /> {l('เชิญคน', 'Invite')}
+          </button>
           <button
             className="room-history-button"
             aria-expanded={historyOpen}
@@ -115,9 +159,7 @@ function RoomInterior({ room }: { room: Room }) {
             {t(editing ? 'finishEditing' : 'editRoom')}
           </button>
         </div>
-      </div>
-      {room.description && <p>{room.description}</p>}
-      <p className="local-notice">{t('roomLocalNote')}</p>
+      </header>
       <RoomProjects
         projects={scene.projects}
         people={people}
@@ -195,8 +237,7 @@ function RoomInterior({ room }: { room: Room }) {
             <section className="room-detail-card">
               <h2>
                 <Users size={19} />
-                {t('managePeople')} · {members.length}/
-                {demoLimits[data.plan].people}
+                {t('managePeople')} · {members.length}/{roomCap}
               </h2>
               <button onClick={() => setEditor({ kind: 'members' })}>
                 {t('managePeople')}
@@ -324,6 +365,9 @@ function RoomInterior({ room }: { room: Room }) {
       {editor?.kind === 'members' && (
         <RoomMembersModal roomId={room.id} onClose={() => setEditor(null)} />
       )}
+      {inviteOpen && (
+        <RoomInviteModal room={room} onClose={() => setInviteOpen(false)} />
+      )}
       {editor?.kind === 'role' && (
         <Modal
           title={t(role ? 'editRole' : 'addRole')}
@@ -348,8 +392,8 @@ function RoomInterior({ room }: { room: Room }) {
                 ...scene,
                 roles: role
                   ? scene.roles.map((item) =>
-                      item.id === role.id ? next : item,
-                    )
+                    item.id === role.id ? next : item,
+                  )
                   : [...scene.roles, next],
               })
               setEditor(null)

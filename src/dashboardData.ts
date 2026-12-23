@@ -13,29 +13,30 @@ type RoomTask = Room['scene']['tasks'][number]
 export type DashboardItem =
   | { kind: 'personal'; key: string; name: string; due: string; taskId: string }
   | {
-      kind: 'process'
-      key: string
-      name: string
-      due: string
-      room: Room
-      projectId: string
-      process: RoomProcess
-      index: number
-      projectName: string
-    }
+    kind: 'process'
+    key: string
+    name: string
+    due: string
+    room: Room
+    projectId: string
+    process: RoomProcess
+    index: number
+    projectName: string
+  }
   | {
-      kind: 'roomTask'
-      key: string
-      name: string
-      due: string
-      room: Room
-      task: RoomTask
-    }
+    kind: 'roomTask'
+    key: string
+    name: string
+    due: string
+    room: Room
+    task: RoomTask
+  }
 
 export function dashboardItems(
   rooms: Room[],
   userId: string,
   tasks: TrackingTask[],
+  userEmail = '',
 ): DashboardItem[] {
   const personal: DashboardItem[] = tasks
     .filter(
@@ -65,7 +66,11 @@ export function dashboardItems(
         taskId: task.id,
       }
     })
-  const processes: DashboardItem[] = assignedRoomProcesses(rooms, userId)
+  const processes: DashboardItem[] = assignedRoomProcesses(
+    rooms,
+    userId,
+    userEmail,
+  )
     .filter(({ process }) => !process.completed)
     .map(({ room, project, process }) => ({
       kind: 'process',

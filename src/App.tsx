@@ -11,7 +11,6 @@ import {
   Globe,
   PanelLeftClose,
   PanelLeftOpen,
-  PanelRight,
   DoorOpen,
   UserRoundPlus,
   Database,
@@ -19,6 +18,8 @@ import {
   ClipboardList,
   UserRound,
   ListChecks,
+  CalendarDays,
+  ShieldCheck,
 } from 'lucide-react'
 import { useLocale, type MessageKey } from './locale'
 import { useSidebarWidth } from './useSidebarWidth'
@@ -31,6 +32,8 @@ import ChristmasAtmosphere from './ChristmasAtmosphere'
 import HolidayNavIcon from './HolidayNavIcon'
 import { useLocalWorkspace } from './localWorkspace'
 import { useAuth } from './authContext'
+import MiniCalendar from './MiniCalendar'
+import { isAdminUid } from './lib/firebase/admin'
 
 const WorkspacePage = lazy(() => import('./WorkspacePage'))
 const FirebasePage = lazy(() => import('./FirebasePage'))
@@ -38,6 +41,7 @@ const DemoAdminPage = lazy(() => import('./DemoAdminPage'))
 const RoomPage = lazy(() => import('./RoomPage'))
 const TrackingPage = lazy(() => import('./tracking/TrackingPage'))
 const AssignedTasksPage = lazy(() => import('./tracking/AssignedTasksPage'))
+const AdminPage = lazy(() => import('./AdminPage'))
 const navigation = [
   {
     label: 'dashboard',
@@ -74,6 +78,7 @@ export default function App() {
   const [resizing, setResizing] = useState(false)
   const [teamOpen, setTeamOpen] = useState(() => window.innerWidth >= 1200)
   const [roomsOpen, setRoomsOpen] = useState(false)
+  const [calendarOpen, setCalendarOpen] = useState(false)
   const { data } = useLocalWorkspace()
   const { user, signOut } = useAuth()
   const location = useLocation()
@@ -236,6 +241,20 @@ export default function App() {
                 </NavLink>
               ),
             )}
+            {isAdminUid(user?.uid) && (
+              <NavLink
+                to="/admin"
+                end
+                aria-label="Admin"
+                title="Admin"
+                onClick={() => setMenuOpen(false)}
+              >
+                <span className="nav-icon yellow">
+                  <ShieldCheck size={23} />
+                </span>
+                <span>Admin</span>
+              </NavLink>
+            )}
           </nav>
           <div className="sidebar-bottom-actions">
             <button
@@ -301,15 +320,27 @@ export default function App() {
             </button>
             <span className="topbar-title">{t('workspace')}</span>
             <div className="topbar-actions">
-              <NavLink
-                className="friends-link"
-                to="/friends"
-                aria-label={t('friends')}
-                title={t('friends')}
-              >
-                <UserRoundPlus size={19} />
-                <span>{t('friends')}</span>
-              </NavLink>
+              {location.pathname !== '/dashboard' && (
+                <div className="topbar-calendar-wrap">
+                  <button
+                    className="icon-button"
+                    aria-expanded={calendarOpen}
+                    aria-label={locale === 'th' ? 'ปฏิทินย่อ' : 'Mini calendar'}
+                    title={locale === 'th' ? 'ปฏิทินย่อ' : 'Mini calendar'}
+                    onClick={() => setCalendarOpen(!calendarOpen)}
+                  >
+                    <CalendarDays size={19} />
+                  </button>
+                  {calendarOpen && (
+                    <div className="topbar-calendar-popover">
+                      <MiniCalendar
+                        compact
+                        onNavigate={() => setCalendarOpen(false)}
+                      />
+                    </div>
+                  )}
+                </div>
+              )}
               {user ? (
                 <button
                   className="icon-button"
@@ -360,7 +391,7 @@ export default function App() {
                 aria-label={t(teamOpen ? 'hideTeam' : 'showTeam')}
                 title={t(teamOpen ? 'hideTeam' : 'showTeam')}
               >
-                <PanelRight size={20} />
+                <Users size={20} />
               </button>
             </div>
           </header>
@@ -380,6 +411,7 @@ export default function App() {
                 <Route path="/tasks/personal" element={<TrackingPage />} />
                 <Route path="/tasks/assigned" element={<AssignedTasksPage />} />
                 <Route path="/tasks/:taskId" element={<TrackingPage />} />
+                <Route path="/admin" element={<AdminPage />} />
                 {navigation.map(({ label, path, color }) => (
                   <Route
                     key={path}

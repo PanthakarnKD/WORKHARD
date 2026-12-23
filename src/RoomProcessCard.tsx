@@ -21,13 +21,16 @@ export default function RoomProcessCard({
   index,
   onChange,
   compact = false,
+  assigneeDisplayName,
 }: {
   process: RoomProcess
   index: number
   onChange: (process: RoomProcess) => void
   compact?: boolean
+  assigneeDisplayName?: string
 }) {
   const { l } = useTrackingText()
+  const displayName = assigneeDisplayName || process.assigneeName
   const [dialog, setDialog] = useState<'update' | 'due' | null>(null)
   const [author, setAuthor] = useState('')
   const [text, setText] = useState('')
@@ -38,7 +41,7 @@ export default function RoomProcessCard({
     Boolean(change.previous),
   )
   const open = (kind: 'update' | 'due') => {
-    setAuthor(process.assigneeName)
+    setAuthor(displayName)
     setText('')
     setDate('')
     setError('')
@@ -72,7 +75,13 @@ export default function RoomProcessCard({
         {compact
           ? l('ผู้รับผิดชอบ / Assignee', 'Assignee')
           : l('ผู้รับผิดชอบ', 'Assignee')}
-        : {process.assigneeName}
+        : <strong>{displayName}</strong>
+        {process.assigneeEmail && (
+          <>
+            {' '}
+            <small>({process.assigneeEmail})</small>
+          </>
+        )}
       </p>
       <div className={'process-due ' + (late || postponed ? 'changed' : '')}>
         {compact && <CalendarDays size={17} aria-hidden="true" />}
@@ -174,24 +183,24 @@ export default function RoomProcessCard({
                 onChange(
                   dialog === 'update'
                     ? {
-                        ...process,
-                        updates: [
-                          ...process.updates,
-                          {
-                            id: sceneId(),
-                            author: author.trim(),
-                            text: text.trim(),
-                            at,
-                          },
-                        ],
-                      }
+                      ...process,
+                      updates: [
+                        ...process.updates,
+                        {
+                          id: sceneId(),
+                          author: author.trim(),
+                          text: text.trim(),
+                          at,
+                        },
+                      ],
+                    }
                     : changeProcessDue(
-                        process,
-                        date,
-                        author.trim(),
-                        text.trim(),
-                        at,
-                      ),
+                      process,
+                      date,
+                      author.trim(),
+                      text.trim(),
+                      at,
+                    ),
                 )
                 setDialog(null)
               } catch {
@@ -226,9 +235,9 @@ export default function RoomProcessCard({
             <label>
               {dialog === 'update'
                 ? l(
-                    'กำลังทำอะไรอยู่ / กำลังรออะไร',
-                    'What are you working on or waiting for?',
-                  )
+                  'กำลังทำอะไรอยู่ / กำลังรออะไร',
+                  'What are you working on or waiting for?',
+                )
                 : l('เหตุผล (ไม่บังคับ)', 'Reason (optional)')}
               <textarea
                 required={dialog === 'update'}

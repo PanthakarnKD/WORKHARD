@@ -1,10 +1,24 @@
 rules_version = '2';
 
-// WORKHARD production Firestore rules (authenticated per-user access).
+// WORKHARD production Firestore rules with strict single-admin access.
 service cloud.firestore {
   match /databases/{database}/documents {
-    function isOwner(workspaceId) {
-      return request.auth != null && request.auth.uid == workspaceId;
+    function isOwner(uid) {
+      return request.auth != null && request.auth.uid == uid;
+    }
+
+    function isAdmin() {
+      return request.auth != null
+        && request.auth.token.email_verified == true
+        && request.auth.uid == 'mgAKByjIySNJNdk6qfOJVuzDPpd2';
+    }
+
+    function isNotBlocked() {
+      return request.auth != null
+        && (
+          !exists(/databases/$(database)/documents/workhard_users/$(request.auth.uid))
+          || get(/databases/$(database)/documents/workhard_users/$(request.auth.uid)).data.blocked != true
+        );
     }
 
     // Connection check used by /database
@@ -24,26 +38,115 @@ service cloud.firestore {
       }
     }
 
-    // Full user workspace (profile, rooms, projects, friends, outfit, status)
-    // strictly scoped to the signed-in user's UID
-    match /workhard_workspaces/{uid} {
-      allow get, create, update: if isOwner(uid);
-      allow list, delete: if false;
+    // User accounts directory managed strictly by admin.
+    // Users can only create/update their own profile fields (never plan/blocked/goldExpiresAt).
+    match /workhard_users/{uid} {
+      allow get: if isAdmin() || isOwner(uid);
+      allow list: if isAdmin();
+      allow create: if isAdmin() || (
+        isOwner(uid)
+        && request.resource.data.uid == uid
+        && request.resource.data.plan == 'member'
+        && request.resource.data.blocked == false
+        && (!('goldExpiresAt' in request.resource.data) || request.resource.data.goldExpiresAt == null)
+      );
+      allow update: if isAdmin() || (
+        isOwner(uid)
+        && !request.resource.data.diff(resource.data).affectedKeys()
+          .hasAny(['uid', 'plan', 'blocked', 'goldExpiresAt'])
+      );
+      allow delete: if isAdmin();
     }
 
-    // Personal task tracking strictly scoped to the signed-in user's UID
+    // Email -> nickname & today status lookup directory.
+    // `get` requires non-blocked auth; `list` is denied so emails cannot be scraped.
+    match /workhard_user_emails/{email} {
+      allow get: if isNotBlocked() || isAdmin();
+      allow create: if isNotBlocked()
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.email == email;
+      allow update: if isAdmin() || (
+        isNotBlocked()
+        && resource.data.uid == request.auth.uid
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.email == email
+      );
+      allow delete: if isAdmin();
+      allow list: if false;
+    }
+
+    // Friend requests (sender creates pending; receiver accepts or rejects)
+    match /workhard_friend_requests/{requestId} {
+      allow get, list: if isAdmin() || (
+        isNotBlocked()
+        && (resource.data.fromUid == request.auth.uid || resource.data.toUid == request.auth.uid)
+      );
+      allow create: if isNotBlocked()
+        && request.resource.data.fromUid == request.auth.uid
+        && request.resource.data.toUid != request.auth.uid
+        && request.resource.data.status == 'pending';
+      allow update: if isNotBlocked()
+        && resource.data.toUid == request.auth.uid
+        && (request.resource.data.status == 'accepted' || request.resource.data.status == 'rejected')
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'updatedAt']);
+      allow delete: if isAdmin() || (
+        isNotBlocked()
+        && (resource.data.fromUid == request.auth.uid || resource.data.toUid == request.auth.uid)
+      );
+    }
+
+    // Office room invitations (sender invites by email/UID; receiver accepts or declines)
+    match /workhard_room_invites/{inviteId} {
+      allow get, list: if isAdmin() || (
+        isNotBlocked()
+        && (resource.data.fromUid == request.auth.uid || resource.data.toUid == request.auth.uid)
+      );
+      allow create: if isNotBlocked()
+        && request.resource.data.fromUid == request.auth.uid
+        && request.resource.data.toUid != request.auth.uid
+        && request.resource.data.status == 'pending';
+      allow update: if isNotBlocked() && (
+        (
+          resource.data.toUid == request.auth.uid
+          && (request.resource.data.status == 'accepted' || request.resource.data.status == 'rejected')
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'updatedAt'])
+        )
+        || (
+          resource.data.fromUid == request.auth.uid
+          && request.resource.data.fromUid == request.auth.uid
+          && request.resource.data.toUid == resource.data.toUid
+          && request.resource.data.status == 'pending'
+        )
+      );
+      allow delete: if isAdmin() || (
+        isNotBlocked()
+        && (resource.data.fromUid == request.auth.uid || resource.data.toUid == request.auth.uid)
+      );
+    }
+
+    // Full user workspace (profile, rooms, projects, friends, outfit, status, calendarNotes)
+    match /workhard_workspaces/{uid} {
+      allow get: if (isOwner(uid) && isNotBlocked()) || isAdmin();
+      allow create, update: if isOwner(uid) && isNotBlocked();
+      allow list: if false;
+      allow delete: if isAdmin();
+    }
+
+    // Personal task tracking strictly scoped to the signed-in non-blocked user's UID
     match /workhard_task_tracking/{workspaceId} {
-      allow get, create, update: if isOwner(workspaceId);
-      allow list, delete: if false;
+      allow get, create, update: if isOwner(workspaceId) && isNotBlocked();
+      allow list: if false;
+      allow delete: if isAdmin();
 
       match /tasks/{taskId} {
-        allow get, list, create, update: if isOwner(workspaceId);
-        allow delete: if false;
+        allow get, list, create, update: if isOwner(workspaceId) && isNotBlocked();
+        allow delete: if isAdmin();
 
         // Append-only activity log
         match /activity/{activityId} {
-          allow get, list, create: if isOwner(workspaceId);
-          allow update, delete: if false;
+          allow get, list, create: if isOwner(workspaceId) && isNotBlocked();
+          allow update: if false;
+          allow delete: if isAdmin();
         }
       }
     }

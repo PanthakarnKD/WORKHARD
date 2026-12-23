@@ -12,6 +12,7 @@ export type AuthUser = {
   email: string | null
   displayName: string | null
   photoURL: string | null
+  emailVerified: boolean
 }
 
 type AuthContextValue = {
@@ -23,8 +24,11 @@ type AuthContextValue = {
     email: string,
     password: string,
     nickname: string,
+    locale?: string,
   ) => Promise<AuthUser>
   loginGoogle: () => Promise<AuthUser>
+  resendVerification: (locale?: string) => Promise<void>
+  refreshUser: () => Promise<AuthUser | null>
   signOut: () => Promise<void>
 }
 
@@ -41,6 +45,10 @@ const defaultValue: AuthContextValue = {
   loginGoogle: async () => {
     throw new Error('auth/not-configured')
   },
+  resendVerification: async () => {
+    throw new Error('auth/not-configured')
+  },
+  refreshUser: async () => null,
   signOut: async () => {},
 }
 
@@ -51,12 +59,14 @@ function toAuthUser(user: {
   email: string | null
   displayName: string | null
   photoURL: string | null
+  emailVerified: boolean
 }): AuthUser {
   return {
     uid: user.uid,
     email: user.email,
     displayName: user.displayName,
     photoURL: user.photoURL,
+    emailVerified: user.emailVerified,
   }
 }
 
@@ -97,10 +107,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setUser(signed)
       return signed
     },
-    register: async (email, password, nickname) => {
+    register: async (email, password, nickname, locale) => {
       const { registerWithEmail } = await import('./lib/firebase/auth')
       const created = toAuthUser(
-        await registerWithEmail(email, password, nickname),
+        await registerWithEmail(email, password, nickname, locale),
       )
       setUser(created)
       return created
@@ -110,6 +120,17 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       const signed = toAuthUser(await loginWithGoogle())
       setUser(signed)
       return signed
+    },
+    resendVerification: async (locale) => {
+      const { resendVerificationEmail } = await import('./lib/firebase/auth')
+      await resendVerificationEmail(locale)
+    },
+    refreshUser: async () => {
+      const { reloadCurrentUser } = await import('./lib/firebase/auth')
+      const updated = await reloadCurrentUser()
+      const next = updated ? toAuthUser(updated) : null
+      setUser(next)
+      return next
     },
     signOut: async () => {
       const { logout } = await import('./lib/firebase/auth')

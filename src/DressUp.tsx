@@ -1,108 +1,467 @@
 import { useCallback, useState } from 'react'
-import { Shirt } from 'lucide-react'
-import Character from './Character'
+import { Coins, Crown, Eye, RotateCcw, Shirt, ShoppingBag, Sparkles } from 'lucide-react'
+import Character3D from './Character3D'
+import ItemArtwork from './ItemArtwork'
 import {
-  bottomStyles,
-  hatStyles,
-  topStyles,
+  faceStyles,
+  hairColors,
+  hairStyles,
+  rarityMeta,
+  skinTones,
+  wardrobeCatalog,
   type Outfit,
+  type WardrobeCategory,
+  type WardrobeItem,
 } from './characterStyle'
 import { useLocale } from './locale'
 import { useLocalWorkspace } from './localWorkspace'
 import Modal from './Modal'
 
-export default function DressUp() {
-  const { t, locale } = useLocale()
-  const { data, setOutfit } = useLocalWorkspace()
+const categories: readonly { id: WardrobeCategory; th: string; en: string }[] = [
+  { id: 'top', th: 'เสื้อ', en: 'Tops' },
+  { id: 'bottom', th: 'กางเกง', en: 'Bottoms' },
+  { id: 'shoes', th: 'รองเท้า', en: 'Shoes' },
+  { id: 'hat', th: 'หมวก', en: 'Hats' },
+  { id: 'glasses', th: 'แว่น', en: 'Glasses' },
+  { id: 'held', th: 'ของถือ', en: 'Held' },
+]
+
+function BrownWardrobeIcon({ size = 22 }: { size?: number }) {
+  return (
+    <svg
+      viewBox="0 0 32 32"
+      width={size}
+      height={size}
+      aria-hidden="true"
+      className="wardrobe-wood-svg"
+    >
+      <rect x="4" y="3" width="24" height="25" rx="3" fill="#8b5a2b" stroke="#5c3a1a" strokeWidth="1.6" />
+      <rect x="6" y="5" width="9.5" height="21" rx="1.2" fill="#a86f3c" />
+      <rect x="16.5" y="5" width="9.5" height="21" rx="1.2" fill="#9c6432" />
+      <line x1="16" y1="4" x2="16" y2="27" stroke="#5c3a1a" strokeWidth="1.4" />
+      <circle cx="13.5" cy="15.5" r="1.4" fill="#facc15" />
+      <circle cx="18.5" cy="15.5" r="1.4" fill="#facc15" />
+      <rect x="6" y="28" width="4" height="2.2" rx="1" fill="#5c3a1a" />
+      <rect x="22" y="28" width="4" height="2.2" rx="1" fill="#5c3a1a" />
+    </svg>
+  )
+}
+
+export default function DressUp({
+  iconOnly = false,
+}: {
+  iconOnly?: boolean
+}) {
+  const { locale, t } = useLocale()
+  const l = (th: string, en: string) => (locale === 'th' ? th : en)
+  const { data, setOutfit, setGender, buyWardrobeItem } = useLocalWorkspace()
   const [open, setOpen] = useState(false)
-  const [draft, setDraft] = useState<Outfit>(data.outfit)
+  const [mode, setMode] = useState<'wardrobe' | 'shop' | 'appearance'>(
+    'wardrobe',
+  )
+  const [category, setCategory] = useState<WardrobeCategory>('top')
+  const [tryOn, setTryOn] = useState<Outfit | null>(null)
+  const [comparingCurrent, setComparingCurrent] = useState(false)
+  const [notice, setNotice] = useState('')
   const close = useCallback(() => setOpen(false), [])
   const label = (name: readonly [string, string]) =>
     name[locale === 'th' ? 1 : 0]
+  const isGold = data.plan === 'gold'
+
+  const displayedOutfit = comparingCurrent || !tryOn ? data.outfit : tryOn
+
+  const hasAccess = (item: WardrobeItem) =>
+    item.goldOnly ? isGold : data.ownedItems.includes(item.key)
+
+  const isEquipped = (item: WardrobeItem) =>
+    data.outfit[item.category] === item.index
+
+  const toggleEquip = (item: WardrobeItem) => {
+    if (!hasAccess(item)) return
+    const next = { ...data.outfit }
+    if (item.category === 'top' || item.category === 'bottom') {
+      next[item.category] = item.index
+    } else {
+      next[item.category] =
+        data.outfit[item.category] === item.index ? -1 : item.index
+    }
+    setTryOn(null)
+    setComparingCurrent(false)
+    setOutfit(next)
+  }
+
+  const handleTryOn = (item: WardrobeItem) => {
+    setComparingCurrent(false)
+    setTryOn({
+      ...(tryOn ?? data.outfit),
+      [item.category]: item.index,
+    })
+  }
+
+  const visibleItems = wardrobeCatalog.filter(
+    (item) =>
+      item.category === category && (mode === 'shop' || hasAccess(item)),
+  )
+
   return (
     <>
       <button
-        className="dress-up-trigger"
+        type="button"
+        className={
+          iconOnly ? 'avatar-stage-btn wardrobe-wood-btn' : 'dress-up-trigger'
+        }
+        aria-label={l('ตู้เสื้อผ้า', 'Wardrobe')}
+        title={l('ตู้เสื้อผ้า / แต่งตัว', 'Wardrobe & Appearance')}
         onClick={() => {
-          setDraft(data.outfit)
+          setTryOn(null)
+          setComparingCurrent(false)
+          setMode('wardrobe')
+          setNotice('')
           setOpen(true)
         }}
       >
-        <Shirt size={15} /> {t('dressUp')}
+        <BrownWardrobeIcon size={iconOnly ? 24 : 18} />
+        {!iconOnly && <> {l('ตู้เสื้อผ้า', 'Wardrobe')}</>}
       </button>
       {open && (
-        <Modal title={t('dressUp')} onClose={close}>
-          <div className="dress-preview">
-            <Character gender={data.gender} outfit={draft} />
-          </div>
-          <div className="dress-options">
-            <fieldset>
-              <legend>{t('tops')}</legend>
-              <div className="dress-grid">
-                {topStyles.map((style, index) => (
+        <Modal
+          wide
+          title={
+            mode === 'wardrobe'
+              ? l('ตู้เสื้อผ้า', 'Wardrobe')
+              : mode === 'shop'
+                ? l('ร้านค้าเสื้อผ้า', 'Clothing shop')
+                : l('ปรับแต่งรูปลักษณ์', 'Appearance')
+          }
+          onClose={close}
+        >
+          <div className="wardrobe-studio">
+            {/* Left: 3D Warm Wood Office Stage with 360° Turntable */}
+            <aside className="wardrobe-studio-left office-3d-stage">
+              <div className="studio-stage-badge">
+                {tryOn && !comparingCurrent
+                  ? l('กำลังลองชุด (Preview)', 'Trying on (Preview)')
+                  : l('ชุดปัจจุบันของคุณ', 'Current outfit')}
+              </div>
+
+              <Character3D gender={data.gender} outfit={displayedOutfit} />
+
+              <p className="studio-drag-hint">
+                {l('คลิกค้างแล้วลากเพื่อหมุนดู 360°', 'Drag to rotate 360°')}
+              </p>
+
+              <div className="studio-compare-slot">
+                {tryOn ? (
+                  <div className="studio-compare-bar">
+                    <button
+                      type="button"
+                      className="studio-compare-btn"
+                      aria-pressed={comparingCurrent}
+                      onClick={() => setComparingCurrent(!comparingCurrent)}
+                    >
+                      <Eye size={14} />{' '}
+                      {comparingCurrent
+                        ? l('ดูชุดที่ลอง', 'Show try-on')
+                        : l('เทียบชุดปัจจุบัน', 'Compare current')}
+                    </button>
+                    <button
+                      type="button"
+                      className="studio-reset-btn"
+                      onClick={() => {
+                        setTryOn(null)
+                        setComparingCurrent(false)
+                      }}
+                    >
+                      <RotateCcw size={14} /> {l('ล้างการลอง', 'Reset')}
+                    </button>
+                  </div>
+                ) : (
+                  <span className="studio-compare-placeholder">
+                    {l(
+                      'กด "ลองเทียบ" ในร้านค้าเพื่อดูบนตัวละคร 3D',
+                      'Click "Try on" in the shop to preview in 3D',
+                    )}
+                  </span>
+                )}
+              </div>
+            </aside>
+
+            {/* Right: Wardrobe / Shop / Appearance */}
+            <div className="wardrobe-studio-right">
+              <div className="wardrobe-toolbar">
+                <div className="wardrobe-mode-tabs">
                   <button
                     type="button"
-                    key={style.name[0]}
-                    aria-pressed={draft.top === index}
-                    onClick={() => setDraft({ ...draft, top: index })}
+                    aria-pressed={mode === 'wardrobe'}
+                    onClick={() => {
+                      setMode('wardrobe')
+                      setNotice('')
+                    }}
                   >
-                    <i style={{ background: style.color }} />
-                    {label(style.name)}
+                    <Shirt size={14} /> {l('ตู้เสื้อผ้า', 'Wardrobe')}
                   </button>
-                ))}
-              </div>
-            </fieldset>
-            <fieldset>
-              <legend>{t('bottoms')}</legend>
-              <div className="dress-grid">
-                {bottomStyles.map((style, index) => (
                   <button
                     type="button"
-                    key={style.name[0]}
-                    aria-pressed={draft.bottom === index}
-                    onClick={() => setDraft({ ...draft, bottom: index })}
+                    aria-pressed={mode === 'shop'}
+                    onClick={() => {
+                      setMode('shop')
+                      setNotice('')
+                    }}
                   >
-                    <i style={{ background: style.color }} />
-                    {label(style.name)}
+                    <ShoppingBag size={14} /> {l('ร้านค้าเสื้อผ้า', 'Shop')}
                   </button>
-                ))}
-              </div>
-            </fieldset>
-            <fieldset>
-              <legend>{t('hats')}</legend>
-              <div className="dress-grid">
-                <button
-                  type="button"
-                  aria-pressed={draft.hat === -1}
-                  onClick={() => setDraft({ ...draft, hat: -1 })}
-                >
-                  {t('noHat')}
-                </button>
-                {hatStyles.map((style, index) => (
                   <button
                     type="button"
-                    key={style.name[0]}
-                    aria-pressed={draft.hat === index}
-                    onClick={() => setDraft({ ...draft, hat: index })}
+                    aria-pressed={mode === 'appearance'}
+                    onClick={() => {
+                      setMode('appearance')
+                      setNotice('')
+                    }}
                   >
-                    <i style={{ background: style.color }} />
-                    {label(style.name)}
+                    <Sparkles size={14} /> {l('รูปลักษณ์', 'Appearance')}
                   </button>
-                ))}
+                </div>
+                <span className="coin-balance">
+                  <Coins size={15} /> {data.goldCoins.toLocaleString(locale)}{' '}
+                  Gold
+                </span>
               </div>
-            </fieldset>
-          </div>
-          <div className="form-actions">
-            <button onClick={close}>{t('cancel')}</button>
-            <button
-              className="primary-action"
-              onClick={() => {
-                setOutfit(draft)
-                close()
-              }}
-            >
-              {t('save')}
-            </button>
+
+              {mode === 'appearance' ? (
+                <div className="avatar-custom-panel">
+                  <div className="avatar-custom-row">
+                    <span className="avatar-custom-label">
+                      {l('เพศ', 'Gender')}
+                    </span>
+                    <div className="gender-mini-row">
+                      {(['female', 'male'] as const).map((option) => (
+                        <button
+                          key={option}
+                          type="button"
+                          aria-pressed={data.gender === option}
+                          onClick={() => setGender(option)}
+                        >
+                          {t(option)}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  <div className="avatar-custom-row">
+                    <span className="avatar-custom-label">
+                      {l('หน้าตา', 'Face')}
+                    </span>
+                    <div className="hair-pill-row">
+                      {faceStyles.map((face) => (
+                        <button
+                          key={face.id}
+                          type="button"
+                          aria-pressed={(data.outfit.face ?? 0) === face.id}
+                          onClick={() =>
+                            setOutfit({ ...data.outfit, face: face.id })
+                          }
+                        >
+                          {face.name[locale === 'th' ? 1 : 0]}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  <div className="avatar-custom-row">
+                    <span className="avatar-custom-label">
+                      {l('สีผิว', 'Skin')}
+                    </span>
+                    <div className="swatch-row">
+                      {skinTones.map((tone) => (
+                        <button
+                          key={tone.id}
+                          type="button"
+                          className="color-dot-btn"
+                          style={{ background: tone.main }}
+                          aria-label={tone.name[locale === 'th' ? 1 : 0]}
+                          title={tone.name[locale === 'th' ? 1 : 0]}
+                          aria-pressed={(data.outfit.skin ?? 1) === tone.id}
+                          onClick={() =>
+                            setOutfit({ ...data.outfit, skin: tone.id })
+                          }
+                        />
+                      ))}
+                    </div>
+                  </div>
+
+                  <div className="avatar-custom-row">
+                    <span className="avatar-custom-label">
+                      {l('ทรงผม', 'Hair')}
+                    </span>
+                    <div className="hair-pill-row">
+                      {hairStyles.map((style) => (
+                        <button
+                          key={style.id}
+                          type="button"
+                          aria-pressed={
+                            (data.outfit.hairStyle ?? 0) === style.id
+                          }
+                          onClick={() =>
+                            setOutfit({ ...data.outfit, hairStyle: style.id })
+                          }
+                        >
+                          {style.name[locale === 'th' ? 1 : 0]}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  <div className="avatar-custom-row">
+                    <span className="avatar-custom-label">
+                      {l('สีผม', 'Hair Color')}
+                    </span>
+                    <div className="swatch-row">
+                      {hairColors.map((color) => (
+                        <button
+                          key={color.id}
+                          type="button"
+                          className="color-dot-btn"
+                          style={{ background: color.main }}
+                          aria-label={color.name[locale === 'th' ? 1 : 0]}
+                          title={color.name[locale === 'th' ? 1 : 0]}
+                          aria-pressed={
+                            (data.outfit.hairColor ?? 0) === color.id
+                          }
+                          onClick={() =>
+                            setOutfit({ ...data.outfit, hairColor: color.id })
+                          }
+                        />
+                      ))}
+                    </div>
+                  </div>
+                </div>
+              ) : (
+                <>
+                  <div className="wardrobe-cats">
+                    {categories.map((cat) => (
+                      <button
+                        key={cat.id}
+                        type="button"
+                        aria-pressed={category === cat.id}
+                        onClick={() => setCategory(cat.id)}
+                      >
+                        {l(cat.th, cat.en)}
+                      </button>
+                    ))}
+                  </div>
+
+                  <div className="wardrobe-notice-slot" role="status">
+                    {notice}
+                  </div>
+
+                  {visibleItems.length === 0 ? (
+                    <div className="wardrobe-empty">
+                      <p>
+                        {l(
+                          'ตู้เสื้อผ้าหมวดนี้ยังว่างเปล่า กดปุ่มร้านค้าเพื่อเลือกซื้อเสื้อผ้าได้เลย!',
+                          'This wardrobe category is empty. Visit the shop to buy outfits!',
+                        )}
+                      </p>
+                      <button
+                        type="button"
+                        className="primary-action"
+                        onClick={() => setMode('shop')}
+                      >
+                        <ShoppingBag size={15} />{' '}
+                        {l('ไปร้านค้าเสื้อผ้า', 'Open shop')}
+                      </button>
+                    </div>
+                  ) : (
+                    <div className="wardrobe-grid">
+                      {visibleItems.map((item) => {
+                        const owned = hasAccess(item)
+                        const equipped = isEquipped(item)
+                        const meta = rarityMeta[item.rarity]
+                        return (
+                          <article
+                            key={item.key}
+                            className={`wardrobe-card rarity-${item.rarity} ${equipped ? 'is-equipped' : ''}`}
+                          >
+                            {item.goldOnly && (
+                              <span className="gold-item-ribbon">
+                                <Crown size={10} aria-hidden="true" /> GOLD
+                              </span>
+                            )}
+                            <div className="wardrobe-item-art">
+                              <ItemArtwork item={item} />
+                            </div>
+                            <strong>{label(item.name)}</strong>
+                            <span className="wardrobe-rarity-label">
+                              {meta.name[0]}
+                            </span>
+                            <div className="wardrobe-card-actions">
+                              {mode === 'shop' ? (
+                                <>
+                                  <button
+                                    type="button"
+                                    className="wardrobe-try-btn"
+                                    onClick={() => handleTryOn(item)}
+                                  >
+                                    <Eye size={12} /> {l('ลองเทียบ', 'Try on')}
+                                  </button>
+                                  {item.goldOnly ? (
+                                    <button type="button" disabled>
+                                      {isGold
+                                        ? l('มีในตู้แล้ว', 'In wardrobe')
+                                        : l('เฉพาะ Gold', 'Gold only')}
+                                    </button>
+                                  ) : owned ? (
+                                    <button
+                                      type="button"
+                                      onClick={() => toggleEquip(item)}
+                                    >
+                                      {equipped
+                                        ? l('กำลังใส่', 'Equipped')
+                                        : l('สวมใส่', 'Equip')}
+                                    </button>
+                                  ) : (
+                                    <button
+                                      type="button"
+                                      disabled={data.goldCoins < item.price}
+                                      onClick={() => {
+                                        if (
+                                          buyWardrobeItem(item.key, item.price)
+                                        ) {
+                                          setNotice(
+                                            l(
+                                              `ซื้อ ${label(item.name)} แล้ว!`,
+                                              `Purchased ${label(item.name)}!`,
+                                            ),
+                                          )
+                                        }
+                                      }}
+                                    >
+                                      🪙 {item.price.toLocaleString(locale)}
+                                    </button>
+                                  )}
+                                </>
+                              ) : (
+                                <button
+                                  type="button"
+                                  onClick={() => toggleEquip(item)}
+                                >
+                                  {equipped
+                                    ? item.category === 'top' ||
+                                      item.category === 'bottom'
+                                      ? l('กำลังใส่', 'Equipped')
+                                      : l('ถอด', 'Unequip')
+                                    : l('สวมใส่', 'Equip')}
+                                </button>
+                              )}
+                            </div>
+                          </article>
+                        )
+                      })}
+                    </div>
+                  )}
+                </>
+              )}
+            </div>
           </div>
         </Modal>
       )}

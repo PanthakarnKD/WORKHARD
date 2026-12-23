@@ -43,13 +43,19 @@ const avatarSchema = z.discriminatedUnion('type', [
 ])
 export type Avatar = z.infer<typeof avatarSchema>
 export type DemoPlan = z.infer<typeof planSchema>
+export const roomTierSchema = z.enum(['office', 'premium'])
+export type RoomTier = z.infer<typeof roomTierSchema>
 export const demoLimits = {
-  member: { rooms: 3, people: 7 },
-  gold: { rooms: 10, people: 30 },
+  member: { rooms: 3, officeRooms: 3, premiumRooms: 0, people: 7 },
+  gold: { rooms: 10, officeRooms: 7, premiumRooms: 3, people: 35 },
 } as const
+export function getRoomPeopleLimit(tier?: RoomTier) {
+  return tier === 'premium' ? 35 : 7
+}
 const friendSchema = z.object({
   id: z.string(),
   nickname: z.string(),
+  email: z.string().email().optional(),
   plan: planSchema.default('member'),
   status: z.object({ value: workStatusSchema, date: z.string() }).optional(),
 })
@@ -57,10 +63,17 @@ const roomSchema = z.object({
   id: z.string(),
   name: z.string(),
   description: z.string(),
+  tier: roomTierSchema.optional(),
   createdAt: z.string(),
   memberIds: z.array(z.string()).default([]),
   scene: roomSceneSchema.default(initialRoomScene),
 })
+const calendarNoteSchema = z.object({
+  id: z.string(),
+  text: z.string(),
+  createdAt: z.string(),
+})
+export type CalendarNote = z.infer<typeof calendarNoteSchema>
 const workspaceSchema = z.object({
   id: z.string(),
   nickname: z.string(),
@@ -68,13 +81,22 @@ const workspaceSchema = z.object({
   rooms: z.array(roomSchema),
   plan: planSchema.default('member'),
   avatar: avatarSchema.default({ type: 'animal', animal: 'cat' }),
-  goldCoins: z.number().int().min(0).default(10000),
+  goldCoins: z.number().int().min(0).default(0),
   outfit: outfitSchema.default(defaultOutfit),
   gender: genderSchema.default('male'),
   status: z
     .object({ value: workStatusSchema, date: z.string() })
     .nullable()
     .default(null),
+  calendarNotes: z.record(z.string(), z.array(calendarNoteSchema)).default({}),
+  nicknameChangedAt: z.number().nullable().default(null),
+  position: z.string().default(''),
+  positionChangedAt: z.number().nullable().default(null),
+  ownedItems: z.array(z.string()).default([]),
+  avatarBg: z.string().default('sky'),
+  goldExpiresAt: z.number().nullable().default(null),
+  loginStreak: z.number().int().min(0).default(0),
+  lastDailyClaimDate: z.string().default(''),
 })
 type Workspace = z.infer<typeof workspaceSchema>
 const GUEST_STORAGE_KEY = 'workhard-local-workspace-v1'
@@ -101,10 +123,19 @@ function loadWorkspace(
     rooms: [],
     plan: 'member',
     avatar: { type: 'animal', animal: 'cat' },
-    goldCoins: 10000,
+    goldCoins: 0,
     outfit: defaultOutfit,
     gender: 'male',
     status: null,
+    calendarNotes: {},
+    nicknameChangedAt: null,
+    position: '',
+    positionChangedAt: null,
+    ownedItems: [],
+    avatarBg: 'sky',
+    goldExpiresAt: null,
+    loginStreak: 0,
+    lastDailyClaimDate: '',
   }
   try {
     const stored = localStorage.getItem(storageKey)
@@ -132,27 +163,46 @@ type WorkspaceContextValue = {
   setGender: (gender: CharacterGender) => void
   setWorkStatus: (status: WorkStatus) => void
   setPlan: (plan: DemoPlan, gender?: CharacterGender) => void
-  addFriend: (id: string, nickname: string, plan?: DemoPlan) => boolean
+  addFriend: (
+    id: string,
+    nickname: string,
+    plan?: DemoPlan,
+    email?: string,
+  ) => boolean
   renameFriend: (id: string, nickname: string, plan?: DemoPlan) => void
   removeFriend: (id: string) => void
-  createRoom: (name: string, description: string) => boolean
+  createRoom: (name: string, description: string, tier?: RoomTier) => boolean
+  joinInvitedRoom: (invite: {
+    roomId: string
+    roomName: string
+    roomDescription: string
+    roomTier: RoomTier
+  }) => void
   updateRoomMembers: (roomId: string, ids: string[]) => boolean
   updateRoomScene: (roomId: string, scene: RoomScene) => void
   updateRoomInfo: (roomId: string, name: string, description: string) => void
   purchaseFurniture: (roomId: string, itemId: string) => boolean
   collectGift: (coins: 25 | 50 | 100) => void
+  addCalendarNote: (date: string, text: string) => void
+  removeCalendarNote: (date: string, noteId: string) => void
+  buyWardrobeItem: (itemKey: string, price: number) => boolean
+  setAvatarBg: (bgId: string) => void
+  setPosition: (position: string) => void
+  claimDailyReward: () => { coins: 10 | 50; streak: number } | null
 }
 const WorkspaceContext = createContext<WorkspaceContextValue | null>(null)
 
 export function LocalWorkspaceProvider({ children }: { children: ReactNode }) {
   const { user, configured } = useAuth()
   const uid = user?.uid ?? null
+  const email = user?.email ?? null
   const storageKey = storageKeyFor(uid)
   const displayName = user?.displayName ?? user?.email?.split('@')[0] ?? ''
   return (
     <LocalWorkspaceSession
       key={storageKey}
       uid={uid}
+      email={email}
       configured={configured}
       storageKey={storageKey}
       displayName={displayName}
@@ -164,12 +214,14 @@ export function LocalWorkspaceProvider({ children }: { children: ReactNode }) {
 
 function LocalWorkspaceSession({
   uid,
+  email,
   configured,
   storageKey,
   displayName,
   children,
 }: {
   uid: string | null
+  email: string | null
   configured: boolean
   storageKey: string
   displayName: string
@@ -183,6 +235,64 @@ function LocalWorkspaceSession({
   useEffect(() => {
     stateRef.current = state
   }, [state])
+  useEffect(() => {
+    if (!uid || !email || !configured) return
+    let active = true
+    const beat = () => {
+      if (!active || document.visibilityState === 'hidden') return
+      import('./lib/firebase/admin')
+        .then(async ({ upsertOwnUserRecord, getOwnUserRecord, effectivePlan }) => {
+          await upsertOwnUserRecord({
+            uid,
+            email,
+            nickname: stateRef.current.data.nickname || displayName,
+          })
+          const record = await getOwnUserRecord(uid)
+          if (!active || !record) return
+          const serverPlan = effectivePlan(record)
+          if (
+            stateRef.current.data.plan !== serverPlan ||
+            stateRef.current.data.goldExpiresAt !== record.goldExpiresAt
+          ) {
+            const next = {
+              data: {
+                ...stateRef.current.data,
+                plan: serverPlan,
+                goldExpiresAt: record.goldExpiresAt,
+              },
+              persistent: stateRef.current.persistent,
+            }
+            stateRef.current = next
+            setState(next)
+          }
+        })
+        .catch(() => { })
+    }
+    beat()
+    const timer = window.setInterval(beat, 2 * 60 * 1000)
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') beat()
+    }
+    document.addEventListener('visibilitychange', onVisible)
+    return () => {
+      active = false
+      window.clearInterval(timer)
+      document.removeEventListener('visibilitychange', onVisible)
+    }
+  }, [uid, email, configured, displayName])
+  useEffect(() => {
+    if (!uid || !email || !configured) return
+    import('./lib/firebase/userDirectory')
+      .then(({ publishUserProfile }) =>
+        publishUserProfile({
+          uid,
+          email,
+          nickname: stateRef.current.data.nickname || displayName,
+          status: stateRef.current.data.status,
+        }),
+      )
+      .catch(() => { })
+  }, [uid, email, configured, displayName])
   useEffect(() => {
     if (!uid || !configured) return
     let active = true
@@ -210,14 +320,14 @@ function LocalWorkspaceSession({
           () => {
             if (!active) return
             // First time this account connects: seed Firestore with local data.
-            void saveWorkspaceRemote(uid, stateRef.current.data).catch(() => {})
+            void saveWorkspaceRemote(uid, stateRef.current.data).catch(() => { })
           },
           () => {
             // Keep working from local cache if offline or rules deny.
           },
         )
       })
-      .catch(() => {})
+      .catch(() => { })
     return () => {
       active = false
       unsubscribe?.()
@@ -225,6 +335,84 @@ function LocalWorkspaceSession({
         clearTimeout(saveTimer.current)
         saveTimer.current = null
       }
+    }
+  }, [uid, configured, storageKey])
+  useEffect(() => {
+    if (!uid || !configured) return
+    let active = true
+    let unsubscribe: (() => void) | null = null
+    import('./lib/firebase/roomInvites')
+      .then(({ subscribeOutgoingRoomInvites }) => {
+        if (!active) return
+        unsubscribe = subscribeOutgoingRoomInvites(uid, (invites) => {
+          if (!active) return
+          const accepted = invites.filter((inv) => inv.status === 'accepted')
+          if (!accepted.length) return
+          const current = stateRef.current.data
+          let changed = false
+          let nextFriends = [...current.friends]
+          const nextRooms = current.rooms.map((room) => {
+            const roomAccepted = accepted.filter((inv) => inv.roomId === room.id)
+            if (!roomAccepted.length) return room
+            const cap = getRoomPeopleLimit(room.tier)
+            let memberIds = [...room.memberIds]
+            let roomChanged = false
+            for (const inv of roomAccepted) {
+              const lowerEmail = inv.toEmail.trim().toLowerCase()
+              let friend = nextFriends.find(
+                (f) =>
+                  f.id === inv.toUid ||
+                  (f.email && f.email.trim().toLowerCase() === lowerEmail),
+              )
+              if (!friend) {
+                friend = {
+                  id: inv.toUid,
+                  nickname: inv.toNickname || inv.toEmail,
+                  email: lowerEmail,
+                  plan: 'member',
+                }
+                nextFriends = [...nextFriends, friend]
+                changed = true
+              }
+              if (!memberIds.includes(friend.id) && memberIds.length < cap) {
+                memberIds = [...memberIds, friend.id]
+                roomChanged = true
+                changed = true
+              }
+            }
+            if (!roomChanged) return room
+            return {
+              ...room,
+              memberIds,
+              scene: reconcileScene(room.scene, memberIds),
+            }
+          })
+          if (changed) {
+            const nextData: Workspace = {
+              ...current,
+              friends: nextFriends,
+              rooms: nextRooms,
+            }
+            try {
+              localStorage.setItem(storageKey, JSON.stringify(nextData))
+            } catch {
+              // ignore storage errors
+            }
+            const nextState = { data: nextData, persistent: true }
+            stateRef.current = nextState
+            setState(nextState)
+            import('./lib/firebase/workspaceSync')
+              .then(({ saveWorkspaceRemote }) =>
+                saveWorkspaceRemote(uid, nextData),
+              )
+              .catch(() => {})
+          }
+        })
+      })
+      .catch(() => {})
+    return () => {
+      active = false
+      unsubscribe?.()
     }
   }, [uid, configured, storageKey])
   useEffect(() => {
@@ -255,6 +443,8 @@ function LocalWorkspaceSession({
     if (uid && configured) {
       if (saveTimer.current) clearTimeout(saveTimer.current)
       const targetUid = uid
+      const targetEmail = email
+      const fallbackName = displayName
       saveTimer.current = setTimeout(() => {
         saveTimer.current = null
         import('./lib/firebase/workspaceSync')
@@ -262,6 +452,22 @@ function LocalWorkspaceSession({
             saveWorkspaceRemote(targetUid, data),
           )
           .catch(() => {})
+        if (targetEmail) {
+          import('./lib/firebase/userDirectory')
+            .then(({ publishUserProfile }) =>
+              publishUserProfile({
+                uid: targetUid,
+                email: targetEmail,
+                nickname: data.nickname || fallbackName,
+                position: data.position,
+                status: data.status,
+                gender: data.gender,
+                outfit: data.outfit,
+                plan: data.plan,
+              }),
+            )
+            .catch(() => {})
+        }
       }, 350)
     }
   }
@@ -273,10 +479,50 @@ function LocalWorkspaceSession({
     setGender: (gender) =>
       save({ ...data, gender: genderSchema.parse(gender) }),
     setWorkStatus: (value) => {
+      const status = { value: workStatusSchema.parse(value), date: localDate() }
       save({
         ...data,
-        status: { value: workStatusSchema.parse(value), date: localDate() },
+        status,
       })
+      if (uid && email && configured) {
+        import('./lib/firebase/userDirectory')
+          .then(({ publishUserProfile }) =>
+            publishUserProfile({
+              uid,
+              email,
+              nickname: data.nickname || displayName,
+              status,
+            }),
+          )
+          .catch(() => { })
+      }
+    },
+    addCalendarNote: (date, text) => {
+      const clean = text.trim().slice(0, 200)
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !clean) return
+      const current = data.calendarNotes[date] ?? []
+      save({
+        ...data,
+        calendarNotes: {
+          ...data.calendarNotes,
+          [date]: [
+            ...current,
+            {
+              id: uniqueId(),
+              text: clean,
+              createdAt: new Date().toISOString(),
+            },
+          ],
+        },
+      })
+    },
+    removeCalendarNote: (date, noteId) => {
+      const current = data.calendarNotes[date] ?? []
+      const next = current.filter((note) => note.id !== noteId)
+      const updated = { ...data.calendarNotes }
+      if (next.length) updated[date] = next
+      else delete updated[date]
+      save({ ...data, calendarNotes: updated })
     },
     setOutfit: (outfit) =>
       save({ ...data, outfit: outfitSchema.parse(outfit) }),
@@ -289,34 +535,34 @@ function LocalWorkspaceSession({
       const next: RoomScene =
         item.category === 'desk'
           ? {
-              ...scene,
-              desks: [
-                ...scene.desks,
-                {
-                  id,
-                  style: item.style,
-                  occupant:
-                    room.memberIds.find(
-                      (member) =>
-                        !scene.desks.some((desk) => desk.occupant === member),
-                    ) ?? '',
-                  x: 12 + (scene.desks.length % 6) * 15,
-                  y: 15 + (Math.floor(scene.desks.length / 6) % 5) * 16,
-                },
-              ],
-            }
+            ...scene,
+            desks: [
+              ...scene.desks,
+              {
+                id,
+                style: item.style,
+                occupant:
+                  room.memberIds.find(
+                    (member) =>
+                      !scene.desks.some((desk) => desk.occupant === member),
+                  ) ?? '',
+                x: 12 + (scene.desks.length % 6) * 15,
+                y: 15 + (Math.floor(scene.desks.length / 6) % 5) * 16,
+              },
+            ],
+          }
           : {
-              ...scene,
-              decor: [
-                ...scene.decor,
-                {
-                  id,
-                  kind: item.kind,
-                  x: 25 + (scene.decor.length % 4) * 15,
-                  y: 75,
-                },
-              ],
-            }
+            ...scene,
+            decor: [
+              ...scene.decor,
+              {
+                id,
+                kind: item.kind,
+                x: 25 + (scene.decor.length % 4) * 15,
+                y: 75,
+              },
+            ],
+          }
       save({
         ...data,
         goldCoins: data.goldCoins - item.price,
@@ -328,18 +574,90 @@ function LocalWorkspaceSession({
     },
     persistent: state.persistent,
     setPlan: (plan, gender = data.gender) => save({ ...data, plan, gender }),
-    setProfile: (nickname, avatar, gender = data.gender) =>
-      save({ ...data, nickname, avatar, gender }),
-    addFriend: (id, nickname, plan = 'member') => {
-      const normalized = id.trim().toUpperCase()
+    buyWardrobeItem: (itemKey, price) => {
+      if (data.ownedItems.includes(itemKey) || data.goldCoins < price) {
+        return false
+      }
+      save({
+        ...data,
+        goldCoins: data.goldCoins - price,
+        ownedItems: [...data.ownedItems, itemKey],
+      })
+      return true
+    },
+    claimDailyReward: () => {
+      const today = localDate()
+      if (data.lastDailyClaimDate === today) return null
+      const yesterdayDate = new Date()
+      yesterdayDate.setDate(yesterdayDate.getDate() - 1)
+      const yesterday = localDate(yesterdayDate)
+      const streak =
+        data.lastDailyClaimDate === yesterday ? data.loginStreak + 1 : 1
+      const coins: 10 | 50 = streak % 7 === 0 ? 50 : 10
+      save({
+        ...data,
+        goldCoins: data.goldCoins + coins,
+        loginStreak: streak,
+        lastDailyClaimDate: today,
+      })
+      return { coins, streak }
+    },
+    setAvatarBg: (avatarBg) => save({ ...data, avatarBg }),
+    setPosition: (position) => {
+      const clean = position.trim().slice(0, 60)
+      if (clean === data.position) return
+      save({
+        ...data,
+        position: clean,
+        positionChangedAt: Date.now(),
+      })
+    },
+    setProfile: (nickname, avatar, gender = data.gender) => {
+      const cleanName = nickname.trim().slice(0, 40)
+      const nameChanged = cleanName !== data.nickname
+      save({
+        ...data,
+        nickname: cleanName,
+        avatar,
+        gender,
+        nicknameChangedAt: nameChanged
+          ? Date.now()
+          : data.nicknameChangedAt,
+      })
+      if (uid && email && configured) {
+        import('./lib/firebase/userDirectory')
+          .then(({ publishUserProfile }) =>
+            publishUserProfile({ uid, email, nickname: cleanName }),
+          )
+          .catch(() => { })
+      }
+    },
+    addFriend: (id, nickname, plan = 'member', friendEmail) => {
+      const normalized = id.trim()
       if (
+        !normalized ||
         normalized === data.id ||
-        data.friends.some((friend) => friend.id === normalized)
+        normalized === uid ||
+        data.friends.some(
+          (friend) =>
+            friend.id.toUpperCase() === normalized.toUpperCase() ||
+            (friendEmail &&
+              friend.email &&
+              friend.email.toLowerCase() === friendEmail.trim().toLowerCase()),
+        )
       )
         return false
       save({
         ...data,
-        friends: [...data.friends, { id: normalized, nickname, plan }],
+        friends: [
+          ...data.friends,
+          {
+            id: /^WH-/i.test(normalized) ? normalized.toUpperCase() : normalized,
+            nickname,
+            plan,
+            ...(friendEmail ? { email: friendEmail.trim().toLowerCase() } : {}),
+          },
+        ],
       })
       return true
     },
@@ -365,8 +683,18 @@ function LocalWorkspaceSession({
           ),
         })),
       }),
-    createRoom: (name, description) => {
-      if (data.rooms.length >= demoLimits[data.plan].rooms) return false
+    createRoom: (name, description, tier = 'office') => {
+      const limits = demoLimits[data.plan]
+      const usedOffice = data.rooms.filter(
+        (r) => (r.tier ?? 'office') === 'office',
+      ).length
+      const usedPremium = data.rooms.filter((r) => r.tier === 'premium').length
+      if (tier === 'premium') {
+        if (usedPremium >= limits.premiumRooms) return false
+      } else {
+        if (usedOffice >= limits.officeRooms) return false
+      }
+      if (data.rooms.length >= limits.rooms) return false
       save({
         ...data,
         rooms: [
@@ -375,6 +703,7 @@ function LocalWorkspaceSession({
             id: `ROOM-${uniqueId()}`,
             name,
             description,
+            tier,
             createdAt: new Date().toISOString(),
             memberIds: [],
             scene: initialRoomScene(),
@@ -383,20 +712,40 @@ function LocalWorkspaceSession({
       })
       return true
     },
+    joinInvitedRoom: (invite) => {
+      if (data.rooms.some((r) => r.id === invite.roomId)) return
+      save({
+        ...data,
+        rooms: [
+          ...data.rooms,
+          {
+            id: invite.roomId,
+            name: invite.roomName,
+            description: invite.roomDescription,
+            tier: invite.roomTier,
+            createdAt: new Date().toISOString(),
+            memberIds: [],
+            scene: initialRoomScene(),
+          },
+        ],
+      })
+    },
     updateRoomMembers: (roomId, ids) => {
+      const targetRoom = data.rooms.find((r) => r.id === roomId)
+      const cap = getRoomPeopleLimit(targetRoom?.tier)
       const members = [...new Set(ids)].filter((id) =>
         data.friends.some((friend) => friend.id === id),
       )
-      if (members.length > demoLimits[data.plan].people) return false
+      if (members.length > cap) return false
       save({
         ...data,
         rooms: data.rooms.map((room) =>
           room.id === roomId
             ? {
-                ...room,
-                memberIds: members,
-                scene: reconcileScene(room.scene, members),
-              }
+              ...room,
+              memberIds: members,
+              scene: reconcileScene(room.scene, members),
+            }
             : room,
         ),
       })
@@ -410,10 +759,10 @@ function LocalWorkspaceSession({
         rooms: data.rooms.map((room) =>
           room.id === roomId
             ? {
-                ...room,
-                name: cleanName,
-                description: description.trim().slice(0, 240),
-              }
+              ...room,
+              name: cleanName,
+              description: description.trim().slice(0, 240),
+            }
             : room,
         ),
       })
@@ -424,12 +773,12 @@ function LocalWorkspaceSession({
         rooms: data.rooms.map((room) =>
           room.id === roomId
             ? {
-                ...room,
-                scene: reconcileScene(
-                  roomSceneSchema.parse(scene),
-                  room.memberIds,
-                ),
-              }
+              ...room,
+              scene: reconcileScene(
+                roomSceneSchema.parse(scene),
+                room.memberIds,
+              ),
+            }
             : room,
         ),
       }),

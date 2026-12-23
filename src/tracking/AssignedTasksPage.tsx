@@ -8,16 +8,18 @@ import {
   Search,
 } from 'lucide-react'
 import { useLocalWorkspace } from '../localWorkspace'
+import { useAuth } from '../authContext'
 import { useTrackingText } from './ui'
 import { assignedRoomProcesses, assignedRoomTasks } from './roomAssignments'
 import { overdueDays } from '../roomProcessDates'
 
 export default function AssignedTasksPage() {
   const { data, updateRoomScene } = useLocalWorkspace()
+  const { user } = useAuth()
   const { l } = useTrackingText()
   const [filter, setFilter] = useState<'all' | 'open' | 'completed'>('all')
   const [search, setSearch] = useState('')
-  const processes = assignedRoomProcesses(data.rooms, data.id)
+  const processes = assignedRoomProcesses(data.rooms, data.id, user?.email ?? '')
   const tasks = assignedRoomTasks(data.rooms, data.id)
   const entries = [
     ...processes.map(({ room, project, process }) => ({
@@ -34,11 +36,11 @@ export default function AssignedTasksPage() {
           projects: room.scene.projects.map((p) =>
             p.id === project.id
               ? {
-                  ...p,
-                  processes: p.processes.map((step) =>
-                    step.id === process.id ? { ...step, completed } : step,
-                  ),
-                }
+                ...p,
+                processes: p.processes.map((step) =>
+                  step.id === process.id ? { ...step, completed } : step,
+                ),
+              }
               : p,
           ),
         }),
@@ -90,12 +92,6 @@ export default function AssignedTasksPage() {
           </p>
         </div>
       </div>
-      <p className="local-notice">
-        {l(
-          'รายการห้องและงานมาจากข้อมูลในอุปกรณ์นี้',
-          'Room assignments come from this device’s workspace.',
-        )}
-      </p>
       <div className="assigned-toolbar">
         <div
           className="assigned-filters"

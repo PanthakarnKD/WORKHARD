@@ -1,10 +1,12 @@
-import { useState, type FormEvent } from 'react'
+import { useEffect, useState, type FormEvent } from 'react'
 import { useNavigate } from 'react-router-dom'
 import {
   Crown,
   FlaskConical,
   Globe,
   LogIn,
+  MailCheck,
+  RefreshCw,
   UserRound,
   UserRoundPlus,
 } from 'lucide-react'
@@ -51,8 +53,17 @@ function authMessageKey(error: unknown): MessageKey {
 export default function WelcomePage() {
   const { locale, setLocale, t } = useLocale()
   const { data, setPlan } = useLocalWorkspace()
-  const { user, configured, login, register: registerAccount, loginGoogle } =
-    useAuth()
+  const {
+    user,
+    configured,
+    login,
+    register: registerAccount,
+    loginGoogle,
+    resendVerification,
+    refreshUser,
+    signOut,
+  } = useAuth()
+  const l = (th: string, en: string) => (locale === 'th' ? th : en)
   const navigate = useNavigate()
   const [register, setRegister] = useState(false)
   const [modeChange, setModeChange] = useState(0)
@@ -64,6 +75,22 @@ export default function WelcomePage() {
   const [nickname, setNickname] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<MessageKey | null>(null)
+  const [verifyNotice, setVerifyNotice] = useState('')
+  const [cooldown, setCooldown] = useState(0)
+
+  useEffect(() => {
+    if (cooldown <= 0) return
+    const timer = window.setTimeout(() => setCooldown((c) => c - 1), 1000)
+    return () => window.clearTimeout(timer)
+  }, [cooldown])
+
+  useEffect(() => {
+    if (!user || user.emailVerified) return
+    if (!window.location.search.includes('verified=1')) return
+    void refreshUser().then((updated) => {
+      if (updated?.emailVerified) navigate('/dashboard')
+    })
+  }, [user, refreshUser, navigate])
   const enter = (plan: DemoPlan) => {
     setPlan(plan, gender)
     setSelecting(false)
@@ -94,13 +121,70 @@ export default function WelcomePage() {
     }
     setBusy(true)
     setError(null)
+    setVerifyNotice('')
     try {
       if (register) {
-        await registerAccount(email, password, nickname)
-      } else {
-        await login(email, password)
+        await registerAccount(email, password, nickname, locale)
+        setCooldown(60)
+        setVerifyNotice(
+          l(
+            'ส่งลิงก์ยืนยันอีเมลแล้ว กรุณาตรวจสอบกล่องจดหมายของคุณ',
+            'Verification email sent. Please check your inbox.',
+          ),
+        )
+        return
+      }
+      const signed = await login(email, password)
+      if (!signed.emailVerified) {
+        setVerifyNotice(
+          l(
+            'กรุณายืนยันอีเมลของคุณก่อนเข้าใช้งาน',
+            'Please verify your email address before continuing.',
+          ),
+        )
+        return
       }
       finishAuth()
+    } catch (err) {
+      setError(authMessageKey(err))
+    } finally {
+      setBusy(false)
+    }
+  }
+  const handleCheckVerified = async () => {
+    setBusy(true)
+    setError(null)
+    try {
+      const updated = await refreshUser()
+      if (updated?.emailVerified) {
+        navigate('/dashboard')
+      } else {
+        setVerifyNotice(
+          l(
+            'ยังไม่พบการยืนยัน กรุณากดลิงก์ในอีเมลแล้วลองกดตรวจสอบอีกครั้ง',
+            'Not verified yet. Click the link in your email, then try again.',
+          ),
+        )
+      }
+    } catch (err) {
+      setError(authMessageKey(err))
+    } finally {
+      setBusy(false)
+    }
+  }
+  const handleResendVerification = async () => {
+    if (cooldown > 0) return
+    setBusy(true)
+    setError(null)
+    try {
+      await resendVerification(locale)
+      setCooldown(60)
+      setVerifyNotice(
+        l(
+          'ส่งลิงก์ยืนยันอีกครั้งแล้ว (หากไม่พบโปรดดูในโฟลเดอร์ Promotions / Spam)',
+          'Verification email resent. Check Promotions or Spam if not found.',
+        ),
+      )
     } catch (err) {
       setError(authMessageKey(err))
     } finally {
@@ -170,7 +254,72 @@ export default function WelcomePage() {
           className="auth-card"
           data-mode={register ? 'register' : 'login'}
         >
-          <div className="auth-tabs">
+          {user && !user.emailVerified ? (
+            <div className="auth-panel">
+              <span className="auth-icon">
+                <MailCheck size={23} />
+              </span>
+              <h2>{l('ยืนยันอีเมลของคุณ', 'Verify your email')}</h2>
+              <p className="auth-notice" role="status">
+                {l(
+                  `เราส่งลิงก์ยืนยันอย่างเป็นทางการไปที่ ${user.email ?? ''} แล้ว กรุณาเปิดอีเมลและกดลิงก์เพื่อเปิดใช้งานบัญชี`,
+                  `We sent an official verification link to ${user.email ?? ''}. Open the email and click the link to activate your account.`,
+                )}
+              </p>
+              <p className="modal-note">
+                {l(
+                  'เคล็ดลับ: หากไม่พบในกล่องจดหมายหลัก ลองตรวจสอบในแท็บ Promotions / จดหมายขยะ (Spam)',
+                  'Tip: If not in your primary inbox, check Promotions or Spam.',
+                )}
+              </p>
+              {verifyNotice && (
+                <p className="connection-success" role="status">
+                  {verifyNotice}
+                </p>
+              )}
+              {error && (
+                <p className="form-error" role="alert">
+                  {t(error)}
+                </p>
+              )}
+              <button
+                type="button"
+                className="primary-action"
+                disabled={busy}
+                onClick={handleCheckVerified}
+              >
+                <RefreshCw size={16} aria-hidden="true" />{' '}
+                {l('ฉันยืนยันอีเมลแล้ว (ตรวจสอบ)', 'I’ve verified — continue')}
+              </button>
+              <button
+                type="button"
+                className="google-button"
+                disabled={busy || cooldown > 0}
+                onClick={handleResendVerification}
+              >
+                {cooldown > 0
+                  ? l(
+                      `ส่งอีเมลยืนยันอีกครั้ง (${cooldown} วิ)`,
+                      `Resend email (${cooldown}s)`,
+                    )
+                  : l('ส่งอีเมลยืนยันอีกครั้ง', 'Resend verification email')}
+              </button>
+              <button
+                type="button"
+                className="google-button"
+                disabled={busy}
+                onClick={async () => {
+                  await signOut()
+                  setVerifyNotice('')
+                  setError(null)
+                }}
+              >
+                {l('ออกจากระบบ / ใช้อีเมลอื่น', 'Sign out / use another email')}
+              </button>
+            </div>
+          ) : (
+            <>
+              <div className="auth-tabs">
             <button aria-pressed={!register} onClick={() => changeMode(false)}>
               <LogIn size={17} />
               {t('login')}
@@ -285,6 +434,8 @@ export default function WelcomePage() {
               </button>
             </form>
           </div>
+            </>
+          )}
           <div className="test-entry">
             <button onClick={() => setSelecting(true)}>
               <FlaskConical size={18} />

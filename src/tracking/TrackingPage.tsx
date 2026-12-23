@@ -110,12 +110,6 @@ function TaskList({
           {authNote}
         </p>
       )}
-      <p className="local-notice">
-        {l(
-          'บันทึกงานใน Firestore ภายใต้ ID พื้นที่ทำงานของอุปกรณ์นี้ รายชื่อผู้รับผิดชอบมาจากโปรไฟล์และเพื่อนในเครื่อง',
-          'Tasks are stored in Firestore under this device’s workspace ID. Assignees come from the local profile and friends.',
-        )}
-      </p>
       {result.isLoading && (
         <p role="status">
           {l('กำลังโหลดจาก Firestore', 'Loading from Firestore')}

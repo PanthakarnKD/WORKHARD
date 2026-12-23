@@ -6,8 +6,10 @@ import ProjectCelebration from './ProjectCelebration'
 import { localDate } from './roomProcessDates'
 import { sceneId, type RoomProject, type RoomScene } from './roomScene'
 import { useTrackingText } from './tracking/ui'
+import { useEmailNicknames } from './useEmailNicknames'
+import { useAuth } from './authContext'
 
-type Person = { id: string; name: string }
+type Person = { id: string; name: string; email?: string }
 type Process = RoomProject['processes'][number]
 
 function newProcess(): Process {
@@ -16,6 +18,7 @@ function newProcess(): Process {
     name: '',
     assigneeId: '',
     assigneeName: '',
+    assigneeEmail: '',
     completed: false,
     dueDate: '',
     originalDue: '',
@@ -38,6 +41,11 @@ export default function RoomProjects({
   const { l } = useTrackingText()
   const [editing, setEditing] = useState<RoomProject | 'new' | null>(null)
   const [celebrating, setCelebrating] = useState<string | null>(null)
+  const resolveNickname = useEmailNicknames(
+    projects.flatMap((project) =>
+      project.processes.map((process) => process.assigneeEmail),
+    ),
+  )
   const active = projects.filter((project) => !project.archivedAt)
   const history = projects.filter((project) => project.archivedAt)
   const celebration = active.find((project) => project.id === celebrating)
@@ -79,7 +87,13 @@ export default function RoomProjects({
             <ul>
               {project.processes.map((process) => (
                 <li key={process.id}>
-                  <strong>{process.name}</strong> · {process.assigneeName}
+                  <strong>{process.name}</strong> ·{' '}
+                  {resolveNickname(
+                    process.assigneeEmail,
+                    process.assigneeName,
+                    process.assigneeId,
+                  )}
+                  {process.assigneeEmail ? ` (${process.assigneeEmail})` : ''}
                 </li>
               ))}
             </ul>
@@ -149,16 +163,21 @@ export default function RoomProjects({
                   key={process.id}
                   process={process}
                   index={index}
+                  assigneeDisplayName={resolveNickname(
+                    process.assigneeEmail,
+                    process.assigneeName,
+                    process.assigneeId,
+                  )}
                   onChange={(next) =>
                     onChange(
                       projects.map((item) =>
                         item.id === project.id
                           ? {
-                              ...item,
-                              processes: item.processes.map((p) =>
-                                p.id === next.id ? next : p,
-                              ),
-                            }
+                            ...item,
+                            processes: item.processes.map((p) =>
+                              p.id === next.id ? next : p,
+                            ),
+                          }
                           : item,
                       ),
                     )
@@ -172,6 +191,13 @@ export default function RoomProjects({
       {celebration && (
         <ProjectCelebration
           project={celebration}
+          resolveAssignee={(process) =>
+            resolveNickname(
+              process.assigneeEmail,
+              process.assigneeName,
+              process.assigneeId,
+            )
+          }
           onClose={() => setCelebrating(null)}
           onArchive={() => {
             if (
@@ -221,6 +247,7 @@ function ProjectEditor({
   onSave: (project: RoomProject) => void
 }) {
   const { l } = useTrackingText()
+  const { user, configured } = useAuth()
   const [name, setName] = useState(project?.name ?? '')
   const [description, setDescription] = useState(project?.description ?? '')
   const [dueDate, setDueDate] = useState(project?.dueDate ?? '')
@@ -228,7 +255,62 @@ function ProjectEditor({
     () => project?.processes.map((p) => ({ ...p })) ?? [newProcess()],
   )
   const [error, setError] = useState('')
+  const [lookupStatus, setLookupStatus] = useState<Record<string, string>>({})
   const board = useRef<HTMLDivElement>(null)
+  const lookupEmail = async (processId: string, rawEmail: string) => {
+    const email = rawEmail.trim().toLowerCase()
+    if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      setLookupStatus((prev) => ({
+        ...prev,
+        [processId]: l('กรุณากรอกอีเมลให้ถูกต้อง', 'Enter a valid email address'),
+      }))
+      return
+    }
+    if (!user || !configured) {
+      setLookupStatus((prev) => ({
+        ...prev,
+        [processId]: l(
+          'เข้าสู่ระบบเพื่อดึงชื่อเล่นจากอีเมลอัตโนมัติ',
+          'Sign in to look up nicknames by email',
+        ),
+      }))
+      return
+    }
+    setLookupStatus((prev) => ({
+      ...prev,
+      [processId]: l('กำลังค้นหาชื่อเล่น…', 'Looking up nickname…'),
+    }))
+    try {
+      const { lookupUserByEmail } = await import('./lib/firebase/userDirectory')
+      const found = await lookupUserByEmail(email)
+      if (found) {
+        update(processId, {
+          assigneeEmail: found.email,
+          assigneeName: found.nickname,
+        })
+        setLookupStatus((prev) => ({
+          ...prev,
+          [processId]: l(
+            `พบผู้ใช้แล้ว: ${found.nickname}`,
+            `Found user: ${found.nickname}`,
+          ),
+        }))
+      } else {
+        setLookupStatus((prev) => ({
+          ...prev,
+          [processId]: l(
+            'ยังไม่พบอีเมลนี้ในระบบ (กรอกชื่อเล่นชั่วคราวได้)',
+            'Email not registered yet (you can enter a display name)',
+          ),
+        }))
+      }
+    } catch {
+      setLookupStatus((prev) => ({
+        ...prev,
+        [processId]: l('ค้นหาไม่สำเร็จ ลองใหม่อีกครั้ง', 'Lookup failed'),
+      }))
+    }
+  }
   const update = (id: string, change: Partial<Process>) =>
     setProcesses((items) =>
       items.map((p) => (p.id === id ? { ...p, ...change } : p)),
@@ -238,7 +320,7 @@ function ProjectEditor({
       const target = index + delta
       if (target < 0 || target >= items.length) return items
       const next = [...items]
-      ;[next[index], next[target]] = [next[target], next[index]]
+        ;[next[index], next[target]] = [next[target], next[index]]
       return next
     })
   return (
@@ -278,6 +360,7 @@ function ProjectEditor({
               ...p,
               name: p.name.trim(),
               assigneeName: p.assigneeName.trim(),
+              assigneeEmail: p.assigneeEmail.trim().toLowerCase(),
               originalDue: project?.processes.some((old) => old.id === p.id)
                 ? p.originalDue
                 : p.dueDate,
@@ -331,16 +414,25 @@ function ProjectEditor({
                 <select
                   value={
                     process.assigneeId ||
-                    (process.assigneeName ? 'external' : '')
+                    (process.assigneeName || process.assigneeEmail
+                      ? 'external'
+                      : '')
                   }
                   onChange={(e) => {
                     const person = people.find((p) => p.id === e.target.value)
+                    if (e.target.value === 'external') {
+                      update(process.id, {
+                        assigneeId: '',
+                        assigneeName: ' ',
+                        assigneeEmail: '',
+                      })
+                      return
+                    }
                     update(process.id, {
                       assigneeId: person?.id ?? '',
                       assigneeName: person?.name ?? '',
+                      assigneeEmail: person?.email ?? '',
                     })
-                    if (e.target.value === 'external')
-                      update(process.id, { assigneeId: '', assigneeName: ' ' })
                   }}
                 >
                   <option value="">
@@ -349,29 +441,62 @@ function ProjectEditor({
                   {people.map((p) => (
                     <option value={p.id} key={p.id}>
                       {p.name}
+                      {p.email ? ` (${p.email})` : ''}
                     </option>
                   ))}
                   <option value="external">
-                    {l('พิมพ์ชื่อเอง', 'Enter a name')}
+                    {l('ระบุด้วย Email / พิมพ์ชื่อเอง', 'Assign by email / name')}
                   </option>
                 </select>
               </label>
-              {!process.assigneeId && process.assigneeName !== '' && (
-                <label>
-                  {l('ชื่อผู้รับผิดชอบภายนอก', 'External assignee name')}
-                  <input
-                    required
-                    value={
-                      process.assigneeName === ' ' ? '' : process.assigneeName
-                    }
-                    onChange={(e) =>
-                      update(process.id, {
-                        assigneeName: e.target.value || ' ',
-                      })
-                    }
-                  />
-                </label>
-              )}
+              {!process.assigneeId &&
+                (process.assigneeName !== '' ||
+                  process.assigneeEmail !== '') && (
+                  <>
+                    <label>
+                      {l('อีเมลผู้รับผิดชอบ', 'Assignee email')}
+                      <div style={{ display: 'flex', gap: 6 }}>
+                        <input
+                          type="email"
+                          placeholder="friend@example.com"
+                          value={process.assigneeEmail}
+                          onChange={(e) =>
+                            update(process.id, {
+                              assigneeEmail: e.target.value,
+                            })
+                          }
+                        />
+                        <button
+                          type="button"
+                          onClick={() =>
+                            void lookupEmail(process.id, process.assigneeEmail)
+                          }
+                        >
+                          {l('ดึงชื่อเล่น', 'Lookup')}
+                        </button>
+                      </div>
+                    </label>
+                    {lookupStatus[process.id] && (
+                      <small>{lookupStatus[process.id]}</small>
+                    )}
+                    <label>
+                      {l('ชื่อเล่นผู้รับผิดชอบ', 'Assignee nickname')}
+                      <input
+                        required
+                        value={
+                          process.assigneeName === ' '
+                            ? ''
+                            : process.assigneeName
+                        }
+                        onChange={(e) =>
+                          update(process.id, {
+                            assigneeName: e.target.value || ' ',
+                          })
+                        }
+                      />
+                    </label>
+                  </>
+                )}
               <label>
                 {l('กำหนดส่งของขั้นตอน', 'Process due date')}
                 <input

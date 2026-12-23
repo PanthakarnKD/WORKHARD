@@ -10,10 +10,12 @@ export default function ProjectCelebration({
   project,
   onClose,
   onArchive,
+  resolveAssignee,
 }: {
   project: RoomProject
   onClose: () => void
   onArchive: () => void
+  resolveAssignee?: (process: RoomProject['processes'][number]) => string
 }) {
   const { l } = useTrackingText()
   return (
@@ -81,7 +83,11 @@ export default function ProjectCelebration({
           <ul>
             {project.processes.map((process) => (
               <li key={process.id}>
-                <strong>{process.assigneeName}</strong>
+                <strong>
+                  {resolveAssignee
+                    ? resolveAssignee(process)
+                    : process.assigneeName}
+                </strong>
                 <span>{process.name}</span>
               </li>
             ))}

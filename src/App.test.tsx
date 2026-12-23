@@ -67,10 +67,20 @@ test('opens Welcome first, enters Work zone and collects a Santa gift', () => {
   const saved = JSON.parse(
     localStorage.getItem('workhard-local-workspace-v1') ?? '{}',
   )
-  expect([10025, 10050, 10100]).toContain(saved.goldCoins)
+  expect([25, 50, 100]).toContain(saved.goldCoins)
 })
 
-test('saves a character outfit from the profile', () => {
+test('buys and equips items from the empty wardrobe shop', () => {
+  localStorage.setItem(
+    'workhard-local-workspace-v1',
+    JSON.stringify({
+      id: 'WH-0000000000000001',
+      nickname: '',
+      friends: [],
+      rooms: [],
+      goldCoins: 500,
+    }),
+  )
   render(
     <LocaleProvider>
       <MemoryRouter initialEntries={['/dashboard']}>
@@ -80,16 +90,23 @@ test('saves a character outfit from the profile', () => {
   )
   fireEvent.click(screen.getByRole('button', { name: 'EN' }))
   fireEvent.click(screen.getByRole('button', { name: 'Edit profile' }))
-  fireEvent.click(screen.getByRole('button', { name: 'Dress up' }))
-  const dialog = screen.getByRole('dialog', { name: 'Dress up' })
-  fireEvent.click(within(dialog).getByRole('button', { name: 'Mint polo' }))
-  fireEvent.click(within(dialog).getByRole('button', { name: 'Coral skirt' }))
-  fireEvent.click(within(dialog).getByRole('button', { name: 'Golden crown' }))
-  fireEvent.click(within(dialog).getByRole('button', { name: 'Save' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Wardrobe' }))
+  const dialog = screen.getByRole('dialog', { name: 'Wardrobe' })
+  expect(
+    within(dialog).getByText(
+      'This wardrobe category is empty. Visit the shop to buy outfits!',
+    ),
+  ).toBeTruthy()
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Open shop' }))
+  const shop = screen.getByRole('dialog', { name: 'Clothing shop' })
+  const mintCard = within(shop).getByText('Mint Polo').closest('article')!
+  fireEvent.click(within(mintCard).getByRole('button', { name: /180/ }))
+  fireEvent.click(within(mintCard).getByRole('button', { name: 'Equip' }))
   const saved = JSON.parse(
     localStorage.getItem('workhard-local-workspace-v1') ?? '{}',
   )
-  expect(saved.outfit).toEqual({ top: 3, bottom: 6, hat: 2 })
+  expect(saved.ownedItems).toContain('top:3')
+  expect(saved.outfit.top).toBe(3)
 })
 
 test('renders the workspace navigation and dashboard', async () => {
@@ -107,7 +124,7 @@ test('renders the workspace navigation and dashboard', async () => {
   expect(await screen.findByRole('heading', { name: 'Dashboard' })).toBeTruthy()
 })
 
-test('separates personal and assigned tasks in the sidebar and keeps friends in the header', () => {
+test('separates personal and assigned tasks in the sidebar and opens friends drawer', () => {
   render(
     <LocaleProvider>
       <MemoryRouter initialEntries={['/dashboard']}>
@@ -127,7 +144,7 @@ test('separates personal and assigned tasks in the sidebar and keeps friends in 
     within(navigation).getByRole('link', { name: 'Assigned tasks' }),
   ).toBeTruthy()
   expect(within(navigation).queryByRole('link', { name: 'Friends' })).toBeNull()
-  fireEvent.click(screen.getByRole('link', { name: 'Friends' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Show team panel' }))
   expect(screen.getByRole('button', { name: 'Add friend' })).toBeTruthy()
 })
 
@@ -140,7 +157,7 @@ test('switches to Thai and remembers the selection', async () => {
     </LocaleProvider>,
   )
   fireEvent.click(screen.getByRole('button', { name: 'ไทย' }))
-  expect(await screen.findByRole('heading', { name: 'แดชบอร์ด' })).toBeTruthy()
+  expect(await screen.findByRole('heading', { name: 'Dashboard' })).toBeTruthy()
   expect(localStorage.getItem('workhard-language')).toBe('th')
   expect(document.documentElement.lang).toBe('th')
 })
@@ -167,7 +184,7 @@ test('collapses navigation and opens the team panel', () => {
       .getAttribute('aria-valuenow'),
   ).toBe('258')
   fireEvent.click(screen.getByRole('button', { name: 'Show team panel' }))
-  expect(screen.getByText('Presence unavailable')).toBeTruthy()
+  expect(screen.getByText('No friends added yet')).toBeTruthy()
   const panel = screen.getByRole('complementary', { name: 'Team online' })
   fireEvent.click(
     within(panel).getByRole('button', { name: 'Hide team panel' }),
@@ -196,20 +213,12 @@ test('adds click feedback and removes it after the animation', () => {
 test('creates a local room and manages a friend nickname', () => {
   render(
     <LocaleProvider>
-      <MemoryRouter initialEntries={['/dashboard']}>
+      <MemoryRouter initialEntries={['/friends']}>
         <TestApp />
       </MemoryRouter>
     </LocaleProvider>,
   )
   fireEvent.click(screen.getByRole('button', { name: 'EN' }))
-  fireEvent.click(screen.getByRole('link', { name: 'Work zone' }))
-  fireEvent.click(screen.getByRole('button', { name: 'Create room' }))
-  fireEvent.change(screen.getByLabelText('Room name'), {
-    target: { value: 'Design' },
-  })
-  fireEvent.click(screen.getByRole('button', { name: 'Save' }))
-  expect(screen.getByRole('heading', { name: 'Design' })).toBeTruthy()
-  fireEvent.click(screen.getByRole('link', { name: 'Friends' }))
   fireEvent.click(screen.getByRole('button', { name: 'Add friend' }))
   fireEvent.change(screen.getByLabelText('Friend ID'), {
     target: { value: 'WH-0123456789ABCDEF' },
@@ -225,9 +234,16 @@ test('creates a local room and manages a friend nickname', () => {
   })
   fireEvent.click(screen.getByRole('button', { name: 'Save' }))
   expect(screen.getByRole('heading', { name: 'May' })).toBeTruthy()
+  fireEvent.click(screen.getByRole('link', { name: 'Work zone' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Create room' }))
+  fireEvent.change(screen.getByLabelText('Room name'), {
+    target: { value: 'Design' },
+  })
+  fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+  expect(screen.getByRole('heading', { name: 'Design' })).toBeTruthy()
 })
 
-test('saves a profile nickname', () => {
+test('saves a profile nickname and starts 24h cooldown', () => {
   render(
     <LocaleProvider>
       <MemoryRouter initialEntries={['/dashboard']}>
@@ -237,11 +253,17 @@ test('saves a profile nickname', () => {
   )
   fireEvent.click(screen.getByRole('button', { name: 'EN' }))
   fireEvent.click(screen.getByRole('button', { name: 'Edit profile' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Change nickname' }))
   fireEvent.change(screen.getByLabelText('Nickname'), {
     target: { value: 'Pase' },
   })
   fireEvent.click(screen.getByRole('button', { name: 'Save' }))
-  expect(screen.getByText('Pase')).toBeTruthy()
+  expect(screen.getAllByText('Pase').length).toBeGreaterThan(0)
+  expect(
+    (screen.getByRole('button', { name: 'Change nickname' }) as HTMLButtonElement)
+      .disabled,
+  ).toBe(true)
+  expect(screen.getByText(/Wait \d{2}:\d{2}:\d{2}/)).toBeTruthy()
 })
 
 test('saves a human character and work status on the device', () => {
@@ -254,11 +276,11 @@ test('saves a human character and work status on the device', () => {
   )
   fireEvent.click(screen.getByRole('button', { name: 'EN' }))
   fireEvent.click(screen.getByRole('button', { name: 'Edit profile' }))
-  fireEvent.change(screen.getByLabelText('Nickname'), {
-    target: { value: 'Pase' },
-  })
-  fireEvent.click(screen.getByRole('button', { name: 'Woman' }))
-  fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Wardrobe' }))
+  const wardrobe = screen.getByRole('dialog', { name: 'Wardrobe' })
+  fireEvent.click(within(wardrobe).getByRole('button', { name: 'Appearance' }))
+  const appearance = screen.getByRole('dialog', { name: 'Appearance' })
+  fireEvent.click(within(appearance).getByRole('button', { name: 'Woman' }))
   const saved = JSON.parse(
     localStorage.getItem('workhard-local-workspace-v1') ?? '{}',
   )
@@ -334,6 +356,16 @@ test('limits the Member test workspace to three rooms', () => {
 })
 
 test('opens a room and saves layout, tasks and positions', async () => {
+  localStorage.setItem(
+    'workhard-local-workspace-v1',
+    JSON.stringify({
+      id: 'WH-0000000000000002',
+      nickname: '',
+      friends: [],
+      rooms: [],
+      goldCoins: 10000,
+    }),
+  )
   render(
     <LocaleProvider>
       <MemoryRouter initialEntries={['/rooms']}>
@@ -373,7 +405,7 @@ test('opens a room and saves layout, tasks and positions', async () => {
     target: { value: 'external' },
   })
   fireEvent.change(
-    within(projectDialog).getByLabelText('External assignee name'),
+    within(projectDialog).getByLabelText('Assignee nickname'),
     {
       target: { value: 'Somchai' },
     },
@@ -506,14 +538,17 @@ test('enforces the Member room capacity in test mode', () => {
     </LocaleProvider>,
   )
   fireEvent.click(screen.getByRole('button', { name: 'EN' }))
+  fireEvent.click(screen.getByRole('link', { name: 'Open room Team' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Manage room' }))
   fireEvent.click(screen.getByRole('button', { name: 'Manage room members' }))
   for (const friend of friends)
     fireEvent.click(screen.getByRole('checkbox', { name: friend.nickname }))
-  fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+  fireEvent.click(screen.getAllByRole('button', { name: 'Save' }).at(-1)!)
   expect(screen.getByRole('alert').textContent).toContain(
     'Room capacity reached',
   )
   fireEvent.click(screen.getByRole('checkbox', { name: friends[0].nickname }))
-  fireEvent.click(screen.getByRole('button', { name: 'Save' }))
-  expect(screen.getByText('People in room: 7 / 7')).toBeTruthy()
+  fireEvent.click(screen.getAllByRole('button', { name: 'Save' }).at(-1)!)
+  fireEvent.click(screen.getByRole('link', { name: 'Work rooms' }))
+  expect(screen.getByText('7 / 7')).toBeTruthy()
 })

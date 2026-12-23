@@ -25,7 +25,6 @@ export default function WorkStatusPicker() {
           ))}
         </select>
       </label>
-      <small>{t('statusLocalNote')}</small>
     </div>
   )
 }

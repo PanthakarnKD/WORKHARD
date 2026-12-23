@@ -1,73 +1,88 @@
 import { useEffect, useState } from 'react'
-import { Pencil, Copy } from 'lucide-react'
+import { Briefcase, Copy, Crown, Mail, Pencil, User } from 'lucide-react'
 import { useLocale } from './locale'
-import { useLocalWorkspace, type Avatar } from './localWorkspace'
+import { useLocalWorkspace } from './localWorkspace'
 import { useAuth } from './authContext'
 import Modal from './Modal'
 import PlanBadge from './PlanBadge'
 import Character from './Character'
+import Character3D from './Character3D'
 import DressUp from './DressUp'
 import WorkStatusPicker from './WorkStatusPicker'
-import type { CharacterGender } from './characterStyle'
-import { isValidProfileImage } from './lib/validation'
+import GoldPromoModal from './GoldPromoModal'
+
+const DAY_MS = 24 * 60 * 60 * 1000
+
+function formatCountdown(ms: number) {
+  const totalSec = Math.max(0, Math.ceil(ms / 1000))
+  const h = Math.floor(totalSec / 3600)
+  const m = Math.floor((totalSec % 3600) / 60)
+  const s = totalSec % 60
+  return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`
+}
 
 export default function ProfileCard() {
-  const { t } = useLocale()
-  const { data, setProfile, persistent } = useLocalWorkspace()
+  const { locale, t } = useLocale()
+  const l = (th: string, en: string) => (locale === 'th' ? th : en)
+  const { data, setProfile, setPosition } = useLocalWorkspace()
   const { user } = useAuth()
   const [editing, setEditing] = useState(false)
-  const [avatar, setAvatar] = useState<Avatar>(data.avatar)
-  const [gender, setGender] = useState<CharacterGender>(data.gender)
-  const [file, setFile] = useState<File | null>(null)
-  const [preview, setPreview] = useState('')
-  const [busy, setBusy] = useState(false)
-  const [error, setError] = useState('')
+  const [editingName, setEditingName] = useState(false)
+  const [editingPos, setEditingPos] = useState(false)
+  const [draftName, setDraftName] = useState('')
+  const [draftPos, setDraftPos] = useState('')
   const [copyMessage, setCopyMessage] = useState('')
-  useEffect(
-    () => () => {
-      if (preview) URL.revokeObjectURL(preview)
-    },
-    [preview],
-  )
-  const open = () => {
-    setAvatar(data.avatar)
-    setGender(data.gender)
-    setFile(null)
-    setPreview('')
-    setError('')
-    setCopyMessage('')
-    setEditing(true)
-  }
-  const copyId = async () => {
+  const [showPromo, setShowPromo] = useState(false)
+  const [now, setNow] = useState(Date.now)
+
+  useEffect(() => {
+    if (!editing) return
+    const timer = window.setInterval(() => setNow(Date.now()), 1000)
+    return () => window.clearInterval(timer)
+  }, [editing])
+
+  const nameCooldown = data.nicknameChangedAt
+    ? Math.max(0, data.nicknameChangedAt + DAY_MS - now)
+    : 0
+  const posCooldown = data.positionChangedAt
+    ? Math.max(0, data.positionChangedAt + DAY_MS - now)
+    : 0
+  const canEditName = nameCooldown <= 0
+  const canEditPos = posCooldown <= 0
+  const topIdentity = user?.email || data.id
+  const displayName = data.nickname || user?.displayName || data.id
+
+  const copyIdentity = async () => {
     try {
-      await navigator.clipboard.writeText(data.id)
-      setCopyMessage(t('copied'))
+      await navigator.clipboard.writeText(topIdentity)
+      setCopyMessage(l('คัดลอกแล้ว', 'Copied'))
     } catch {
-      setCopyMessage(t('copyFailed'))
+      setCopyMessage(l('คัดลอกไม่สำเร็จ', 'Copy failed'))
     }
   }
+
   return (
     <>
       <div className="profile-card">
         <button
           className="profile-edit"
-          onClick={open}
+          onClick={() => {
+            setNow(Date.now())
+            setEditingName(false)
+            setEditingPos(false)
+            setShowPromo(false)
+            setCopyMessage('')
+            setEditing(true)
+          }}
           aria-label={t('editProfile')}
           title={t('editProfile')}
         >
           <span className="profile-avatar">
             <Character gender={data.gender} outfit={data.outfit} />
-            {data.avatar.type === 'photo' && (
-              <img
-                className="profile-photo-badge"
-                src={data.avatar.url}
-                alt=""
-              />
-            )}
           </span>
           <span className="profile-identity">
-            <strong>{data.nickname || user?.displayName || data.id}</strong>
-            <small>{user?.email || (data.nickname ? data.id : t('setNickname'))}</small>
+            <strong>{displayName}</strong>
+            <small>{data.position || topIdentity}</small>
             <PlanBadge plan={data.plan} />
           </span>
           <Pencil className="profile-pencil" size={14} />
@@ -82,129 +97,220 @@ export default function ProfileCard() {
         </div>
         <WorkStatusPicker />
       </div>
+
       {editing && (
-        <Modal
-          title={t('editProfile')}
-          onClose={() => {
-            if (!busy) setEditing(false)
-          }}
-        >
-          <p className="modal-note">{t('localNotice')}</p>
-          {!persistent && (
-            <p className="form-error" role="alert">
-              {t('storageWarning')}
-            </p>
-          )}
-          <div className="id-row">
-            <span>{data.id}</span>
-            <button
-              className="icon-button"
-              onClick={copyId}
-              aria-label={t('copyId')}
-            >
-              <Copy size={16} />
-            </button>
-          </div>
-          {copyMessage && <p role="status">{copyMessage}</p>}
-          <DressUp />
-          <form
-            onSubmit={async (event) => {
-              event.preventDefault()
-              const name = String(
-                new FormData(event.currentTarget).get('nickname') ?? '',
-              ).trim()
-              if (!name) return
-              setBusy(true)
-              setError('')
-              try {
-                let selected = avatar
-                if (file) {
-                  const { uploadProfilePhoto } =
-                    await import('./lib/firebase/storage')
-                  selected = {
-                    type: 'photo',
-                    url: await uploadProfilePhoto(data.id, file),
-                  }
-                }
-                setProfile(name, selected, gender)
-                setEditing(false)
-              } catch {
-                setError(t('photoError'))
-              } finally {
-                setBusy(false)
-              }
-            }}
-          >
-            <label>
-              {t('nickname')}
-              <input
-                name="nickname"
-                defaultValue={data.nickname}
-                required
-                maxLength={40}
-              />
-            </label>
-            <div>
-              <p className="avatar-label">{t('chooseCharacter')}</p>
-              <div className="avatar-options">
-                {(['female', 'male'] as const).map((option) => (
-                  <button
-                    type="button"
-                    key={option}
-                    className="avatar-option"
-                    aria-pressed={gender === option}
-                    onClick={() => {
-                      setGender(option)
-                    }}
-                  >
-                    <span className="gender-thumbnail">
-                      <Character gender={option} outfit={data.outfit} />
-                    </span>
-                    {t(option)}
-                  </button>
-                ))}
+        <Modal title={t('profile')} onClose={() => setEditing(false)}>
+          <div className="profile-sheet profile-modern">
+            {/* 1. Email Bar */}
+            <div className="profile-glass-row">
+              <span className="profile-field-icon">
+                <Mail size={15} aria-hidden="true" />
+              </span>
+              <div className="profile-field-body">
+                <small>Email</small>
+                <span className="profile-email-val">{topIdentity}</span>
               </div>
-            </div>
-            <label>
-              {t('uploadPhoto')}
-              <input
-                type="file"
-                accept="image/jpeg,image/png,image/webp"
-                disabled={busy}
-                onChange={(event) => {
-                  const selected = event.target.files?.[0]
-                  if (!selected) return
-                  if (!isValidProfileImage(selected)) {
-                    setError(t('imageError'))
-                    event.target.value = ''
-                    return
-                  }
-                  setFile(selected)
-                  setPreview(URL.createObjectURL(selected))
-                  setError('')
-                }}
-              />
-            </label>
-            {preview && <img className="photo-preview" src={preview} alt="" />}
-            <p className="modal-note">{t('photoNote')}</p>
-            {error && (
-              <p className="form-error" role="alert">
-                {error}
-              </p>
-            )}
-            <div className="form-actions">
               <button
                 type="button"
-                disabled={busy}
-                onClick={() => setEditing(false)}
+                className="icon-button"
+                onClick={copyIdentity}
+                aria-label={l('คัดลอก Email', 'Copy email')}
+                title={l('คัดลอก Email', 'Copy email')}
               >
-                {t('cancel')}
-              </button>
-              <button className="primary-action" type="submit" disabled={busy}>
-                {t(busy ? 'loading' : 'save')}
+                <Copy size={16} />
               </button>
             </div>
-          </form>
+            {copyMessage && (
+              <small className="profile-copied-pill" role="status">
+                {copyMessage}
+              </small>
+            )}
+
+            {/* 2. Name + Position Side-by-Side Glass Grid */}
+            <div className="profile-meta-grid">
+              {/* Name Card */}
+              <div className="profile-meta-tile">
+                <div className="profile-meta-head">
+                  <span className="profile-meta-label">
+                    <User size={13} aria-hidden="true" /> Name
+                  </span>
+                  {!editingName && (
+                    <button
+                      type="button"
+                      className="profile-pencil-btn"
+                      disabled={!canEditName}
+                      aria-label={l('เปลี่ยนชื่อเล่น', 'Change nickname')}
+                      title={
+                        canEditName
+                          ? l('เปลี่ยนชื่อ (ได้ทุก 1 วัน)', 'Edit name (every 24h)')
+                          : l('รอครบ 24 ชั่วโมง', 'Cooldown active')
+                      }
+                      onClick={() => {
+                        setDraftName(data.nickname)
+                        setEditingName(true)
+                      }}
+                    >
+                      <Pencil size={13} />
+                    </button>
+                  )}
+                </div>
+                {editingName ? (
+                  <form
+                    className="profile-inline-form"
+                    onSubmit={(event) => {
+                      event.preventDefault()
+                      const clean = draftName.trim()
+                      if (!clean) return
+                      setProfile(clean, data.avatar, data.gender)
+                      setEditingName(false)
+                      setNow(Date.now())
+                    }}
+                  >
+                    <input
+                      value={draftName}
+                      maxLength={40}
+                      required
+                      aria-label={t('nickname')}
+                      onChange={(e) => setDraftName(e.target.value)}
+                    />
+                    <div className="profile-inline-btns">
+                      <button type="submit" className="primary-action">
+                        {t('save')}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setEditingName(false)}
+                      >
+                        {t('cancel')}
+                      </button>
+                    </div>
+                  </form>
+                ) : (
+                  <>
+                    <strong className="profile-meta-value">
+                      {displayName}
+                    </strong>
+                    {!canEditName && (
+                      <span className="nickname-cooldown" role="status">
+                        {l('รอ', 'Wait')} {formatCountdown(nameCooldown)}
+                      </span>
+                    )}
+                  </>
+                )}
+              </div>
+
+              {/* Position Card */}
+              <div className="profile-meta-tile">
+                <div className="profile-meta-head">
+                  <span className="profile-meta-label">
+                    <Briefcase size={13} aria-hidden="true" />{' '}
+                    {l('ตำแหน่ง', 'Position')}
+                  </span>
+                  {!editingPos && (
+                    <button
+                      type="button"
+                      className="profile-pencil-btn"
+                      disabled={!canEditPos}
+                      aria-label={l('เปลี่ยนตำแหน่ง', 'Change position')}
+                      title={
+                        canEditPos
+                          ? l(
+                              'เปลี่ยนตำแหน่ง (ได้ทุก 1 วัน)',
+                              'Edit position (every 24h)',
+                            )
+                          : l('รอครบ 24 ชั่วโมง', 'Cooldown active')
+                      }
+                      onClick={() => {
+                        setDraftPos(data.position)
+                        setEditingPos(true)
+                      }}
+                    >
+                      <Pencil size={13} />
+                    </button>
+                  )}
+                </div>
+                {editingPos ? (
+                  <form
+                    className="profile-inline-form"
+                    onSubmit={(event) => {
+                      event.preventDefault()
+                      setPosition(draftPos)
+                      setEditingPos(false)
+                      setNow(Date.now())
+                    }}
+                  >
+                    <input
+                      value={draftPos}
+                      maxLength={60}
+                      placeholder="Engineer / QC"
+                      aria-label={l('ตำแหน่ง', 'Position')}
+                      onChange={(e) => setDraftPos(e.target.value)}
+                    />
+                    <div className="profile-inline-btns">
+                      <button type="submit" className="primary-action">
+                        {t('save')}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setEditingPos(false)}
+                      >
+                        {t('cancel')}
+                      </button>
+                    </div>
+                  </form>
+                ) : (
+                  <>
+                    <strong className="profile-meta-value">
+                      {data.position || l('ยังไม่ระบุ', 'Not set')}
+                    </strong>
+                    {!canEditPos && (
+                      <span className="nickname-cooldown" role="status">
+                        {l('รอ', 'Wait')} {formatCountdown(posCooldown)}
+                      </span>
+                    )}
+                  </>
+                )}
+              </div>
+            </div>
+
+            {/* 3. Member / Gold Member Banner */}
+            <div
+              className={`profile-member-box ${data.plan === 'gold' ? 'is-gold' : ''}`}
+            >
+              <PlanBadge plan={data.plan} />
+              {data.plan === 'gold' ? (
+                <span className="gold-expiry-text">
+                  {data.goldExpiresAt
+                    ? l(
+                        `หมดอายุ: ${new Intl.DateTimeFormat('th-TH', { dateStyle: 'medium' }).format(data.goldExpiresAt)}`,
+                        `Expires: ${new Intl.DateTimeFormat('en-GB', { dateStyle: 'medium' }).format(data.goldExpiresAt)}`,
+                      )
+                    : l('สมาชิก Gold Member', 'Gold Member active')}
+                </span>
+              ) : (
+                <button
+                  type="button"
+                  className="gold-upgrade-btn"
+                  onClick={() => setShowPromo(true)}
+                >
+                  <Crown size={14} />{' '}
+                  {l('อัพเป็น Gold Member', 'Upgrade to Gold')}
+                </button>
+              )}
+            </div>
+
+            {data.plan !== 'gold' && showPromo && (
+              <GoldPromoModal onClose={() => setShowPromo(false)} />
+            )}
+
+            {/* 4. 3D Warm Wood Office Stage with 360° Avatar & Bottom-Right Wardrobe Icon */}
+            <div className="avatar-stage office-3d-stage">
+              <Character3D compact gender={data.gender} outfit={data.outfit} />
+              <div className="avatar-stage-actions">
+                <DressUp iconOnly />
+              </div>
+            </div>
+          </div>
         </Modal>
       )}
     </>

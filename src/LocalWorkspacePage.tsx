@@ -1,24 +1,168 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import {
-  DoorOpen,
   UserRoundPlus,
   Pencil,
   Trash2,
   Search,
-  ArrowUpRight,
   Users,
   FolderKanban,
+  Crown,
+  ArrowRight,
+  Plus,
+  Lock,
+  Sparkles,
+  MailOpen,
+  Check,
+  X,
 } from 'lucide-react'
 import { useLocale } from './locale'
-import { demoLimits, useLocalWorkspace, type DemoPlan } from './localWorkspace'
+import {
+  demoLimits,
+  getRoomPeopleLimit,
+  useLocalWorkspace,
+  type DemoPlan,
+  type RoomTier,
+} from './localWorkspace'
+import { useAuth } from './authContext'
+import { useEmailProfiles } from './useEmailNicknames'
+import type { RoomInvite } from './lib/firebase/roomInvites'
 import Modal from './Modal'
 import PlanBadge from './PlanBadge'
-import RoomMembersModal from './RoomMembersModal'
 
 type Action =
   | { type: 'room' | 'friend' }
   | { type: 'rename' | 'remove'; id: string; nickname: string; plan: DemoPlan }
+
+function OfficeIcon({ premium, size = 34 }: { premium?: boolean; size?: number }) {
+  if (premium) {
+    return (
+      <svg
+        width={size}
+        height={size}
+        viewBox="0 0 40 40"
+        fill="none"
+        aria-hidden="true"
+      >
+        <defs>
+          <linearGradient id="premGold" x1="0" y1="0" x2="40" y2="40">
+            <stop offset="0%" stopColor="#fde68a" />
+            <stop offset="50%" stopColor="#f59e0b" />
+            <stop offset="100%" stopColor="#b45309" />
+          </linearGradient>
+          <linearGradient id="premBody" x1="8" y1="10" x2="32" y2="36">
+            <stop offset="0%" stopColor="#fffbeb" />
+            <stop offset="100%" stopColor="#fde68a" />
+          </linearGradient>
+        </defs>
+        {/* Crown crest on roof */}
+        <path
+          d="M13 10L15.5 5.5L20 8.5L24.5 5.5L27 10H13Z"
+          fill="url(#premGold)"
+          stroke="#92400e"
+          strokeWidth="1.2"
+          strokeLinejoin="round"
+        />
+        {/* Main executive tower */}
+        <rect
+          x="9"
+          y="11"
+          width="22"
+          height="24"
+          rx="3"
+          fill="url(#premBody)"
+          stroke="#b45309"
+          strokeWidth="1.6"
+        />
+        {/* Side wings */}
+        <rect
+          x="4"
+          y="19"
+          width="5"
+          height="16"
+          rx="1.5"
+          fill="#fcd34d"
+          stroke="#b45309"
+          strokeWidth="1.4"
+        />
+        <rect
+          x="31"
+          y="19"
+          width="5"
+          height="16"
+          rx="1.5"
+          fill="#fcd34d"
+          stroke="#b45309"
+          strokeWidth="1.4"
+        />
+        {/* Glass windows */}
+        <rect x="13" y="15" width="4" height="3.5" rx="0.8" fill="#d97706" />
+        <rect x="18" y="15" width="4" height="3.5" rx="0.8" fill="#d97706" />
+        <rect x="23" y="15" width="4" height="3.5" rx="0.8" fill="#d97706" />
+        <rect x="13" y="21" width="4" height="3.5" rx="0.8" fill="#f59e0b" />
+        <rect x="18" y="21" width="4" height="3.5" rx="0.8" fill="#f59e0b" />
+        <rect x="23" y="21" width="4" height="3.5" rx="0.8" fill="#f59e0b" />
+        {/* Grand entrance */}
+        <rect x="17" y="28" width="6" height="7" rx="1.2" fill="#92400e" />
+        {/* Sparkle */}
+        <path
+          d="M34 6L35 8.5L37.5 9.5L35 10.5L34 13L33 10.5L30.5 9.5L33 8.5L34 6Z"
+          fill="#f59e0b"
+        />
+      </svg>
+    )
+  }
+
+  return (
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 40 40"
+      fill="none"
+      aria-hidden="true"
+    >
+      <defs>
+        <linearGradient id="stdBody" x1="8" y1="6" x2="32" y2="35">
+          <stop offset="0%" stopColor="#eff6ff" />
+          <stop offset="100%" stopColor="#bfdbfe" />
+        </linearGradient>
+      </defs>
+      {/* Main office building */}
+      <rect
+        x="8"
+        y="7"
+        width="18"
+        height="28"
+        rx="3"
+        fill="url(#stdBody)"
+        stroke="#2563eb"
+        strokeWidth="1.6"
+      />
+      {/* Annex */}
+      <rect
+        x="26"
+        y="16"
+        width="8"
+        height="19"
+        rx="2"
+        fill="#dbeafe"
+        stroke="#2563eb"
+        strokeWidth="1.5"
+      />
+      {/* Windows */}
+      <rect x="12" y="11" width="4" height="3.5" rx="0.8" fill="#3b82f6" />
+      <rect x="18" y="11" width="4" height="3.5" rx="0.8" fill="#3b82f6" />
+      <rect x="12" y="17" width="4" height="3.5" rx="0.8" fill="#60a5fa" />
+      <rect x="18" y="17" width="4" height="3.5" rx="0.8" fill="#60a5fa" />
+      <rect x="12" y="23" width="4" height="3.5" rx="0.8" fill="#3b82f6" />
+      <rect x="18" y="23" width="4" height="3.5" rx="0.8" fill="#3b82f6" />
+      <rect x="28.5" y="20" width="3" height="3" rx="0.6" fill="#3b82f6" />
+      <rect x="28.5" y="25" width="3" height="3" rx="0.6" fill="#3b82f6" />
+      {/* Door */}
+      <rect x="14.5" y="29" width="5" height="6" rx="1" fill="#1d4ed8" />
+    </svg>
+  )
+}
 
 export default function LocalWorkspacePage({
   section,
@@ -26,14 +170,17 @@ export default function LocalWorkspacePage({
   section: 'rooms' | 'friends'
 }) {
   const { t, locale } = useLocale()
+  const l = (th: string, en: string) => (locale === 'th' ? th : en)
   const {
     data,
     persistent,
     createRoom,
+    joinInvitedRoom,
     addFriend,
     renameFriend,
     removeFriend,
   } = useLocalWorkspace()
+  const { user, configured } = useAuth()
   const [searchParams, setSearchParams] = useSearchParams()
   const [action, setAction] = useState<Action | null>(() =>
     section === 'rooms' && searchParams.get('create') === '1'
@@ -41,8 +188,63 @@ export default function LocalWorkspacePage({
       : null,
   )
   const [error, setError] = useState('')
-  const [selectedRoom, setSelectedRoom] = useState<string | null>(null)
   const [roomSearch, setRoomSearch] = useState('')
+  const [selectedTier, setSelectedTier] = useState<RoomTier>('office')
+  const [incomingInvites, setIncomingInvites] = useState<RoomInvite[]>([])
+  const [invitesOpen, setInvitesOpen] = useState(false)
+  const [busyInviteId, setBusyInviteId] = useState<string | null>(null)
+
+  useEffect(() => {
+    if (section !== 'rooms' || !user?.uid || !configured) return
+    let active = true
+    let unsub: (() => void) | null = null
+    import('./lib/firebase/roomInvites')
+      .then(({ subscribeIncomingRoomInvites }) => {
+        if (!active) return
+        unsub = subscribeIncomingRoomInvites(user.uid, (list) => {
+          if (active) setIncomingInvites(list)
+        })
+      })
+      .catch(() => {})
+    return () => {
+      active = false
+      unsub?.()
+    }
+  }, [section, user?.uid, configured])
+
+  const handleInviteDecision = async (
+    invite: RoomInvite,
+    decision: 'accepted' | 'rejected',
+  ) => {
+    setBusyInviteId(invite.id)
+    try {
+      const { respondRoomInvite } = await import('./lib/firebase/roomInvites')
+      await respondRoomInvite(invite.id, decision)
+      if (decision === 'accepted') {
+        joinInvitedRoom({
+          roomId: invite.roomId,
+          roomName: invite.roomName,
+          roomDescription: invite.roomDescription,
+          roomTier: invite.roomTier,
+        })
+      }
+    } finally {
+      setBusyInviteId(null)
+    }
+  }
+
+  const limits = demoLimits[data.plan]
+  const usedOffice = data.rooms.filter(
+    (r) => (r.tier ?? 'office') === 'office',
+  ).length
+  const usedPremium = data.rooms.filter((r) => r.tier === 'premium').length
+  const canCreateOffice = usedOffice < limits.officeRooms
+  const canCreatePremium = usedPremium < limits.premiumRooms
+  const canCreateAnyRoom = canCreateOffice || canCreatePremium
+
+  const { getProfile } = useEmailProfiles(
+    data.friends.flatMap((f) => (f.email ? [f.email] : [])),
+  )
   const matchingRooms = data.rooms.filter((room) =>
     (room.name + ' ' + room.description)
       .toLocaleLowerCase()
@@ -50,6 +252,9 @@ export default function LocalWorkspacePage({
   )
   const open = (next: Action) => {
     setError('')
+    if (next.type === 'room') {
+      setSelectedTier(canCreateOffice ? 'office' : 'premium')
+    }
     setAction(next)
   }
   const close = () => {
@@ -65,41 +270,76 @@ export default function LocalWorkspacePage({
         : action?.type === 'rename'
           ? t('renameFriend')
           : t('removeFriend')
+
   return (
     <div
       className={section === 'rooms' ? 'content workspace-index' : 'content'}
     >
       <div className="eyebrow">{t('workspace')}</div>
       <div className="section-heading">
-        <h1>{t(section === 'rooms' ? 'workZone' : section)}</h1>
-        <button
-          className="primary-action"
-          disabled={
-            section === 'rooms' &&
-            data.rooms.length >= demoLimits[data.plan].rooms
-          }
-          onClick={() =>
-            open({ type: section === 'rooms' ? 'room' : 'friend' })
-          }
-        >
-          {section === 'rooms' ? (
-            <DoorOpen size={18} />
-          ) : (
-            <UserRoundPlus size={18} />
+        <div>
+          <h1>{t(section === 'rooms' ? 'workZone' : section)}</h1>
+          {section === 'rooms' && (
+            <div className="office-quota-strip">
+              <span className="office-quota-pill">
+                <OfficeIcon size={16} />
+                <span>Office</span>
+                <strong>
+                  {usedOffice} / {limits.officeRooms}
+                </strong>
+              </span>
+              <span className="office-quota-pill is-premium">
+                <Crown size={13} aria-hidden="true" />
+                <span>Premium Office</span>
+                <strong>
+                  {usedPremium} / {limits.premiumRooms}
+                </strong>
+              </span>
+            </div>
           )}
-          {t(section === 'rooms' ? 'createRoom' : 'addFriend')}
-        </button>
+        </div>
+        <div className="workzone-header-actions">
+          {section === 'rooms' && (
+            <button
+              type="button"
+              className="office-invites-btn"
+              onClick={() => setInvitesOpen(true)}
+            >
+              <MailOpen size={17} aria-hidden="true" />
+              <span>{l('เชิญเข้า Office', 'Office Invites')}</span>
+              {incomingInvites.length > 0 && (
+                <span className="office-invites-badge" aria-label="Pending invites">
+                  {incomingInvites.length}
+                </span>
+              )}
+            </button>
+          )}
+          <button
+            className="primary-action"
+            disabled={section === 'rooms' && !canCreateAnyRoom}
+            onClick={() =>
+              open({ type: section === 'rooms' ? 'room' : 'friend' })
+            }
+          >
+            {section === 'rooms' ? (
+              <Plus size={18} />
+            ) : (
+              <UserRoundPlus size={18} />
+            )}
+            {t(section === 'rooms' ? 'createRoom' : 'addFriend')}
+          </button>
+        </div>
       </div>
-      <p className="local-notice">{t('localNotice')}</p>
-      {section === 'rooms' &&
-        data.rooms.length >= demoLimits[data.plan].rooms && (
-          <p className="form-error">{t('roomLimit')}</p>
-        )}
+
+      {section === 'rooms' && !canCreateAnyRoom && (
+        <p className="form-error">{t('roomLimit')}</p>
+      )}
       {!persistent && (
         <p className="form-error" role="alert">
           {t('storageWarning')}
         </p>
       )}
+
       {section === 'rooms' ? (
         data.rooms.length ? (
           <>
@@ -113,62 +353,86 @@ export default function LocalWorkspacePage({
                   aria-label={t('searchRooms')}
                 />
               </label>
-              <span>
+              <span className="room-count-badge">
                 {matchingRooms.length} / {data.rooms.length}
               </span>
             </div>
             {matchingRooms.length === 0 && (
               <p role="status">{t('noMatchingRooms')}</p>
             )}
-            <div className="local-list room-tile-grid">
-              {matchingRooms.map((room) => (
-                <article className="local-item room-tile" key={room.id}>
-                  <Link
-                    className="room-open"
-                    to={`/rooms/${room.id}`}
-                    aria-label={`${t('openRoom')} ${room.name}`}
+            <div className="office-card-list">
+              {matchingRooms.map((room) => {
+                const isPremium = room.tier === 'premium'
+                const activeProjects = room.scene.projects.filter(
+                  (p) => !p.archivedAt,
+                ).length
+                return (
+                  <article
+                    className={`office-card ${isPremium ? 'is-premium' : 'is-standard'}`}
+                    key={room.id}
                   >
-                    <span className="room-tile-icon">
-                      <DoorOpen size={24} />
-                    </span>
-                    <ArrowUpRight className="room-tile-arrow" size={19} />
-                    <div className="room-tile-copy">
-                      <h2>{room.name}</h2>
-                      {room.description && <p>{room.description}</p>}
-                    </div>
-                  </Link>
-                  <div className="room-tile-metrics">
-                    <span>
-                    <Users size={15} /> {t('roomPeople')}: {room.memberIds.length} /{' '}
-                      {demoLimits[data.plan].people}
-                    </span>
-                    <span>
-                      <FolderKanban size={15} /> {t('roomProjects')}{' '}
-                      {room.scene.projects.filter((p) => !p.archivedAt).length}
-                    </span>
-                  </div>
-                  <div className="room-tile-footer">
-                    <small>
-                      {new Intl.DateTimeFormat(
-                        locale === 'th' ? 'th-TH' : 'en',
-                        { dateStyle: 'medium' },
-                      ).format(new Date(room.createdAt))}
-                    </small>
-                    <button
-                      className="room-manage"
-                      onClick={() => setSelectedRoom(room.id)}
+                    <div
+                      className={`office-card-icon ${isPremium ? 'is-premium' : ''}`}
                     >
-                      {t('managePeople')}
-                    </button>
-                  </div>
-                </article>
-              ))}
+                      <OfficeIcon premium={isPremium} size={36} />
+                    </div>
+
+                    <div className="office-card-body">
+                      <div className="office-card-top">
+                        <span
+                          className={`office-tier-badge ${isPremium ? 'is-premium' : 'is-standard'}`}
+                        >
+                          {isPremium ? (
+                            <>
+                              <Crown size={12} aria-hidden="true" />
+                              Premium Office
+                            </>
+                          ) : (
+                            'Office'
+                          )}
+                        </span>
+                      </div>
+
+                      <h2 className="office-card-title">{room.name}</h2>
+                      {room.description && (
+                        <p className="office-card-desc">{room.description}</p>
+                      )}
+
+                      <div className="office-card-stats">
+                        <span className="office-stat-chip">
+                          <Users size={14} aria-hidden="true" />
+                          {l('จำนวนคน', 'People')}:{' '}
+                          <b>
+                            {room.memberIds.length} /{' '}
+                            {getRoomPeopleLimit(room.tier)}
+                          </b>
+                        </span>
+                        <span className="office-stat-chip">
+                          <FolderKanban size={14} aria-hidden="true" />
+                          {l('จำนวนโปรเจค', 'Projects')}: <b>{activeProjects}</b>
+                        </span>
+                      </div>
+                    </div>
+
+                    <div className="office-card-cta">
+                      <Link
+                        className="enter-office-btn"
+                        to={`/rooms/${room.id}`}
+                        aria-label={`${t('openRoom')} ${room.name}`}
+                      >
+                        <span>{l('เข้า Office', 'Enter Office')}</span>
+                        <ArrowRight size={17} aria-hidden="true" />
+                      </Link>
+                    </div>
+                  </article>
+                )
+              })}
             </div>
           </>
         ) : (
-          <div className="empty-card">
-            <span className="empty-icon yellow">
-              <DoorOpen size={23} />
+          <div className="empty-card office-empty-card">
+            <span className="office-card-icon">
+              <OfficeIcon size={34} />
             </span>
             <div>
               <h2>{t('roomEmpty')}</h2>
@@ -178,32 +442,43 @@ export default function LocalWorkspacePage({
         )
       ) : data.friends.length ? (
         <div className="local-list">
-          {data.friends.map((friend) => (
-            <article className="local-item" key={friend.id}>
-              <span className="shortcut-icon green">
-                <UserRoundPlus size={21} />
-              </span>
-              <div className="local-item-copy">
-                <h2>{friend.nickname}</h2>
-                <small>{friend.id}</small>
-                <PlanBadge plan={friend.plan} />
-              </div>
-              <button
-                className="icon-button"
-                aria-label={t('renameFriend')}
-                onClick={() => open({ type: 'rename', ...friend })}
+          {data.friends.map((friend) => {
+            const profile = getProfile(friend.email, friend.nickname, friend.id)
+            return (
+              <article
+                className={`local-item ${friend.plan === 'gold' ? 'is-gold-friend' : ''}`}
+                key={friend.id}
               >
-                <Pencil size={16} />
-              </button>
-              <button
-                className="icon-button"
-                aria-label={t('removeFriend')}
-                onClick={() => open({ type: 'remove', ...friend })}
-              >
-                <Trash2 size={16} />
-              </button>
-            </article>
-          ))}
+                <span className="shortcut-icon green">
+                  <UserRoundPlus size={21} />
+                </span>
+                <div className="local-item-copy">
+                  <h2>{profile.nickname}</h2>
+                  {profile.todayStatus && (
+                    <span className="friend-status-line">
+                      *{t(profile.todayStatus)}
+                    </span>
+                  )}
+                  <small>{friend.email || friend.id}</small>
+                  <PlanBadge plan={friend.plan} />
+                </div>
+                <button
+                  className="icon-button"
+                  aria-label={t('renameFriend')}
+                  onClick={() => open({ type: 'rename', ...friend })}
+                >
+                  <Pencil size={16} />
+                </button>
+                <button
+                  className="icon-button"
+                  aria-label={t('removeFriend')}
+                  onClick={() => open({ type: 'remove', ...friend })}
+                >
+                  <Trash2 size={16} />
+                </button>
+              </article>
+            )
+          })}
         </div>
       ) : (
         <div className="empty-card">
@@ -216,6 +491,7 @@ export default function LocalWorkspacePage({
           </div>
         </div>
       )}
+
       {action && (
         <Modal title={title} onClose={close}>
           {action.type === 'remove' ? (
@@ -256,6 +532,7 @@ export default function LocalWorkspacePage({
                   !createRoom(
                     name,
                     String(form.get('description') ?? '').trim(),
+                    selectedTier,
                   )
                 ) {
                   setError(t('roomLimit'))
@@ -263,7 +540,15 @@ export default function LocalWorkspacePage({
                 }
                 const plan: DemoPlan =
                   form.get('plan') === 'gold' ? 'gold' : 'member'
-                if (action.type === 'friend' && !addFriend(id, name, plan)) {
+                if (
+                  action.type === 'friend' &&
+                  !addFriend(
+                    id,
+                    name,
+                    plan,
+                    String(form.get('email') ?? '').trim() || undefined,
+                  )
+                ) {
                   setError(t('invalidFriend'))
                   return
                 }
@@ -272,11 +557,83 @@ export default function LocalWorkspacePage({
                 close()
               }}
             >
+              {action.type === 'room' && (
+                <div className="create-office-tier-section">
+                  <div className="create-office-quota-header">
+                    <span>{l('เลือกประเภท Office & โควต้าคงเหลือ', 'Choose Office Type & Quota')}</span>
+                  </div>
+                  <div className="create-office-tier-grid">
+                    <button
+                      type="button"
+                      className={`tier-pick-card ${selectedTier === 'office' ? 'is-selected' : ''}`}
+                      disabled={!canCreateOffice}
+                      onClick={() => setSelectedTier('office')}
+                    >
+                      <span className="tier-pick-icon">
+                        <OfficeIcon size={28} />
+                      </span>
+                      <div className="tier-pick-text">
+                        <strong>Office</strong>
+                        <small>
+                          {l('โควต้า', 'Quota')}: {usedOffice} /{' '}
+                          {limits.officeRooms}
+                        </small>
+                      </div>
+                      {!canCreateOffice && (
+                        <span className="tier-pick-tag is-full">
+                          {l('เต็มแล้ว', 'Full')}
+                        </span>
+                      )}
+                    </button>
+
+                    <button
+                      type="button"
+                      className={`tier-pick-card is-premium ${selectedTier === 'premium' ? 'is-selected' : ''}`}
+                      disabled={!canCreatePremium}
+                      onClick={() => setSelectedTier('premium')}
+                    >
+                      <span className="tier-pick-icon is-premium">
+                        <OfficeIcon premium size={28} />
+                      </span>
+                      <div className="tier-pick-text">
+                        <strong>
+                          <Sparkles size={12} aria-hidden="true" /> Premium Office
+                        </strong>
+                        <small>
+                          {l('โควต้า', 'Quota')}: {usedPremium} /{' '}
+                          {limits.premiumRooms}
+                        </small>
+                      </div>
+                      {data.plan !== 'gold' ? (
+                        <span className="tier-pick-tag is-gold-lock">
+                          <Lock size={11} aria-hidden="true" /> Gold
+                        </span>
+                      ) : !canCreatePremium ? (
+                        <span className="tier-pick-tag is-full">
+                          {l('เต็มแล้ว', 'Full')}
+                        </span>
+                      ) : null}
+                    </button>
+                  </div>
+                </div>
+              )}
+
               {action.type === 'friend' && (
-                <label>
-                  {t('friendId')}
-                  <input name="id" required maxLength={40} />
-                </label>
+                <>
+                  <label>
+                    {t('friendId')}
+                    <input name="id" required maxLength={40} />
+                  </label>
+                  <label>
+                    {t('email')}
+                    <input
+                      name="email"
+                      type="email"
+                      placeholder="friend@example.com"
+                      maxLength={120}
+                    />
+                  </label>
+                </>
               )}
               <label>
                 {t(action.type === 'room' ? 'roomName' : 'nickname')}
@@ -284,13 +641,26 @@ export default function LocalWorkspacePage({
                   name="name"
                   required
                   maxLength={80}
+                  placeholder={
+                    action.type === 'room'
+                      ? l('เช่น QC Office', 'e.g. QC Office')
+                      : undefined
+                  }
                   defaultValue={action.type === 'rename' ? action.nickname : ''}
                 />
               </label>
               {action.type === 'room' && (
                 <label>
                   {t('roomDescription')}
-                  <textarea name="description" maxLength={240} rows={3} />
+                  <textarea
+                    name="description"
+                    maxLength={240}
+                    rows={3}
+                    placeholder={l(
+                      'เช่น this QC Office for trial new product',
+                      'e.g. this QC Office for trial new product',
+                    )}
+                  />
                 </label>
               )}
               {(action.type === 'friend' || action.type === 'rename') && (
@@ -324,11 +694,79 @@ export default function LocalWorkspacePage({
           )}
         </Modal>
       )}
-      {selectedRoom && (
-        <RoomMembersModal
-          roomId={selectedRoom}
-          onClose={() => setSelectedRoom(null)}
-        />
+
+      {invitesOpen && (
+        <Modal
+          title={l('คำเชิญเข้า Office', 'Office Invitations')}
+          onClose={() => setInvitesOpen(false)}
+        >
+          <div className="office-invites-modal">
+            {incomingInvites.length ? (
+              incomingInvites.map((invite) => {
+                const isPrem = invite.roomTier === 'premium'
+                const busy = busyInviteId === invite.id
+                return (
+                  <article
+                    className={`office-invite-card ${isPrem ? 'is-premium' : ''}`}
+                    key={invite.id}
+                  >
+                    <div className="office-invite-top">
+                      <span
+                        className={`office-tier-badge ${isPrem ? 'is-premium' : 'is-standard'}`}
+                      >
+                        {isPrem ? (
+                          <>
+                            <Crown size={11} aria-hidden="true" />
+                            Premium Office
+                          </>
+                        ) : (
+                          'Office'
+                        )}
+                      </span>
+                    </div>
+                    <h3>{invite.roomName}</h3>
+                    {invite.roomDescription && <p>{invite.roomDescription}</p>}
+                    <small className="office-invite-from">
+                      {l('เชิญโดย', 'Invited by')}: {invite.fromNickname} (
+                      {invite.fromEmail})
+                    </small>
+                    <div className="office-invite-actions">
+                      <button
+                        type="button"
+                        className="office-invite-accept"
+                        disabled={busy}
+                        onClick={() =>
+                          void handleInviteDecision(invite, 'accepted')
+                        }
+                      >
+                        <Check size={15} aria-hidden="true" />
+                        {l('ยอมรับ', 'Accept')}
+                      </button>
+                      <button
+                        type="button"
+                        className="office-invite-decline"
+                        disabled={busy}
+                        onClick={() =>
+                          void handleInviteDecision(invite, 'rejected')
+                        }
+                      >
+                        <X size={15} aria-hidden="true" />
+                        {l('ปฏิเสธ', 'Decline')}
+                      </button>
+                    </div>
+                  </article>
+                )
+              })
+            ) : (
+              <div className="office-invites-empty">
+                <MailOpen size={28} aria-hidden="true" />
+                <p>
+                  {l('ยังไม่มีคำเชิญเข้า Office ในขณะนี้', 'No pending Office invitations')}
+                </p>
+              </div>
+            )}
+          </div>
+        </Modal>
       )}
     </div>
   )

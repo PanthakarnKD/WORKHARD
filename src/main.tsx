@@ -18,6 +18,9 @@ import './welcome-entry.css'
 import './tracking/tracking.css'
 import './workspace-theme.css'
 import './responsive-ui.css'
+import './mini-calendar.css'
+import './admin.css'
+import './profile-wardrobe.css'
 
 const queryClient = new QueryClient()
 createRoot(document.getElementById('root')!).render(

@@ -29,6 +29,7 @@ const projectProcessSchema = z.object({
   name: z.string(),
   assigneeId: z.string(),
   assigneeName: z.string(),
+  assigneeEmail: z.string().default(''),
   completed: z.boolean(),
   dueDate: z.string().default(''),
   originalDue: z.string().default(''),

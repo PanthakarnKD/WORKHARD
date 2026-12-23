@@ -6,10 +6,12 @@ import { useLocale } from './locale'
 export default function Modal({
   title,
   onClose,
+  wide = false,
   children,
 }: {
   title: string
   onClose: () => void
+  wide?: boolean
   children: ReactNode
 }) {
   const ref = useRef<HTMLDivElement>(null)
@@ -55,7 +57,7 @@ export default function Modal({
       }}
     >
       <div
-        className="modal-card"
+        className={`modal-card ${wide ? 'modal-card-wide' : ''}`}
         role="dialog"
         aria-modal="true"
         aria-label={title}

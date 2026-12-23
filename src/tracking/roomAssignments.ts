@@ -10,7 +10,12 @@ export function assignedRoomTasks(rooms: Room[], userId: string) {
   )
 }
 
-export function assignedRoomProcesses(rooms: Room[], userId: string) {
+export function assignedRoomProcesses(
+  rooms: Room[],
+  userId: string,
+  userEmail = '',
+) {
+  const email = userEmail.trim().toLowerCase()
   return rooms.flatMap((room) =>
     room.scene.projects
       .filter((project) => !project.archivedAt)
@@ -18,7 +23,13 @@ export function assignedRoomProcesses(rooms: Room[], userId: string) {
         project.processes
           .filter(
             (process) =>
-              process.assigneeId === 'owner' || process.assigneeId === userId,
+              process.assigneeId === 'owner' ||
+              process.assigneeId === userId ||
+              Boolean(
+                email &&
+                  process.assigneeEmail &&
+                  process.assigneeEmail.trim().toLowerCase() === email,
+              ),
           )
           .map((process) => ({ room, project, process })),
       ),

@@ -10,6 +10,7 @@ const process: RoomProcess = {
   name: 'CNC',
   assigneeId: 'owner',
   assigneeName: 'Owner',
+  assigneeEmail: '',
   completed: false,
   dueDate: '2026-12-20',
   originalDue: '2026-12-20',

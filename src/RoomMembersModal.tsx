@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import Modal from './Modal'
-import { demoLimits, useLocalWorkspace } from './localWorkspace'
+import { getRoomPeopleLimit, useLocalWorkspace } from './localWorkspace'
 import { useLocale } from './locale'
 
 export default function RoomMembersModal({
@@ -18,7 +18,7 @@ export default function RoomMembersModal({
   return (
     <Modal title={t('managePeople')} onClose={onClose}>
       <p className="modal-note">
-        {t('roomPeople')}: {ids.length} / {demoLimits[data.plan].people}
+        {t('roomPeople')}: {ids.length} / {getRoomPeopleLimit(room?.tier)}
       </p>
       <div className="member-checks">
         {data.friends.length ? (
