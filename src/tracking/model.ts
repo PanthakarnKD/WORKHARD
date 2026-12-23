@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { httpsUrlSchema } from '../lib/validation'
 
 export const statuses = [
   'NOT_STARTED',
@@ -41,7 +42,7 @@ const dueChange = z.object({
 const attachment = z.object({
   name: z.string(),
   path: z.string(),
-  url: z.string(),
+  url: httpsUrlSchema,
   size: z.number().nonnegative(),
 })
 export type Attachment = z.infer<typeof attachment>
@@ -97,17 +98,18 @@ export const taskSchema = z.object({
 export type TrackingTask = z.infer<typeof taskSchema>
 export type TrackingStatus = (typeof statuses)[number]
 export type Priority = (typeof priorities)[number]
-export type Activity = {
-  id: string
-  at: number
-  actor: Actor
-  type: string
-  processId: string
-  text: string
-  replyTo: string
-  mentions: string[]
-  attachments: Attachment[]
-}
+export const activitySchema = z.object({
+  id: z.string(),
+  at: stamp,
+  actor: actorSchema,
+  type: z.string(),
+  processId: z.string().default(''),
+  text: z.string().default(''),
+  replyTo: z.string().default(''),
+  mentions: z.array(z.string()).default([]),
+  attachments: z.array(attachment).default([]),
+})
+export type Activity = z.infer<typeof activitySchema>
 
 export function trackingId() {
   return Array.from(crypto.getRandomValues(new Uint32Array(4)), (n) =>

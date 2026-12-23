@@ -19,7 +19,11 @@ const timeout = setTimeout(() => {
   server.kill()
 }, 15000)
 server.stdout.on('data', async (chunk) => {
-  if (started || !chunk.toString().includes('Local:')) return
+  const esc = String.fromCharCode(27)
+  const plain = chunk
+    .toString()
+    .replace(new RegExp(`${esc}\\[[0-9;]*m`, 'g'), '')
+  if (started || !plain.includes('Local:')) return
   started = true
   try {
     const response = await fetch('http://127.0.0.1:5174/')

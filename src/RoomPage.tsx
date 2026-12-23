@@ -183,7 +183,11 @@ function RoomInterior({ room }: { room: Room }) {
             </label>
             <label>
               {t('roomDescription')}
-              <textarea name="description" defaultValue={room.description} />
+              <textarea
+                name="description"
+                maxLength={240}
+                defaultValue={room.description}
+              />
             </label>
             <button className="primary-action">{t('save')}</button>
           </form>

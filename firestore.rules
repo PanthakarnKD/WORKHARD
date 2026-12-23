@@ -1,0 +1,55 @@
+rules_version = '2';
+
+// WORKHARD production Firestore rules (authenticated per-user access).
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function isOwner(workspaceId) {
+      return request.auth != null && request.auth.uid == workspaceId;
+    }
+
+    // Connection check used by /database
+    match /workhard_meta/connection {
+      allow get: if true;
+      allow list, write: if false;
+    }
+
+    // Read-only synthetic demo dataset used by /admin-preview
+    match /workhard_demo_sets/{setId} {
+      allow read: if request.auth != null;
+      allow write: if false;
+
+      match /members/{memberId} {
+        allow read: if request.auth != null;
+        allow write: if false;
+      }
+    }
+
+    // Full user workspace (profile, rooms, projects, friends, outfit, status)
+    // strictly scoped to the signed-in user's UID
+    match /workhard_workspaces/{uid} {
+      allow get, create, update: if isOwner(uid);
+      allow list, delete: if false;
+    }
+
+    // Personal task tracking strictly scoped to the signed-in user's UID
+    match /workhard_task_tracking/{workspaceId} {
+      allow get, create, update: if isOwner(workspaceId);
+      allow list, delete: if false;
+
+      match /tasks/{taskId} {
+        allow get, list, create, update: if isOwner(workspaceId);
+        allow delete: if false;
+
+        // Append-only activity log
+        match /activity/{activityId} {
+          allow get, list, create: if isOwner(workspaceId);
+          allow update, delete: if false;
+        }
+      }
+    }
+
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

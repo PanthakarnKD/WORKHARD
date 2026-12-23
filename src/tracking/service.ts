@@ -14,9 +14,11 @@ import {
 } from 'firebase/firestore'
 import { getDownloadURL, getStorage, ref, uploadBytes } from 'firebase/storage'
 import { getWorkhardFirestore } from '../lib/firebase/firestore'
+import { assertSafeId, isValidAttachment } from '../lib/validation'
 import type { DemoPlan } from '../localWorkspace'
 import { canCreatePersonalTask } from './personalLimits'
 import {
+  activitySchema,
   taskSchema,
   trackingId,
   hasCycle,
@@ -31,9 +33,12 @@ function tasks(workspaceId: string) {
   return collection(
     getWorkhardFirestore(),
     'workhard_task_tracking',
-    workspaceId,
+    assertSafeId(workspaceId),
     'tasks',
   )
+}
+function taskDocId(id: string) {
+  return assertSafeId(id.replace(/^WH-T-/, ''))
 }
 export async function listTasks(
   workspaceId: string,
@@ -47,14 +52,15 @@ export async function listTasks(
   )
   const result = await getDocsFromServer(q)
   return {
-    items: result.docs.map((entry) => taskSchema.parse(entry.data())),
+    items: result.docs.flatMap((entry) => {
+      const parsed = taskSchema.safeParse(entry.data())
+      return parsed.success ? [parsed.data] : []
+    }),
     cursor: result.docs.length === PAGE ? result.docs.at(-1) : undefined,
   }
 }
 export async function getTask(workspaceId: string, id: string) {
-  const snapshot = await getDocFromServer(
-    doc(tasks(workspaceId), id.replace(/^WH-T-/, '')),
-  )
+  const snapshot = await getDocFromServer(doc(tasks(workspaceId), taskDocId(id)))
   if (!snapshot.exists()) throw new Error('TASK_NOT_FOUND')
   return taskSchema.parse(snapshot.data())
 }
@@ -64,14 +70,17 @@ export async function listActivity(
   cursor?: DocumentSnapshot,
 ) {
   const q = query(
-    collection(tasks(workspaceId), id.replace(/^WH-T-/, ''), 'activity'),
+    collection(tasks(workspaceId), taskDocId(id), 'activity'),
     orderBy('at', 'desc'),
     ...(cursor ? [startAfter(cursor)] : []),
     limit(100),
   )
   const result = await getDocsFromServer(q)
   return {
-    items: result.docs.map((entry) => entry.data() as Activity),
+    items: result.docs.flatMap((entry) => {
+      const parsed = activitySchema.safeParse(entry.data())
+      return parsed.success ? [parsed.data] : []
+    }),
     cursor: result.docs.length === 100 ? result.docs.at(-1) : undefined,
   }
 }
@@ -163,7 +172,7 @@ export async function createTask(
   const counter = doc(
     getWorkhardFirestore(),
     'workhard_task_tracking',
-    workspaceId,
+    assertSafeId(workspaceId),
   )
   // Existing tracking tasks predate the counter and are personal tasks.
   const previous = await getDocFromServer(counter)
@@ -189,7 +198,7 @@ export async function updateTask(
   event: EventInput,
   edit: (current: TrackingTask, at: number) => TrackingTask,
 ) {
-  const target = doc(tasks(workspaceId), id.replace(/^WH-T-/, ''))
+  const target = doc(tasks(workspaceId), taskDocId(id))
   const eventId = trackingId()
   await runTransaction(getWorkhardFirestore(), async (tx) => {
     const snapshot = await tx.get(target)
@@ -230,14 +239,18 @@ export async function uploadAttachment(
   workspaceId: string,
   file: File,
 ): Promise<Attachment> {
+  const safeWorkspace = assertSafeId(workspaceId)
+  if (!isValidAttachment(file)) {
+    throw new Error('INVALID_ATTACHMENT')
+  }
   const storage = getStorage(getWorkhardFirestore().app)
-  const path = 'workhard-task-files/' + workspaceId + '/' + trackingId()
+  const path = 'workhard-task-files/' + safeWorkspace + '/' + trackingId()
   const target = ref(storage, path)
   await uploadBytes(target, file, {
     contentType: file.type || 'application/octet-stream',
   })
   return {
-    name: file.name,
+    name: file.name.slice(0, 200),
     path,
     url: await getDownloadURL(target),
     size: file.size,

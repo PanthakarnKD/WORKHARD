@@ -6,6 +6,7 @@ import App from './App'
 import ErrorBoundary from './ErrorBoundary'
 import { LocaleProvider } from './locale'
 import { LocalWorkspaceProvider } from './localWorkspace'
+import { AuthProvider } from './authContext'
 import './styles.css'
 import './motion.css'
 import './welcome.css'
@@ -22,15 +23,17 @@ const queryClient = new QueryClient()
 createRoot(document.getElementById('root')!).render(
   <React.StrictMode>
     <LocaleProvider>
-      <LocalWorkspaceProvider>
-        <ErrorBoundary>
-          <QueryClientProvider client={queryClient}>
-            <BrowserRouter>
-              <App />
-            </BrowserRouter>
-          </QueryClientProvider>
-        </ErrorBoundary>
-      </LocalWorkspaceProvider>
+      <AuthProvider>
+        <LocalWorkspaceProvider>
+          <ErrorBoundary>
+            <QueryClientProvider client={queryClient}>
+              <BrowserRouter>
+                <App />
+              </BrowserRouter>
+            </QueryClientProvider>
+          </ErrorBoundary>
+        </LocalWorkspaceProvider>
+      </AuthProvider>
     </LocaleProvider>
   </React.StrictMode>,
 )

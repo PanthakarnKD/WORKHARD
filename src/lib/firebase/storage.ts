@@ -1,11 +1,10 @@
 import { getDownloadURL, getStorage, ref, uploadBytes } from 'firebase/storage'
 import { getWorkhardFirestore } from './firestore'
+import { assertSafeId, isValidProfileImage } from '../validation'
 
 export async function uploadProfilePhoto(profileId: string, file: File) {
-  if (
-    !['image/jpeg', 'image/png', 'image/webp'].includes(file.type) ||
-    file.size > 5 * 1024 * 1024
-  ) {
+  assertSafeId(profileId)
+  if (!isValidProfileImage(file)) {
     throw new Error('invalid-image')
   }
   const app = getWorkhardFirestore().app

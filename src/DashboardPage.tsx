@@ -10,6 +10,7 @@ import {
   DoorOpen,
 } from 'lucide-react'
 import { useLocalWorkspace } from './localWorkspace'
+import { useAuth } from './authContext'
 import { useTrackingText } from './tracking/ui'
 import { listTasks } from './tracking/service'
 import {
@@ -22,6 +23,8 @@ import { localDate, overdueDays, type RoomProcess } from './roomProcessDates'
 
 export default function DashboardPage() {
   const { data, updateRoomScene } = useLocalWorkspace()
+  const { user } = useAuth()
+  const workspaceId = user?.uid ?? data.id
   const { l } = useTrackingText()
   const [today, setToday] = useState(localDate)
   useEffect(() => {
@@ -29,9 +32,9 @@ export default function DashboardPage() {
     return () => window.clearInterval(timer)
   }, [])
   const personal = useInfiniteQuery({
-    queryKey: ['tracking-list', data.id],
+    queryKey: ['tracking-list', workspaceId],
     initialPageParam: undefined as DocumentSnapshot | undefined,
-    queryFn: ({ pageParam }) => listTasks(data.id, pageParam),
+    queryFn: ({ pageParam }) => listTasks(workspaceId, pageParam),
     getNextPageParam: (page) => page.cursor,
     retry: false,
     staleTime: 30000,

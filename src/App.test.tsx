@@ -295,7 +295,7 @@ test('opens the Gold test workspace from the welcome page', async () => {
   expect(saved.plan).toBe('gold')
 })
 
-test('shows the Google sign-in availability message', () => {
+test('shows Firebase configuration notice when auth is not configured', () => {
   render(
     <LocaleProvider>
       <MemoryRouter initialEntries={['/welcome']}>
@@ -304,8 +304,11 @@ test('shows the Google sign-in availability message', () => {
     </LocaleProvider>,
   )
   fireEvent.click(screen.getByRole('button', { name: 'EN' }))
-  fireEvent.click(screen.getByRole('button', { name: 'Continue with Google' }))
-  expect(screen.getByText('Google sign-in is not connected yet.')).toBeTruthy()
+  expect(screen.getByText('Firebase configuration is incomplete.')).toBeTruthy()
+  expect(
+    (screen.getByRole('button', { name: 'Continue with Google' }) as HTMLButtonElement)
+      .disabled,
+  ).toBe(true)
 })
 
 test('limits the Member test workspace to three rooms', () => {

@@ -2,9 +2,13 @@ import {
   createContext,
   useContext,
   useEffect,
+  useRef,
   useState,
   type ReactNode,
 } from 'react'
+import { httpsUrlSchema } from './lib/validation'
+import { localDate } from './roomProcessDates'
+import { useAuth } from './authContext'
 import { z } from 'zod'
 import { furnitureCatalog } from './furnitureCatalog'
 import {
@@ -35,7 +39,7 @@ export const animalSchema = z.enum([
 export type Animal = z.infer<typeof animalSchema>
 const avatarSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('animal'), animal: animalSchema }),
-  z.object({ type: z.literal('photo'), url: z.string().url() }),
+  z.object({ type: z.literal('photo'), url: httpsUrlSchema }),
 ])
 export type Avatar = z.infer<typeof avatarSchema>
 export type DemoPlan = z.infer<typeof planSchema>
@@ -73,7 +77,11 @@ const workspaceSchema = z.object({
     .default(null),
 })
 type Workspace = z.infer<typeof workspaceSchema>
-const STORAGE_KEY = 'workhard-local-workspace-v1'
+const GUEST_STORAGE_KEY = 'workhard-local-workspace-v1'
+
+function storageKeyFor(uid: string | null) {
+  return uid ? `workhard-workspace-v1:${uid}` : GUEST_STORAGE_KEY
+}
 
 function uniqueId() {
   const bytes = crypto.getRandomValues(new Uint8Array(8))
@@ -82,10 +90,13 @@ function uniqueId() {
     .toUpperCase()
 }
 
-function loadWorkspace(): { data: Workspace; persistent: boolean } {
+function loadWorkspace(
+  storageKey = GUEST_STORAGE_KEY,
+  defaultNickname = '',
+): { data: Workspace; persistent: boolean } {
   const fresh: Workspace = {
     id: `WH-${uniqueId()}`,
-    nickname: '',
+    nickname: defaultNickname.slice(0, 40),
     friends: [],
     rooms: [],
     plan: 'member',
@@ -96,13 +107,13 @@ function loadWorkspace(): { data: Workspace; persistent: boolean } {
     status: null,
   }
   try {
-    const stored = localStorage.getItem(STORAGE_KEY)
+    const stored = localStorage.getItem(storageKey)
     if (stored) {
       const parsed = workspaceSchema.safeParse(JSON.parse(stored))
       if (parsed.success) return { data: parsed.data, persistent: true }
       return { data: fresh, persistent: false }
     }
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(fresh))
+    localStorage.setItem(storageKey, JSON.stringify(fresh))
     return { data: fresh, persistent: true }
   } catch {
     return { data: fresh, persistent: false }
@@ -134,10 +145,91 @@ type WorkspaceContextValue = {
 const WorkspaceContext = createContext<WorkspaceContextValue | null>(null)
 
 export function LocalWorkspaceProvider({ children }: { children: ReactNode }) {
-  const [state, setState] = useState(loadWorkspace)
+  const { user, configured } = useAuth()
+  const uid = user?.uid ?? null
+  const storageKey = storageKeyFor(uid)
+  const displayName = user?.displayName ?? user?.email?.split('@')[0] ?? ''
+  return (
+    <LocalWorkspaceSession
+      key={storageKey}
+      uid={uid}
+      configured={configured}
+      storageKey={storageKey}
+      displayName={displayName}
+    >
+      {children}
+    </LocalWorkspaceSession>
+  )
+}
+
+function LocalWorkspaceSession({
+  uid,
+  configured,
+  storageKey,
+  displayName,
+  children,
+}: {
+  uid: string | null
+  configured: boolean
+  storageKey: string
+  displayName: string
+  children: ReactNode
+}) {
+  const [state, setState] = useState(() =>
+    loadWorkspace(storageKey, displayName),
+  )
+  const stateRef = useRef(state)
+  const saveTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
+  useEffect(() => {
+    stateRef.current = state
+  }, [state])
+  useEffect(() => {
+    if (!uid || !configured) return
+    let active = true
+    let unsubscribe: (() => void) | undefined
+    import('./lib/firebase/workspaceSync')
+      .then(({ subscribeWorkspace, saveWorkspaceRemote }) => {
+        if (!active) return
+        unsubscribe = subscribeWorkspace(
+          uid,
+          (remote) => {
+            if (!active) return
+            const parsed = workspaceSchema.safeParse(remote)
+            if (!parsed.success) return
+            const serialized = JSON.stringify(parsed.data)
+            if (serialized === JSON.stringify(stateRef.current.data)) return
+            try {
+              localStorage.setItem(storageKey, serialized)
+            } catch {
+              // Storage cache is optional when cloud sync is active.
+            }
+            const nextState = { data: parsed.data, persistent: true }
+            stateRef.current = nextState
+            setState(nextState)
+          },
+          () => {
+            if (!active) return
+            // First time this account connects: seed Firestore with local data.
+            void saveWorkspaceRemote(uid, stateRef.current.data).catch(() => {})
+          },
+          () => {
+            // Keep working from local cache if offline or rules deny.
+          },
+        )
+      })
+      .catch(() => {})
+    return () => {
+      active = false
+      unsubscribe?.()
+      if (saveTimer.current) {
+        clearTimeout(saveTimer.current)
+        saveTimer.current = null
+      }
+    }
+  }, [uid, configured, storageKey])
   useEffect(() => {
     const sync = (event: StorageEvent) => {
-      if (event.key === STORAGE_KEY && event.newValue) {
+      if (event.key === storageKey && event.newValue) {
         try {
           const parsed = workspaceSchema.safeParse(JSON.parse(event.newValue))
           if (parsed.success) setState({ data: parsed.data, persistent: true })
@@ -148,13 +240,29 @@ export function LocalWorkspaceProvider({ children }: { children: ReactNode }) {
     }
     window.addEventListener('storage', sync)
     return () => window.removeEventListener('storage', sync)
-  }, [])
+  }, [storageKey])
   const save = (data: Workspace) => {
     try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(data))
-      setState({ data, persistent: true })
+      localStorage.setItem(storageKey, JSON.stringify(data))
+      const nextState = { data, persistent: true }
+      stateRef.current = nextState
+      setState(nextState)
     } catch {
-      setState({ data, persistent: false })
+      const nextState = { data, persistent: false }
+      stateRef.current = nextState
+      setState(nextState)
+    }
+    if (uid && configured) {
+      if (saveTimer.current) clearTimeout(saveTimer.current)
+      const targetUid = uid
+      saveTimer.current = setTimeout(() => {
+        saveTimer.current = null
+        import('./lib/firebase/workspaceSync')
+          .then(({ saveWorkspaceRemote }) =>
+            saveWorkspaceRemote(targetUid, data),
+          )
+          .catch(() => {})
+      }, 350)
     }
   }
   const { data } = state
@@ -165,9 +273,10 @@ export function LocalWorkspaceProvider({ children }: { children: ReactNode }) {
     setGender: (gender) =>
       save({ ...data, gender: genderSchema.parse(gender) }),
     setWorkStatus: (value) => {
-      const now = new Date()
-      const date = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`
-      save({ ...data, status: { value: workStatusSchema.parse(value), date } })
+      save({
+        ...data,
+        status: { value: workStatusSchema.parse(value), date: localDate() },
+      })
     },
     setOutfit: (outfit) =>
       save({ ...data, outfit: outfitSchema.parse(outfit) }),
@@ -294,12 +403,17 @@ export function LocalWorkspaceProvider({ children }: { children: ReactNode }) {
       return true
     },
     updateRoomInfo: (roomId, name, description) => {
-      if (!name.trim()) return
+      const cleanName = name.trim().slice(0, 100)
+      if (!cleanName) return
       save({
         ...data,
         rooms: data.rooms.map((room) =>
           room.id === roomId
-            ? { ...room, name: name.trim(), description: description.trim() }
+            ? {
+                ...room,
+                name: cleanName,
+                description: description.trim().slice(0, 240),
+              }
             : room,
         ),
       })

@@ -3,6 +3,8 @@ import { useParams } from 'react-router-dom'
 import { useInfiniteQuery, useQueryClient } from '@tanstack/react-query'
 import type { DocumentSnapshot } from 'firebase/firestore'
 import { useLocalWorkspace } from '../localWorkspace'
+import { useAuth } from '../authContext'
+import { useLocale } from '../locale'
 import { TaskEditor } from './Editors'
 import Overview from './Overview'
 import TaskDetail from './TaskDetail'
@@ -14,7 +16,13 @@ import { useBusinessCalendar } from './calendar'
 export default function TrackingPage() {
   const { taskId } = useParams()
   const { data } = useLocalWorkspace()
-  const actor = { id: data.id, name: data.nickname || data.id }
+  const { user } = useAuth()
+  const { t } = useLocale()
+  const workspaceId = user?.uid ?? data.id
+  const actor = {
+    id: workspaceId,
+    name: data.nickname || user?.displayName || user?.email || workspaceId,
+  }
   const people = [
     actor,
     ...data.friends.map((f) => ({ id: f.id, name: f.nickname })),
@@ -23,7 +31,7 @@ export default function TrackingPage() {
     return (
       <TaskDetail
         key={taskId}
-        workspaceId={data.id}
+        workspaceId={workspaceId}
         id={taskId}
         actor={actor}
         people={people}
@@ -32,10 +40,12 @@ export default function TrackingPage() {
     )
   return (
     <TaskList
-      workspaceId={data.id}
+      workspaceId={workspaceId}
       actor={actor}
       people={people}
       plan={data.plan}
+      signedIn={Boolean(user)}
+      authNote={t('authRequiredTasks')}
     />
   )
 }
@@ -44,11 +54,15 @@ function TaskList({
   actor,
   people,
   plan,
+  signedIn,
+  authNote,
 }: {
   workspaceId: string
   actor: { id: string; name: string }
   people: { id: string; name: string }[]
   plan: 'member' | 'gold'
+  signedIn: boolean
+  authNote: string
 }) {
   const { l } = useTrackingText()
   const client = useQueryClient()
@@ -89,6 +103,11 @@ function TaskList({
           {l('งานส่วนตัวที่สร้าง', 'Personal tasks created')}: {tasks.length}
           {result.hasNextPage ? '+' : ''} / {limit}
           {full && l(' · ถึงขีดจำกัดสมาชิกแล้ว', ' · Member limit reached')}
+        </p>
+      )}
+      {!signedIn && (
+        <p className="local-notice" role="status">
+          {authNote}
         </p>
       )}
       <p className="local-notice">

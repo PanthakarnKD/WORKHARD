@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useState, type FormEvent } from 'react'
 import { useNavigate } from 'react-router-dom'
 import {
   Crown,
@@ -8,23 +8,62 @@ import {
   UserRound,
   UserRoundPlus,
 } from 'lucide-react'
-import { useLocale } from './locale'
+import { useLocale, type MessageKey } from './locale'
 import { demoLimits, useLocalWorkspace, type DemoPlan } from './localWorkspace'
+import { useAuth } from './authContext'
 import Modal from './Modal'
 import Character from './Character'
 import type { CharacterGender } from './characterStyle'
 import ChristmasTree from './ChristmasTree'
 
+function authMessageKey(error: unknown): MessageKey {
+  const code =
+    typeof error === 'object' && error !== null && 'code' in error
+      ? String(error.code)
+      : error instanceof Error
+        ? error.message
+        : ''
+  switch (code) {
+    case 'auth/invalid-credential':
+    case 'auth/wrong-password':
+    case 'auth/user-not-found':
+      return 'authInvalidCredential'
+    case 'auth/email-already-in-use':
+      return 'authEmailInUse'
+    case 'auth/weak-password':
+      return 'authWeakPassword'
+    case 'auth/invalid-email':
+      return 'authInvalidEmail'
+    case 'auth/popup-closed-by-user':
+    case 'auth/cancelled-popup-request':
+      return 'authPopupClosed'
+    case 'auth/unauthorized-domain':
+      return 'authUnauthorizedDomain'
+    case 'auth/too-many-requests':
+      return 'authTooManyRequests'
+    case 'auth/not-configured':
+      return 'authNotConfigured'
+    default:
+      return 'authGenericError'
+  }
+}
+
 export default function WelcomePage() {
   const { locale, setLocale, t } = useLocale()
   const { data, setPlan } = useLocalWorkspace()
+  const { user, configured, login, register: registerAccount, loginGoogle } =
+    useAuth()
   const navigate = useNavigate()
   const [register, setRegister] = useState(false)
   const [modeChange, setModeChange] = useState(0)
   const [selecting, setSelecting] = useState(false)
-  const [googleNotice, setGoogleNotice] = useState(false)
   const [chosenPlan, setChosenPlan] = useState<DemoPlan | null>(null)
   const [gender, setGender] = useState<CharacterGender>(data.gender)
+  const [email, setEmail] = useState('')
+  const [password, setPassword] = useState('')
+  const [nickname, setNickname] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<MessageKey | null>(null)
   const enter = (plan: DemoPlan) => {
     setPlan(plan, gender)
     setSelecting(false)
@@ -34,7 +73,55 @@ export default function WelcomePage() {
   const changeMode = (next: boolean) => {
     setRegister(next)
     setModeChange((count) => count + 1)
-    setGoogleNotice(false)
+    setError(null)
+  }
+  const finishAuth = () => {
+    navigate('/dashboard')
+  }
+  const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault()
+    if (!configured) {
+      setError('authNotConfigured')
+      return
+    }
+    if (!email.trim() || !password) {
+      setError('required')
+      return
+    }
+    if (register && password.length < 6) {
+      setError('authWeakPassword')
+      return
+    }
+    setBusy(true)
+    setError(null)
+    try {
+      if (register) {
+        await registerAccount(email, password, nickname)
+      } else {
+        await login(email, password)
+      }
+      finishAuth()
+    } catch (err) {
+      setError(authMessageKey(err))
+    } finally {
+      setBusy(false)
+    }
+  }
+  const handleGoogle = async () => {
+    if (!configured) {
+      setError('authNotConfigured')
+      return
+    }
+    setBusy(true)
+    setError(null)
+    try {
+      await loginGoogle()
+      finishAuth()
+    } catch (err) {
+      setError(authMessageKey(err))
+    } finally {
+      setBusy(false)
+    }
   }
   return (
     <div className="welcome-screen">
@@ -98,12 +185,27 @@ export default function WelcomePage() {
               {register ? <UserRoundPlus size={23} /> : <LogIn size={23} />}
             </span>
             <h2>{t(register ? 'register' : 'login')}</h2>
-            <p className="auth-notice" role="status">
-              {t('accountUnavailable')}
-            </p>
+            {user && (
+              <p className="auth-notice" role="status">
+                {t('authSignedInAs')}: {user.displayName || user.email}{' '}
+                <button
+                  type="button"
+                  onClick={() => navigate('/dashboard')}
+                >
+                  {t('continue')}
+                </button>
+              </p>
+            )}
+            {!configured && (
+              <p className="auth-notice" role="status">
+                {t('authNotConfigured')}
+              </p>
+            )}
             <button
+              type="button"
               className="google-button"
-              onClick={() => setGoogleNotice(true)}
+              disabled={busy || !configured}
+              onClick={handleGoogle}
             >
               <svg
                 viewBox="0 0 24 24"
@@ -130,28 +232,58 @@ export default function WelcomePage() {
               </svg>
               {t('continueGoogle')}
             </button>
-            {googleNotice && (
-              <p className="auth-notice" role="status">
-                {t('googleUnavailable')}
-              </p>
-            )}
-            <label>
-              {t('email')}
-              <input type="email" disabled placeholder="name@example.com" />
-            </label>
-            {register && (
+            <form onSubmit={handleSubmit}>
               <label>
-                {t('nickname')}
-                <input disabled placeholder={t('nickname')} />
+                {t('email')}
+                <input
+                  type="email"
+                  autoComplete="email"
+                  required
+                  disabled={busy || !configured}
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  placeholder="name@example.com"
+                />
               </label>
-            )}
-            <label>
-              {t('password')}
-              <input type="password" disabled placeholder="••••••••" />
-            </label>
-            <button className="primary-action" disabled>
-              {t(register ? 'register' : 'login')}
-            </button>
+              {register && (
+                <label>
+                  {t('nickname')}
+                  <input
+                    autoComplete="nickname"
+                    maxLength={40}
+                    disabled={busy || !configured}
+                    value={nickname}
+                    onChange={(e) => setNickname(e.target.value)}
+                    placeholder={t('nickname')}
+                  />
+                </label>
+              )}
+              <label>
+                {t('password')}
+                <input
+                  type="password"
+                  autoComplete={register ? 'new-password' : 'current-password'}
+                  required
+                  minLength={register ? 6 : undefined}
+                  disabled={busy || !configured}
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  placeholder="••••••••"
+                />
+              </label>
+              {error && (
+                <p className="form-error" role="alert">
+                  {t(error)}
+                </p>
+              )}
+              <button
+                className="primary-action"
+                type="submit"
+                disabled={busy || !configured}
+              >
+                {t(busy ? 'signingIn' : register ? 'register' : 'login')}
+              </button>
+            </form>
           </div>
           <div className="test-entry">
             <button onClick={() => setSelecting(true)}>

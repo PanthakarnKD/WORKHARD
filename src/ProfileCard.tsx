@@ -2,16 +2,19 @@ import { useEffect, useState } from 'react'
 import { Pencil, Copy } from 'lucide-react'
 import { useLocale } from './locale'
 import { useLocalWorkspace, type Avatar } from './localWorkspace'
+import { useAuth } from './authContext'
 import Modal from './Modal'
 import PlanBadge from './PlanBadge'
 import Character from './Character'
 import DressUp from './DressUp'
 import WorkStatusPicker from './WorkStatusPicker'
 import type { CharacterGender } from './characterStyle'
+import { isValidProfileImage } from './lib/validation'
 
 export default function ProfileCard() {
   const { t } = useLocale()
   const { data, setProfile, persistent } = useLocalWorkspace()
+  const { user } = useAuth()
   const [editing, setEditing] = useState(false)
   const [avatar, setAvatar] = useState<Avatar>(data.avatar)
   const [gender, setGender] = useState<CharacterGender>(data.gender)
@@ -63,8 +66,8 @@ export default function ProfileCard() {
             )}
           </span>
           <span className="profile-identity">
-            <strong>{data.nickname || data.id}</strong>
-            <small>{data.nickname ? data.id : t('setNickname')}</small>
+            <strong>{data.nickname || user?.displayName || data.id}</strong>
+            <small>{user?.email || (data.nickname ? data.id : t('setNickname'))}</small>
             <PlanBadge plan={data.plan} />
           </span>
           <Pencil className="profile-pencil" size={14} />
@@ -171,12 +174,7 @@ export default function ProfileCard() {
                 onChange={(event) => {
                   const selected = event.target.files?.[0]
                   if (!selected) return
-                  if (
-                    !['image/jpeg', 'image/png', 'image/webp'].includes(
-                      selected.type,
-                    ) ||
-                    selected.size > 5 * 1024 * 1024
-                  ) {
+                  if (!isValidProfileImage(selected)) {
                     setError(t('imageError'))
                     event.target.value = ''
                     return

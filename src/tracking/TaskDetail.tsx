@@ -30,6 +30,7 @@ import {
 } from './service'
 import { useTrackingText } from './ui'
 import { businessDays, useBusinessCalendar } from './calendar'
+import { isSafeHttpsUrl } from '../lib/validation'
 import type { DemoPlan } from '../localWorkspace'
 
 export default function TaskDetail({
@@ -110,7 +111,12 @@ export default function TaskDetail({
               'ถึงขีดจำกัดงานส่วนตัวของสมาชิกแล้ว',
               'Your personal task limit has been reached.',
             )
-          : e instanceof Error && e.message === 'DEPENDENCY_BLOCKED'
+          : e instanceof Error && e.message === 'INVALID_ATTACHMENT'
+            ? l(
+                'ไฟล์แนบไม่ถูกต้อง (ขนาดไม่เกิน 10 MB และไม่อนุญาตไฟล์ HTML/SVG/Script/Executable)',
+                'Invalid attachment (max 10 MB; HTML, SVG, script and executable files are blocked).',
+              )
+            : e instanceof Error && e.message === 'DEPENDENCY_BLOCKED'
             ? l(
                 'กรุณาทำกระบวนการก่อนหน้าให้เสร็จ',
                 'Complete the prerequisite processes first.',
@@ -217,11 +223,13 @@ export default function TaskDetail({
     )
   }
   const attachmentLinks = (items: TrackingTask['attachments']) =>
-    items.map((a) => (
-      <a key={a.path} href={a.url} target="_blank" rel="noreferrer">
-        {a.name}{' '}
-      </a>
-    ))
+    items
+      .filter((a) => isSafeHttpsUrl(a.url))
+      .map((a) => (
+        <a key={a.path} href={a.url} target="_blank" rel="noopener noreferrer">
+          {a.name}{' '}
+        </a>
+      ))
   const deadlineList = (changes: TrackingTask['dueHistory']) =>
     changes.map((c, i) => (
       <p key={i}>

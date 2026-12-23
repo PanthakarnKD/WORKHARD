@@ -1,13 +1,12 @@
 import { useLocale } from './locale'
 import { useLocalWorkspace } from './localWorkspace'
 import { workStatuses, type WorkStatus } from './characterStyle'
+import { localDate } from './roomProcessDates'
 
 export default function WorkStatusPicker() {
   const { t } = useLocale()
   const { data, setWorkStatus } = useLocalWorkspace()
-  const today = new Date()
-  const date = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`
-  const current = data.status?.date === date ? data.status.value : ''
+  const current = data.status?.date === localDate() ? data.status.value : ''
   return (
     <div className="work-status-picker">
       <label>

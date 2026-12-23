@@ -1,5 +1,5 @@
 import { lazy, Suspense, useState } from 'react'
-import { Link, NavLink, Route, Routes, useLocation } from 'react-router-dom'
+import { Link, NavLink, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
 import {
   LayoutDashboard,
   FolderKanban,
@@ -30,6 +30,7 @@ import WelcomePage from './WelcomePage'
 import ChristmasAtmosphere from './ChristmasAtmosphere'
 import HolidayNavIcon from './HolidayNavIcon'
 import { useLocalWorkspace } from './localWorkspace'
+import { useAuth } from './authContext'
 
 const WorkspacePage = lazy(() => import('./WorkspacePage'))
 const FirebasePage = lazy(() => import('./FirebasePage'))
@@ -74,7 +75,9 @@ export default function App() {
   const [teamOpen, setTeamOpen] = useState(() => window.innerWidth >= 1200)
   const [roomsOpen, setRoomsOpen] = useState(false)
   const { data } = useLocalWorkspace()
+  const { user, signOut } = useAuth()
   const location = useLocation()
+  const navigate = useNavigate()
   const clickMotion = useClickMotion()
   const sidebar = useSidebarWidth()
   const { locale, setLocale, t } = useLocale()
@@ -307,14 +310,28 @@ export default function App() {
                 <UserRoundPlus size={19} />
                 <span>{t('friends')}</span>
               </NavLink>
-              <NavLink
-                className="icon-button"
-                to="/welcome"
-                aria-label={t('exitDemo')}
-                title={t('exitDemo')}
-              >
-                <LogOut size={18} />
-              </NavLink>
+              {user ? (
+                <button
+                  className="icon-button"
+                  onClick={async () => {
+                    await signOut()
+                    navigate('/welcome')
+                  }}
+                  aria-label={t('signOut')}
+                  title={t('signOut')}
+                >
+                  <LogOut size={18} />
+                </button>
+              ) : (
+                <NavLink
+                  className="icon-button"
+                  to="/welcome"
+                  aria-label={t('exitDemo')}
+                  title={t('exitDemo')}
+                >
+                  <LogOut size={18} />
+                </NavLink>
+              )}
               <div
                 className="language-switch"
                 role="group"
