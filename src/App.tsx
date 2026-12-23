@@ -1,5 +1,13 @@
 import { lazy, Suspense, useState } from 'react'
-import { Link, NavLink, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
+import {
+  Link,
+  NavLink,
+  Navigate,
+  Route,
+  Routes,
+  useLocation,
+  useNavigate,
+} from 'react-router-dom'
 import {
   LayoutDashboard,
   FolderKanban,
@@ -80,7 +88,7 @@ export default function App() {
   const [roomsOpen, setRoomsOpen] = useState(false)
   const [calendarOpen, setCalendarOpen] = useState(false)
   const { data } = useLocalWorkspace()
-  const { user, signOut } = useAuth()
+  const { user, loading: authLoading, configured, signOut } = useAuth()
   const location = useLocation()
   const navigate = useNavigate()
   const clickMotion = useClickMotion()
@@ -93,6 +101,27 @@ export default function App() {
         <WelcomePage />
       </>
     )
+  if (configured && authLoading)
+    return (
+      <>
+        <ChristmasAtmosphere />
+        <div
+          className="content"
+          role="status"
+          style={{
+            minHeight: '100vh',
+            display: 'grid',
+            placeItems: 'center',
+            fontWeight: 700,
+            color: '#2c4469',
+          }}
+        >
+          {t('loading')}
+        </div>
+      </>
+    )
+  if (configured && (!user || !user.emailVerified))
+    return <Navigate to="/welcome" replace />
   return (
     <>
       <ChristmasAtmosphere />
