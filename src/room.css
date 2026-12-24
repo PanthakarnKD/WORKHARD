@@ -2146,3 +2146,110 @@
   flex-shrink: 0;
   accent-color: #2563eb;
 }
+
+/* ===== Project Accordion List & Locked Checkbox State ===== */
+.process-check-pill.is-locked {
+  opacity: 0.58;
+  cursor: not-allowed;
+}
+.process-check-pill.is-locked:hover {
+  background: #f5f8fc;
+  border-color: #d4dfee;
+}
+
+.room-project-card.is-polished.proj-accordion {
+  padding: 0;
+  overflow: hidden;
+}
+.room-project-card.proj-accordion.is-open {
+  border-color: #9ab5dc;
+  box-shadow: 0 10px 26px rgba(30, 58, 95, 0.08);
+}
+.room-project-card.proj-accordion.is-all-done {
+  border-left: 4px solid #4aa381;
+}
+
+.proj-accordion-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 14px;
+}
+.proj-accordion-trigger {
+  flex: 1;
+  min-width: 220px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 14px;
+  padding: 6px 8px;
+  border: 0;
+  border-radius: 12px;
+  background: transparent;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 140ms ease;
+}
+.proj-accordion-trigger:hover {
+  background: #f4f8fe;
+}
+.proj-accordion-left {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-width: 0;
+}
+.proj-accordion-num {
+  font-size: 15px;
+  font-weight: 800;
+  color: #466899;
+  min-width: 18px;
+}
+.proj-card-icon.is-compact {
+  width: 32px;
+  height: 32px;
+  border-radius: 10px;
+}
+.proj-accordion-title {
+  font-size: 15.5px;
+  font-weight: 750;
+  color: #1c314e;
+  overflow-wrap: anywhere;
+}
+.proj-accordion-right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.proj-accordion-chevron {
+  color: #607592;
+  transition: transform 240ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+.proj-accordion-chevron.is-open {
+  transform: rotate(180deg);
+  color: #2563eb;
+}
+
+.proj-accordion-drawer {
+  display: grid;
+  grid-template-rows: 0fr;
+  transition: grid-template-rows 280ms cubic-bezier(0.22, 1, 0.36, 1);
+  background: #f8fbff;
+}
+.proj-accordion-drawer.is-open {
+  grid-template-rows: 1fr;
+  border-top: 1px solid #e4ecf6;
+}
+.proj-accordion-inner {
+  overflow: hidden;
+  padding: 0 18px;
+  transition: padding 220ms ease;
+}
+.proj-accordion-drawer.is-open .proj-accordion-inner {
+  padding: 14px 18px 18px;
+}
+.proj-accordion-desc {
+  margin: 0 0 8px;
+}

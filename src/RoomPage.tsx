@@ -387,11 +387,15 @@ function RoomInterior({ room }: { room: Room }) {
           </button>
         </div>
       )}
+      <RoomCalendar roomName={room.name} scene={scene} people={people} />
       <RoomProjects
         projects={scene.projects}
         people={people}
         historyOpen={historyOpen}
         canManage={canManageProjects}
+        isOwner={myRole === 'owner'}
+        currentUserEmail={user?.email ?? ''}
+        currentUserUid={user?.uid ?? ''}
         onChange={(projects, changedProject) => {
           setSubProjects(projects)
           commit({ ...scene, projects })
@@ -404,7 +408,6 @@ function RoomInterior({ room }: { room: Room }) {
           }
         }}
       />
-      <RoomCalendar roomName={room.name} scene={scene} people={people} />
       {scene.tasks.length > 0 && (
         <div className="room-detail-grid">
           <section className="room-detail-card">

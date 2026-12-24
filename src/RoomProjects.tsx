@@ -9,6 +9,7 @@ import {
   ArrowLeft,
   ArrowRight,
   CalendarDays,
+  ChevronDown,
   ChevronLeft,
   ChevronRight,
   FolderKanban,
@@ -55,12 +56,18 @@ export default function RoomProjects({
   people,
   historyOpen,
   canManage = true,
+  isOwner = true,
+  currentUserEmail = '',
+  currentUserUid = '',
   onChange,
 }: {
   projects: RoomProject[]
   people: Person[]
   historyOpen: boolean
   canManage?: boolean
+  isOwner?: boolean
+  currentUserEmail?: string
+  currentUserUid?: string
   onChange: (
     projects: RoomScene['projects'],
     changedProject?: RoomProject,
@@ -69,6 +76,17 @@ export default function RoomProjects({
   const { l } = useTrackingText()
   const [editing, setEditing] = useState<RoomProject | 'new' | null>(null)
   const [celebrating, setCelebrating] = useState<string | null>(null)
+  const [expandedId, setExpandedId] = useState<string | null>(null)
+  const myEmail = currentUserEmail.trim().toLowerCase()
+  const canToggleStep = (process: Process) => {
+    if (canManage) return true
+    if (myEmail && process.assigneeEmail.trim().toLowerCase() === myEmail) {
+      return true
+    }
+    if (currentUserUid && process.assigneeId === currentUserUid) return true
+    if (isOwner && process.assigneeId === 'owner') return true
+    return false
+  }
   const resolveNickname = useEmailNicknames(
     projects.flatMap((project) =>
       project.processes.map((process) => process.assigneeEmail),
@@ -228,28 +246,58 @@ export default function RoomProjects({
           )}
         </p>
       )}
-      {active.map((project) => {
+      {active.map((project, projIndex) => {
         const completed = project.processes.filter((p) => p.completed).length
         const percent = project.processes.length
           ? Math.floor((completed / project.processes.length) * 100)
           : 0
+        const isOpen = expandedId === project.id
+        const isAllDone =
+          project.processes.length > 0 &&
+          completed === project.processes.length
         return (
-          <article className="room-project-card is-polished" key={project.id}>
-            <div className="proj-card-head">
-              <div className="proj-card-title-group">
-                <span className="proj-card-icon" aria-hidden="true">
-                  <FolderKanban size={20} />
+          <article
+            className={`room-project-card is-polished proj-accordion ${isOpen ? 'is-open' : ''} ${isAllDone ? 'is-all-done' : ''}`}
+            key={project.id}
+          >
+            <div className="proj-accordion-bar">
+              <button
+                type="button"
+                className="proj-accordion-trigger"
+                aria-expanded={isOpen}
+                onClick={() => setExpandedId(isOpen ? null : project.id)}
+              >
+                <span className="proj-accordion-left">
+                  <span className="proj-accordion-num">{projIndex + 1}.</span>
+                  <span className="proj-card-icon is-compact" aria-hidden="true">
+                    <FolderKanban size={17} />
+                  </span>
+                  <strong className="proj-accordion-title">
+                    {project.name}
+                  </strong>
+                  <span
+                    className={`proj-progress-pill ${isAllDone ? 'is-complete' : ''}`}
+                  >
+                    {percent}%
+                  </span>
                 </span>
-                <div>
-                  <h3>{project.name}</h3>
-                  {project.description && (
-                    <p className="proj-card-desc">{project.description}</p>
+                <span className="proj-accordion-right">
+                  {!isAllDone && project.dueDate && (
+                    <span className="proj-card-due-pill">
+                      <CalendarDays size={13} aria-hidden="true" />
+                      {l('กำหนดส่ง', 'Due')}: <b>{project.dueDate}</b>
+                    </span>
                   )}
-                </div>
-              </div>
+                  <ChevronDown
+                    size={18}
+                    className={`proj-accordion-chevron ${isOpen ? 'is-open' : ''}`}
+                    aria-hidden="true"
+                  />
+                </span>
+              </button>
+
               <div className="proj-card-head-right">
-                {project.processes.length > 0 &&
-                completed === project.processes.length ? (
+                {isAllDone && (
                   <button
                     className="project-complete-button is-header"
                     onClick={() => setCelebrating(project.id)}
@@ -257,13 +305,6 @@ export default function RoomProjects({
                     <Sparkles size={14} aria-hidden="true" />
                     {l('โปรเจกต์สำเร็จ', 'Project complete')}
                   </button>
-                ) : (
-                  project.dueDate && (
-                    <span className="proj-card-due-pill">
-                      <CalendarDays size={13} aria-hidden="true" />
-                      {l('กำหนดส่ง', 'Due')}: <b>{project.dueDate}</b>
-                    </span>
-                  )
                 )}
                 {canManage && (
                   <>
@@ -311,50 +352,61 @@ export default function RoomProjects({
                 )}
               </div>
             </div>
-            <div className="proj-progress-row">
-              <div className="project-progress is-polished">
-                <span style={{ width: percent + '%' }} />
-              </div>
-              <span
-                className={`proj-progress-pill ${percent === 100 ? 'is-complete' : ''}`}
-              >
-                {completed}/{project.processes.length} · {percent}%
-              </span>
-            </div>
-            <div
-              className="process-board"
-              aria-label={l(
-                'ขั้นตอนงาน เลื่อนด้านข้าง',
-                'Processes, scroll horizontally',
-              )}
-              tabIndex={0}
-            >
-              {project.processes.map((process, index) => (
-                <RoomProcessCard
-                  key={process.id}
-                  process={process}
-                  index={index}
-                  assigneeDisplayName={resolveNickname(
-                    process.assigneeEmail,
-                    process.assigneeName,
-                    process.assigneeId,
+
+            <div className={`proj-accordion-drawer ${isOpen ? 'is-open' : ''}`}>
+              <div className="proj-accordion-inner">
+                {project.description && (
+                  <p className="proj-card-desc proj-accordion-desc">
+                    {project.description}
+                  </p>
+                )}
+                <div className="proj-progress-row">
+                  <div className="project-progress is-polished">
+                    <span style={{ width: percent + '%' }} />
+                  </div>
+                  <span
+                    className={`proj-progress-pill ${isAllDone ? 'is-complete' : ''}`}
+                  >
+                    {completed}/{project.processes.length} · {percent}%
+                  </span>
+                </div>
+                <div
+                  className="process-board"
+                  aria-label={l(
+                    'ขั้นตอนงาน เลื่อนด้านข้าง',
+                    'Processes, scroll horizontally',
                   )}
-                  onChange={(next) => {
-                    const updatedProject: RoomProject = {
-                      ...project,
-                      processes: project.processes.map((p) =>
-                        p.id === next.id ? next : p,
-                      ),
-                    }
-                    onChange(
-                      projects.map((item) =>
-                        item.id === project.id ? updatedProject : item,
-                      ),
-                      updatedProject,
-                    )
-                  }}
-                />
-              ))}
+                  tabIndex={0}
+                >
+                  {project.processes.map((process, index) => (
+                    <RoomProcessCard
+                      key={process.id}
+                      process={process}
+                      index={index}
+                      canToggleCompleted={canToggleStep(process)}
+                      assigneeDisplayName={resolveNickname(
+                        process.assigneeEmail,
+                        process.assigneeName,
+                        process.assigneeId,
+                      )}
+                      onChange={(next) => {
+                        const updatedProject: RoomProject = {
+                          ...project,
+                          processes: project.processes.map((p) =>
+                            p.id === next.id ? next : p,
+                          ),
+                        }
+                        onChange(
+                          projects.map((item) =>
+                            item.id === project.id ? updatedProject : item,
+                          ),
+                          updatedProject,
+                        )
+                      }}
+                    />
+                  ))}
+                </div>
+              </div>
             </div>
           </article>
         )

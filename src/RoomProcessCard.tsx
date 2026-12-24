@@ -22,12 +22,14 @@ export default function RoomProcessCard({
   onChange,
   compact = false,
   assigneeDisplayName,
+  canToggleCompleted = true,
 }: {
   process: RoomProcess
   index: number
   onChange: (process: RoomProcess) => void
   compact?: boolean
   assigneeDisplayName?: string
+  canToggleCompleted?: boolean
 }) {
   const { l } = useTrackingText()
   const displayName = assigneeDisplayName || process.assigneeName
@@ -72,12 +74,23 @@ export default function RoomProcessCard({
         </div>
         <label
           className={
-            'process-check-pill ' + (process.completed ? 'is-checked' : '')
+            'process-check-pill ' +
+            (process.completed ? 'is-checked ' : '') +
+            (!canToggleCompleted ? 'is-locked' : '')
+          }
+          title={
+            !canToggleCompleted
+              ? l(
+                  'ติ๊กเสร็จแล้วได้เฉพาะงานที่คุณได้รับมอบหมาย',
+                  'Only the assignee or a project manager can mark this complete',
+                )
+              : undefined
           }
         >
           <input
             type="checkbox"
             checked={process.completed}
+            disabled={!canToggleCompleted}
             onChange={(e) =>
               onChange({ ...process, completed: e.target.checked })
             }

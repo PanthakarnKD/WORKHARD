@@ -474,7 +474,7 @@ test('opens a room and saves layout, tasks and positions', async () => {
   )
   expect(screen.queryByRole('button', { name: 'Project complete' })).toBeNull()
   const projectCard = screen
-    .getByRole('heading', { name: 'New Product' })
+    .getByText('New Product')
     .closest('article')!
   const completed = within(projectCard).getAllByRole('checkbox', {
     name: 'Completed',
