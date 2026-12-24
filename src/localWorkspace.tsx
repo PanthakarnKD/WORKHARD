@@ -89,6 +89,7 @@ const workspaceSchema = z.object({
     .nullable()
     .default(null),
   calendarNotes: z.record(z.string(), z.array(calendarNoteSchema)).default({}),
+  leaveDays: z.record(z.string(), z.string()).default({}),
   nicknameChangedAt: z.number().nullable().default(null),
   position: z.string().default(''),
   positionChangedAt: z.number().nullable().default(null),
@@ -130,6 +131,7 @@ function loadWorkspace(
     gender: 'male',
     status: null,
     calendarNotes: {},
+    leaveDays: {},
     nicknameChangedAt: null,
     position: '',
     positionChangedAt: null,
@@ -189,6 +191,8 @@ type WorkspaceContextValue = {
   collectGift: (coins: 1 | 2) => { awarded: number; capped: boolean }
   addCalendarNote: (date: string, text: string) => void
   removeCalendarNote: (date: string, noteId: string) => void
+  setLeaveDay: (date: string, reason: string) => void
+  removeLeaveDay: (date: string) => void
   buyWardrobeItem: (itemKey: string, price: number) => boolean
   setAvatarBg: (bgId: string) => void
   setPosition: (position: string) => void
@@ -236,22 +240,54 @@ function LocalWorkspaceSession({
   )
   const stateRef = useRef(state)
   const saveTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const sharedSceneTimers = useRef<Map<string, ReturnType<typeof setTimeout>>>(
+    new Map(),
+  )
+  const lastSavedWorkspaceHash = useRef<string>('')
+  const lastPublishedProfileHash = useRef<string>('')
+  const lastBeatAt = useRef<number>(0)
   useEffect(() => {
     stateRef.current = state
   }, [state])
   useEffect(() => {
     if (!uid || !email || !configured) return
     let active = true
-    const beat = () => {
+    let unsubUser: (() => void) | null = null
+    const HEARTBEAT_MS = 5 * 60 * 1000
+    const MIN_VISIBLE_GAP_MS = 4 * 60 * 1000
+
+    const beat = (force = false) => {
       if (!active || document.visibilityState === 'hidden') return
+      const now = Date.now()
+      if (!force && now - lastBeatAt.current < MIN_VISIBLE_GAP_MS) return
+      lastBeatAt.current = now
       import('./lib/firebase/admin')
-        .then(async ({ upsertOwnUserRecord, getOwnUserRecord, effectivePlan }) => {
-          await upsertOwnUserRecord({
+        .then(({ upsertOwnUserRecord }) =>
+          upsertOwnUserRecord({
             uid,
             email,
             nickname: stateRef.current.data.nickname || displayName,
-          })
-          const record = await getOwnUserRecord(uid)
+            goldCoins: stateRef.current.data.goldCoins,
+          }),
+        )
+        .catch(() => {})
+      import('./lib/firebase/userDirectory')
+        .then(({ publishUserProfile }) =>
+          publishUserProfile({
+            uid,
+            email,
+            nickname: stateRef.current.data.nickname || displayName,
+            lastSeen: now,
+          }),
+        )
+        .catch(() => {})
+    }
+
+    // Single real-time subscription for plan/goldExpiresAt/blocked (1 read per session, 0 polling reads).
+    import('./lib/firebase/admin')
+      .then(({ subscribeOwnUserRecord, effectivePlan }) => {
+        if (!active) return
+        unsubUser = subscribeOwnUserRecord(uid, (record) => {
           if (!active || !record) return
           const serverPlan = effectivePlan(record)
           if (
@@ -270,32 +306,42 @@ function LocalWorkspaceSession({
             setState(next)
           }
         })
-        .catch(() => { })
-    }
-    beat()
-    const timer = window.setInterval(beat, 2 * 60 * 1000)
+      })
+      .catch(() => {})
+
+    beat(true)
+    const timer = window.setInterval(() => beat(false), HEARTBEAT_MS)
     const onVisible = () => {
-      if (document.visibilityState === 'visible') beat()
+      if (document.visibilityState === 'visible') beat(false)
     }
     document.addEventListener('visibilitychange', onVisible)
     return () => {
       active = false
+      unsubUser?.()
       window.clearInterval(timer)
       document.removeEventListener('visibilitychange', onVisible)
     }
   }, [uid, email, configured, displayName])
   useEffect(() => {
     if (!uid || !email || !configured) return
+    const d = stateRef.current.data
+    const profilePayload = {
+      uid,
+      email,
+      nickname: d.nickname || displayName,
+      position: d.position,
+      status: d.status,
+      gender: d.gender,
+      outfit: d.outfit,
+      plan: d.plan,
+      leaveDays: d.leaveDays,
+    }
+    const hash = JSON.stringify(profilePayload)
+    if (hash === lastPublishedProfileHash.current) return
+    lastPublishedProfileHash.current = hash
     import('./lib/firebase/userDirectory')
-      .then(({ publishUserProfile }) =>
-        publishUserProfile({
-          uid,
-          email,
-          nickname: stateRef.current.data.nickname || displayName,
-          status: stateRef.current.data.status,
-        }),
-      )
-      .catch(() => { })
+      .then(({ publishUserProfile }) => publishUserProfile(profilePayload))
+      .catch(() => {})
   }, [uid, email, configured, displayName])
   useEffect(() => {
     if (!uid || !configured) return
@@ -477,7 +523,13 @@ function LocalWorkspaceSession({
               tier: shared.tier,
               createdAt: existing?.createdAt ?? new Date().toISOString(),
               memberIds: resolvedMemberIds,
-              scene: shared.scene,
+              scene: {
+                ...shared.scene,
+                projects:
+                  shared.scene.projects.length > 0
+                    ? shared.scene.projects
+                    : (existing?.scene.projects ?? []),
+              },
             }
           }
 
@@ -551,30 +603,42 @@ function LocalWorkspaceSession({
       const targetUid = uid
       const targetEmail = email
       const fallbackName = displayName
+      // Lean 1200ms debounce + diff-check avoids redundant writes on rapid edits.
       saveTimer.current = setTimeout(() => {
         saveTimer.current = null
-        import('./lib/firebase/workspaceSync')
-          .then(({ saveWorkspaceRemote }) =>
-            saveWorkspaceRemote(targetUid, data),
-          )
-          .catch(() => {})
-        if (targetEmail) {
-          import('./lib/firebase/userDirectory')
-            .then(({ publishUserProfile }) =>
-              publishUserProfile({
-                uid: targetUid,
-                email: targetEmail,
-                nickname: data.nickname || fallbackName,
-                position: data.position,
-                status: data.status,
-                gender: data.gender,
-                outfit: data.outfit,
-                plan: data.plan,
-              }),
+        const wsHash = JSON.stringify(data)
+        if (wsHash !== lastSavedWorkspaceHash.current) {
+          lastSavedWorkspaceHash.current = wsHash
+          import('./lib/firebase/workspaceSync')
+            .then(({ saveWorkspaceRemote }) =>
+              saveWorkspaceRemote(targetUid, data),
             )
             .catch(() => {})
         }
-      }, 350)
+        if (targetEmail) {
+          const profilePayload = {
+            uid: targetUid,
+            email: targetEmail,
+            nickname: data.nickname || fallbackName,
+            position: data.position,
+            status: data.status,
+            gender: data.gender,
+            outfit: data.outfit,
+            plan: data.plan,
+            leaveDays: data.leaveDays,
+          }
+          const profileHash = JSON.stringify(profilePayload)
+          // Only write to public email directory when public profile fields actually changed.
+          if (profileHash !== lastPublishedProfileHash.current) {
+            lastPublishedProfileHash.current = profileHash
+            import('./lib/firebase/userDirectory')
+              .then(({ publishUserProfile }) =>
+                publishUserProfile(profilePayload),
+              )
+              .catch(() => {})
+          }
+        }
+      }, 1200)
     }
   }
   const { data } = state
@@ -605,18 +669,6 @@ function LocalWorkspaceSession({
         ...data,
         status,
       })
-      if (uid && email && configured) {
-        import('./lib/firebase/userDirectory')
-          .then(({ publishUserProfile }) =>
-            publishUserProfile({
-              uid,
-              email,
-              nickname: data.nickname || displayName,
-              status,
-            }),
-          )
-          .catch(() => { })
-      }
     },
     addCalendarNote: (date, text) => {
       const clean = text.trim().slice(0, 200)
@@ -644,6 +696,23 @@ function LocalWorkspaceSession({
       if (next.length) updated[date] = next
       else delete updated[date]
       save({ ...data, calendarNotes: updated })
+    },
+    setLeaveDay: (date, reason) => {
+      const clean = reason.trim().slice(0, 60)
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !clean) return
+      save({
+        ...data,
+        leaveDays: {
+          ...data.leaveDays,
+          [date]: clean,
+        },
+      })
+    },
+    removeLeaveDay: (date) => {
+      if (!(date in data.leaveDays)) return
+      const updated = { ...data.leaveDays }
+      delete updated[date]
+      save({ ...data, leaveDays: updated })
     },
     setOutfit: (outfit) =>
       save({ ...data, outfit: outfitSchema.parse(outfit) }),
@@ -704,6 +773,19 @@ function LocalWorkspaceSession({
         goldCoins: data.goldCoins - price,
         ownedItems: [...data.ownedItems, itemKey],
       })
+      if (uid && configured) {
+        import('./lib/firebase/auditLogs')
+          .then(({ logAuditEvent }) =>
+            logAuditEvent({
+              actorUid: uid,
+              actorEmail: email || '',
+              actorNickname: data.nickname || displayName,
+              action: 'wardrobe_purchased',
+              detail: `Bought wardrobe item ${itemKey} for ${price} Gold`,
+            }),
+          )
+          .catch(() => {})
+      }
       return true
     },
     claimDailyReward: () => {
@@ -844,6 +926,17 @@ function LocalWorkspaceSession({
             }),
           )
           .catch(() => {})
+        import('./lib/firebase/auditLogs')
+          .then(({ logAuditEvent }) =>
+            logAuditEvent({
+              actorUid: uid,
+              actorEmail: email || '',
+              actorNickname: data.nickname || displayName,
+              action: 'room_created',
+              detail: `Created ${newRoom.tier === 'premium' ? 'Premium Office' : 'Office'}: ${newRoom.name}`,
+            }),
+          )
+          .catch(() => {})
       }
       return true
     },
@@ -928,11 +1021,19 @@ function LocalWorkspaceSession({
         ),
       })
       if (uid && configured) {
-        import('./lib/firebase/sharedRooms')
-          .then(({ updateSharedRoomScene }) =>
-            updateSharedRoomScene(roomId, reconciled),
-          )
-          .catch(() => {})
+        const existingTimer = sharedSceneTimers.current.get(roomId)
+        if (existingTimer) clearTimeout(existingTimer)
+        sharedSceneTimers.current.set(
+          roomId,
+          setTimeout(() => {
+            sharedSceneTimers.current.delete(roomId)
+            import('./lib/firebase/sharedRooms')
+              .then(({ updateSharedRoomScene }) =>
+                updateSharedRoomScene(roomId, reconciled),
+              )
+              .catch(() => {})
+          }, 800),
+        )
       }
     },
   }

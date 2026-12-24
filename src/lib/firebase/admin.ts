@@ -1,18 +1,25 @@
 import {
   collection,
   doc,
+  getCountFromServer,
   getDocFromServer,
   getDocsFromServer,
   limit,
+  onSnapshot,
   orderBy,
   query,
   serverTimestamp,
   setDoc,
+  startAfter,
   updateDoc,
+  where,
   writeBatch,
+  type QueryDocumentSnapshot,
+  type Unsubscribe,
 } from 'firebase/firestore'
 import { getWorkhardFirestore } from './firestore'
 import { assertSafeId } from '../validation'
+import { logAuditEvent } from './auditLogs'
 
 export const ADMIN_UID = 'mgAKByjIySNJNdk6qfOJVuzDPpd2'
 
@@ -26,11 +33,12 @@ export type AdminUserRecord = {
   nickname: string
   plan: 'member' | 'gold'
   goldExpiresAt: number | null
+  goldCoins: number
   blocked: boolean
   lastSeen: number
 }
 
-export const ONLINE_WINDOW_MS = 3 * 60 * 1000
+export const ONLINE_WINDOW_MS = 6 * 60 * 1000
 
 export function isUserOnline(lastSeen: number, now = Date.now()) {
   return lastSeen > 0 && now - lastSeen <= ONLINE_WINDOW_MS
@@ -54,31 +62,66 @@ export async function upsertOwnUserRecord(input: {
   uid: string
   email: string
   nickname: string
+  goldCoins?: number
 }) {
   const safeUid = assertSafeId(input.uid)
   const email = input.email.trim().toLowerCase()
   const nickname = input.nickname.trim().slice(0, 40) || email.split('@')[0]
   const ref = doc(getWorkhardFirestore(), 'workhard_users', safeUid)
-  const existing = await getDocFromServer(ref)
-  if (!existing.exists()) {
+  // Lean write: attempt direct update (0 reads) and only create if doc doesn't exist yet.
+  try {
+    await updateDoc(ref, {
+      email,
+      nickname,
+      ...(typeof input.goldCoins === 'number'
+        ? { goldCoins: Math.max(0, Math.floor(input.goldCoins)) }
+        : {}),
+      lastSeen: Date.now(),
+      updatedAt: serverTimestamp(),
+    })
+  } catch (err) {
+    const code =
+      typeof err === 'object' && err !== null && 'code' in err
+        ? String((err as { code?: unknown }).code)
+        : ''
+    if (code !== 'not-found') throw err
     await setDoc(ref, {
       uid: safeUid,
       email,
       nickname,
       plan: 'member',
       goldExpiresAt: null,
+      goldCoins: typeof input.goldCoins === 'number' ? input.goldCoins : 0,
       blocked: false,
       lastSeen: Date.now(),
       updatedAt: serverTimestamp(),
     })
-    return
+    void logAuditEvent({
+      actorUid: safeUid,
+      actorEmail: email,
+      actorNickname: nickname,
+      action: 'account_created',
+      detail: `New account registered (${email})`,
+    })
   }
-  await updateDoc(ref, {
-    email,
-    nickname,
-    lastSeen: Date.now(),
-    updatedAt: serverTimestamp(),
-  })
+}
+
+export function subscribeOwnUserRecord(
+  uid: string,
+  onChange: (record: AdminUserRecord | null) => void,
+): Unsubscribe {
+  const safeUid = assertSafeId(uid)
+  return onSnapshot(
+    doc(getWorkhardFirestore(), 'workhard_users', safeUid),
+    (snapshot) => {
+      if (!snapshot.exists()) {
+        onChange(null)
+        return
+      }
+      onChange(parseRecord(snapshot.id, snapshot.data()))
+    },
+    () => {},
+  )
 }
 
 export async function getOwnUserRecord(
@@ -102,6 +145,10 @@ function parseRecord(id: string, raw: Record<string, unknown>): AdminUserRecord 
       typeof raw.goldExpiresAt === 'number' && Number.isFinite(raw.goldExpiresAt)
         ? raw.goldExpiresAt
         : null,
+    goldCoins:
+      typeof raw.goldCoins === 'number' && Number.isFinite(raw.goldCoins)
+        ? Math.max(0, Math.floor(raw.goldCoins))
+        : 0,
     blocked: raw.blocked === true,
     lastSeen:
       typeof raw.lastSeen === 'number' && Number.isFinite(raw.lastSeen)
@@ -118,11 +165,68 @@ export async function listAllUsers(): Promise<AdminUserRecord[]> {
   return snapshot.docs.map((entry) => parseRecord(entry.id, entry.data()))
 }
 
-export async function setUserBlocked(uid: string, blocked: boolean) {
+export async function listUsersPage(
+  pageSize = 50,
+  cursor?: QueryDocumentSnapshot,
+): Promise<{
+  items: AdminUserRecord[]
+  cursor: QueryDocumentSnapshot | undefined
+  hasMore: boolean
+}> {
+  const db = getWorkhardFirestore()
+  const q = query(
+    collection(db, 'workhard_users'),
+    orderBy('lastSeen', 'desc'),
+    ...(cursor ? [startAfter(cursor)] : []),
+    limit(pageSize),
+  )
+  const snapshot = await getDocsFromServer(q)
+  return {
+    items: snapshot.docs.map((entry) => parseRecord(entry.id, entry.data())),
+    cursor: snapshot.docs.at(-1),
+    hasMore: snapshot.docs.length === pageSize,
+  }
+}
+
+export async function getTotalUsersCount(): Promise<number> {
+  const db = getWorkhardFirestore()
+  const snap = await getCountFromServer(collection(db, 'workhard_users'))
+  return snap.data().count
+}
+
+export async function searchUsersByEmailServer(
+  email: string,
+): Promise<AdminUserRecord[]> {
+  const normalized = email.trim().toLowerCase()
+  if (!normalized) return []
+  const db = getWorkhardFirestore()
+  const snap = await getDocsFromServer(
+    query(
+      collection(db, 'workhard_users'),
+      where('email', '==', normalized),
+      limit(10),
+    ),
+  )
+  return snap.docs.map((entry) => parseRecord(entry.id, entry.data()))
+}
+
+export async function setUserBlocked(
+  uid: string,
+  blocked: boolean,
+  targetEmail = '',
+) {
   const safeUid = assertSafeId(uid)
   await updateDoc(doc(getWorkhardFirestore(), 'workhard_users', safeUid), {
     blocked,
     updatedAt: serverTimestamp(),
+  })
+  void logAuditEvent({
+    actorUid: ADMIN_UID,
+    actorEmail: targetEmail || safeUid,
+    action: 'user_blocked',
+    detail: blocked
+      ? `Admin blocked user ${targetEmail || safeUid}`
+      : `Admin unblocked user ${targetEmail || safeUid}`,
   })
 }
 
@@ -130,6 +234,7 @@ export async function grantGoldDays(
   uid: string,
   days: 30 | 60 | 90 | 365,
   currentExpiry: number | null,
+  targetEmail = '',
 ) {
   const safeUid = assertSafeId(uid)
   const now = Date.now()
@@ -141,16 +246,72 @@ export async function grantGoldDays(
     goldExpiresAt: nextExpiry,
     updatedAt: serverTimestamp(),
   })
+  void logAuditEvent({
+    actorUid: ADMIN_UID,
+    actorEmail: targetEmail || safeUid,
+    action: 'gold_member_granted',
+    detail: `Admin granted +${days} days Gold Member to ${targetEmail || safeUid}`,
+  })
   return nextExpiry
 }
 
-export async function revokeGold(uid: string) {
+export async function revokeGold(uid: string, targetEmail = '') {
   const safeUid = assertSafeId(uid)
   await updateDoc(doc(getWorkhardFirestore(), 'workhard_users', safeUid), {
     plan: 'member',
     goldExpiresAt: null,
     updatedAt: serverTimestamp(),
   })
+  void logAuditEvent({
+    actorUid: ADMIN_UID,
+    actorEmail: targetEmail || safeUid,
+    action: 'gold_member_revoked',
+    detail: `Admin revoked Gold Member from ${targetEmail || safeUid}`,
+  })
+}
+
+export async function adjustUserGold(input: {
+  uid: string
+  targetEmail: string
+  currentGold: number
+  mode: 'add' | 'subtract' | 'set'
+  amount: number
+}) {
+  const safeUid = assertSafeId(input.uid)
+  const cleanAmount = Math.max(0, Math.min(1_000_000, Math.floor(input.amount)))
+  const nextGold =
+    input.mode === 'add'
+      ? Math.min(1_000_000, input.currentGold + cleanAmount)
+      : input.mode === 'subtract'
+        ? Math.max(0, input.currentGold - cleanAmount)
+        : cleanAmount
+  const db = getWorkhardFirestore()
+  // Update both workhard_users (for Admin display) and workhard_workspaces (live user balance)
+  await updateDoc(doc(db, 'workhard_users', safeUid), {
+    goldCoins: nextGold,
+    updatedAt: serverTimestamp(),
+  })
+  try {
+    await updateDoc(doc(db, 'workhard_workspaces', safeUid), {
+      goldCoins: nextGold,
+      updatedAt: serverTimestamp(),
+    })
+  } catch {
+    // Workspace doc may not exist yet if user hasn't opened app; workhard_users holds the balance.
+  }
+  const opLabel =
+    input.mode === 'add'
+      ? `+${cleanAmount}`
+      : input.mode === 'subtract'
+        ? `-${cleanAmount}`
+        : `=${cleanAmount}`
+  void logAuditEvent({
+    actorUid: ADMIN_UID,
+    actorEmail: input.targetEmail || safeUid,
+    action: 'gold_adjusted',
+    detail: `Admin adjusted Gold (${opLabel}) for ${input.targetEmail || safeUid}: ${input.currentGold} -> ${nextGold}`,
+  })
+  return nextGold
 }
 
 export async function deleteUserFromDatabase(uid: string, email: string) {
@@ -164,4 +325,10 @@ export async function deleteUserFromDatabase(uid: string, email: string) {
     batch.delete(doc(db, 'workhard_user_emails', normalizedEmail))
   }
   await batch.commit()
+  void logAuditEvent({
+    actorUid: ADMIN_UID,
+    actorEmail: normalizedEmail || safeUid,
+    action: 'user_deleted',
+    detail: `Admin deleted user data for ${normalizedEmail || safeUid}`,
+  })
 }

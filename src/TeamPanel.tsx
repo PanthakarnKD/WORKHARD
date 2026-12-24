@@ -4,6 +4,7 @@ import { useLocale } from './locale'
 import { useLocalWorkspace } from './localWorkspace'
 import { useAuth } from './authContext'
 import { useEmailProfiles } from './useEmailNicknames'
+import { checkActionRateLimit, sanitizeEmailInput } from './lib/security'
 import { defaultOutfit } from './characterStyle'
 import Character from './Character'
 import Character3D from './Character3D'
@@ -90,9 +91,19 @@ export default function TeamPanel({ onClose }: { onClose: () => void }) {
 
   const handleSearch = async (event: FormEvent) => {
     event.preventDefault()
-    const email = searchEmail.trim().toLowerCase()
+    const email = sanitizeEmailInput(searchEmail)
     setFound(null)
     setAddedNotice('')
+    const gate = checkActionRateLimit('friend:search', 12, 60_000)
+    if (!gate.allowed) {
+      setSearchError(
+        l(
+          `ค้นหาถี่เกินไป กรุณารอ ${gate.retryAfterSec} วินาที`,
+          `Too many searches. Please wait ${gate.retryAfterSec}s.`,
+        ),
+      )
+      return
+    }
     if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
       setSearchError(l('ไม่พบอีเมลนี้มาทำงาน', 'This email was not found'))
       return
@@ -263,6 +274,13 @@ export default function TeamPanel({ onClose }: { onClose: () => void }) {
                         gender={profile.gender}
                         outfit={profile.outfit}
                       />
+                      {profile.online && (
+                        <span
+                          className="presence-online-dot"
+                          title="Online"
+                          aria-label="Online"
+                        />
+                      )}
                     </div>
                     <div className="team-friend-info">
                       <strong>{profile.nickname}</strong>

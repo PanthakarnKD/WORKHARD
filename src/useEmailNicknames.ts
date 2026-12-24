@@ -8,6 +8,7 @@ import {
   type WorkStatus,
 } from './characterStyle'
 import { localDate } from './roomProcessDates'
+import { isUserOnline } from './lib/firebase/admin'
 
 function norm(email: string) {
   return email.trim().toLowerCase()
@@ -20,6 +21,8 @@ export type ResolvedProfile = {
   gender: CharacterGender
   outfit: Outfit
   plan: 'member' | 'gold'
+  leaveDays: Record<string, string>
+  online: boolean
 }
 
 /**
@@ -45,7 +48,9 @@ export function useEmailProfiles(emails: string[]) {
     queries: unique.map((email) => ({
       queryKey: ['user-email-profile', email],
       enabled: Boolean(user) && configured,
-      staleTime: 60 * 1000,
+      staleTime: 10 * 60 * 1000,
+      gcTime: 30 * 60 * 1000,
+      refetchOnWindowFocus: false,
       retry: false,
       queryFn: async () => {
         const { lookupUserByEmail } =
@@ -65,6 +70,8 @@ export function useEmailProfiles(emails: string[]) {
       gender: data.gender,
       outfit: data.outfit,
       plan: data.plan,
+      leaveDays: data.leaveDays,
+      online: true,
     })
   }
   unique.forEach((email, index) => {
@@ -78,6 +85,8 @@ export function useEmailProfiles(emails: string[]) {
         gender: profile.gender ?? 'male',
         outfit: profile.outfit ?? defaultOutfit,
         plan: profile.plan ?? 'member',
+        leaveDays: profile.leaveDays ?? {},
+        online: isUserOnline(profile.lastSeen ?? 0),
       })
     }
   })
@@ -100,6 +109,8 @@ export function useEmailProfiles(emails: string[]) {
         gender: data.gender,
         outfit: data.outfit,
         plan: data.plan,
+        leaveDays: data.leaveDays,
+        online: true,
       }
     }
     if (assigneeId) {
@@ -117,6 +128,8 @@ export function useEmailProfiles(emails: string[]) {
           gender: 'male',
           outfit: defaultOutfit,
           plan: friend.plan,
+          leaveDays: {},
+          online: false,
         }
       }
     }
@@ -127,6 +140,8 @@ export function useEmailProfiles(emails: string[]) {
       gender: 'male',
       outfit: defaultOutfit,
       plan: 'member',
+      leaveDays: {},
+      online: false,
     }
   }
 

@@ -14,6 +14,7 @@ import { useLocale } from './locale'
 import { getRoomPeopleLimit, useLocalWorkspace } from './localWorkspace'
 import { useAuth } from './authContext'
 import { useEmailProfiles } from './useEmailNicknames'
+import { checkActionRateLimit, sanitizeEmailInput } from './lib/security'
 import type { RoomInvite } from './lib/firebase/roomInvites'
 
 type Room = ReturnType<typeof useLocalWorkspace>['data']['rooms'][number]
@@ -63,8 +64,19 @@ export default function RoomInviteModal({
   }, [user?.uid, configured, room.id])
 
   const inviteByEmail = async (rawEmail: string, fromFriendList = false) => {
-    const clean = rawEmail.trim().toLowerCase()
+    const clean = sanitizeEmailInput(rawEmail)
     setFeedback(null)
+    const gate = checkActionRateLimit('room:invite', 10, 60_000)
+    if (!gate.allowed) {
+      setFeedback({
+        type: 'error',
+        text: l(
+          `ส่งคำเชิญถี่เกินไป กรุณารอ ${gate.retryAfterSec} วินาที`,
+          `Too many invites. Please wait ${gate.retryAfterSec}s.`,
+        ),
+      })
+      return
+    }
     if (!clean || !clean.includes('@')) {
       setFeedback({
         type: 'error',

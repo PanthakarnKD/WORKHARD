@@ -28,6 +28,7 @@ type AuthContextValue = {
   ) => Promise<AuthUser>
   loginGoogle: () => Promise<AuthUser>
   resendVerification: (locale?: string) => Promise<void>
+  resetPassword: (email: string, locale?: string) => Promise<void>
   refreshUser: () => Promise<AuthUser | null>
   signOut: () => Promise<void>
 }
@@ -46,6 +47,9 @@ const defaultValue: AuthContextValue = {
     throw new Error('auth/not-configured')
   },
   resendVerification: async () => {
+    throw new Error('auth/not-configured')
+  },
+  resetPassword: async () => {
     throw new Error('auth/not-configured')
   },
   refreshUser: async () => null,
@@ -127,6 +131,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     resendVerification: async (locale) => {
       const { resendVerificationEmail } = await import('./lib/firebase/auth')
       await resendVerificationEmail(locale)
+    },
+    resetPassword: async (email, locale) => {
+      const { sendResetPasswordEmail } = await import('./lib/firebase/auth')
+      await sendResetPasswordEmail(email, locale)
     },
     refreshUser: async () => {
       const { reloadCurrentUser } = await import('./lib/firebase/auth')

@@ -1,5 +1,27 @@
-import { useEffect, useRef, useState } from 'react'
-import { ArrowDown, ArrowUp, Pencil, Plus, Trash2 } from 'lucide-react'
+import {
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type DragEvent,
+} from 'react'
+import {
+  ArrowLeft,
+  ArrowRight,
+  CalendarDays,
+  ChevronLeft,
+  ChevronRight,
+  FolderKanban,
+  GripVertical,
+  Layers3,
+  Mail,
+  Pencil,
+  Plus,
+  Search,
+  Sparkles,
+  Trash2,
+  UserRound,
+} from 'lucide-react'
 import Modal from './Modal'
 import RoomProcessCard from './RoomProcessCard'
 import ProjectCelebration from './ProjectCelebration'
@@ -31,12 +53,17 @@ export default function RoomProjects({
   projects,
   people,
   historyOpen,
+  canManage = true,
   onChange,
 }: {
   projects: RoomProject[]
   people: Person[]
   historyOpen: boolean
-  onChange: (projects: RoomScene['projects']) => void
+  canManage?: boolean
+  onChange: (
+    projects: RoomScene['projects'],
+    changedProject?: RoomProject,
+  ) => void
 }) {
   const { l } = useTrackingText()
   const [editing, setEditing] = useState<RoomProject | 'new' | null>(null)
@@ -66,9 +93,11 @@ export default function RoomProjects({
             )}
           </p>
         </div>
-        <button className="primary-action" onClick={() => setEditing('new')}>
-          <Plus size={17} /> {l('สร้างโปรเจกต์', 'Create project')}
-        </button>
+        {canManage && (
+          <button className="primary-action" onClick={() => setEditing('new')}>
+            <Plus size={17} /> {l('สร้างโปรเจกต์', 'Create project')}
+          </button>
+        )}
       </div>
       <section
         id="room-project-history"
@@ -114,39 +143,56 @@ export default function RoomProjects({
           ? Math.floor((completed / project.processes.length) * 100)
           : 0
         return (
-          <article className="room-project-card" key={project.id}>
-            <div className="section-heading">
-              <div>
-                <h3>{project.name}</h3>
-                {project.description && <p>{project.description}</p>}
+          <article className="room-project-card is-polished" key={project.id}>
+            <div className="proj-card-head">
+              <div className="proj-card-title-group">
+                <span className="proj-card-icon" aria-hidden="true">
+                  <FolderKanban size={20} />
+                </span>
+                <div>
+                  <h3>{project.name}</h3>
+                  {project.description && (
+                    <p className="proj-card-desc">{project.description}</p>
+                  )}
+                </div>
               </div>
-              <button
-                className="icon-button"
-                aria-label={
-                  l('แก้ไขโปรเจกต์', 'Edit project') + ' ' + project.name
-                }
-                onClick={() => setEditing(project)}
+              <div className="proj-card-head-right">
+                {project.dueDate && (
+                  <span className="proj-card-due-pill">
+                    <CalendarDays size={13} aria-hidden="true" />
+                    {l('กำหนดส่ง', 'Due')}: <b>{project.dueDate}</b>
+                  </span>
+                )}
+                {canManage && (
+                  <button
+                    className="icon-button proj-card-edit-btn"
+                    aria-label={
+                      l('แก้ไขโปรเจกต์', 'Edit project') + ' ' + project.name
+                    }
+                    onClick={() => setEditing(project)}
+                  >
+                    <Pencil size={15} />
+                  </button>
+                )}
+              </div>
+            </div>
+            <div className="proj-progress-row">
+              <div className="project-progress is-polished">
+                <span style={{ width: percent + '%' }} />
+              </div>
+              <span
+                className={`proj-progress-pill ${percent === 100 ? 'is-complete' : ''}`}
               >
-                <Pencil size={16} />
-              </button>
+                {completed}/{project.processes.length} · {percent}%
+              </span>
             </div>
-            {project.dueDate && (
-              <small>
-                {l('กำหนดส่ง', 'Due')}: {project.dueDate}
-              </small>
-            )}
-            <div className="project-progress">
-              <span style={{ width: percent + '%' }} />
-            </div>
-            <small>
-              {completed}/{project.processes.length} · {percent}%
-            </small>
             {project.processes.length > 0 &&
               completed === project.processes.length && (
                 <button
                   className="project-complete-button"
                   onClick={() => setCelebrating(project.id)}
                 >
+                  <Sparkles size={15} aria-hidden="true" />
                   {l('โปรเจกต์สำเร็จ', 'Project complete')}
                 </button>
               )}
@@ -168,20 +214,20 @@ export default function RoomProjects({
                     process.assigneeName,
                     process.assigneeId,
                   )}
-                  onChange={(next) =>
+                  onChange={(next) => {
+                    const updatedProject: RoomProject = {
+                      ...project,
+                      processes: project.processes.map((p) =>
+                        p.id === next.id ? next : p,
+                      ),
+                    }
                     onChange(
                       projects.map((item) =>
-                        item.id === project.id
-                          ? {
-                            ...item,
-                            processes: item.processes.map((p) =>
-                              p.id === next.id ? next : p,
-                            ),
-                          }
-                          : item,
+                        item.id === project.id ? updatedProject : item,
                       ),
+                      updatedProject,
                     )
-                  }
+                  }}
                 />
               ))}
             </div>
@@ -205,12 +251,13 @@ export default function RoomProjects({
               !celebration.processes.every((p) => p.completed)
             )
               return
+            const archived: RoomProject = {
+              ...celebration,
+              archivedAt: new Date().toISOString(),
+            }
             onChange(
-              projects.map((p) =>
-                p.id === celebration.id
-                  ? { ...p, archivedAt: new Date().toISOString() }
-                  : p,
-              ),
+              projects.map((p) => (p.id === celebration.id ? archived : p)),
+              archived,
             )
             setCelebrating(null)
           }}
@@ -226,12 +273,121 @@ export default function RoomProjects({
               editing === 'new'
                 ? [...projects, project]
                 : projects.map((p) => (p.id === project.id ? project : p)),
+              project,
             )
             setEditing(null)
           }}
         />
       )}
     </section>
+  )
+}
+
+const STEP_THEMES = [
+  'blue',
+  'emerald',
+  'amber',
+  'violet',
+  'rose',
+  'cyan',
+] as const
+
+function InlineDateCalendar({
+  value,
+  onChange,
+}: {
+  value: string
+  onChange: (next: string) => void
+}) {
+  const { l } = useTrackingText()
+  const today = localDate()
+  const [month, setMonth] = useState(() => {
+    const base = /^\d{4}-\d{2}-\d{2}$/.test(value)
+      ? new Date(`${value}T00:00:00`)
+      : new Date()
+    return new Date(base.getFullYear(), base.getMonth(), 1)
+  })
+  const year = month.getFullYear()
+  const monthIndex = month.getMonth()
+  const leadingBlanks = (new Date(year, monthIndex, 1).getDay() + 6) % 7
+  const daysInMonth = new Date(year, monthIndex + 1, 0).getDate()
+  // Always reserve 6 weeks (42 cells) so height never jumps when switching months.
+  const trailingBlanks = Math.max(0, 42 - leadingBlanks - daysInMonth)
+  const weekdays = ['จ', 'อ', 'พ', 'พฤ', 'ศ', 'ส', 'อา']
+  const formatKey = (day: number) =>
+    `${year}-${String(monthIndex + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`
+
+  return (
+    <div className="proj-inline-cal">
+      <div className="proj-inline-cal-head">
+        <span className="proj-inline-cal-title">
+          <CalendarDays size={15} aria-hidden="true" />
+          {month.toLocaleDateString('th-TH', {
+            month: 'long',
+            year: 'numeric',
+          })}
+        </span>
+        <div className="proj-inline-cal-nav">
+          <button
+            type="button"
+            aria-label={l('เดือนก่อนหน้า', 'Previous month')}
+            onClick={() => setMonth(new Date(year, monthIndex - 1, 1))}
+          >
+            <ChevronLeft size={14} />
+          </button>
+          <button
+            type="button"
+            aria-label={l('เดือนถัดไป', 'Next month')}
+            onClick={() => setMonth(new Date(year, monthIndex + 1, 1))}
+          >
+            <ChevronRight size={14} />
+          </button>
+        </div>
+      </div>
+      <div className="proj-inline-cal-grid">
+        {weekdays.map((wd) => (
+          <span className="proj-inline-cal-wd" key={wd}>
+            {wd}
+          </span>
+        ))}
+        {Array.from({ length: leadingBlanks }, (_, i) => (
+          <span key={`pb-${i}`} />
+        ))}
+        {Array.from({ length: daysInMonth }, (_, i) => {
+          const day = i + 1
+          const key = formatKey(day)
+          return (
+            <button
+              key={key}
+              type="button"
+              className={`proj-inline-cal-day ${key === today ? 'is-today' : ''} ${key === value ? 'is-selected' : ''}`}
+              aria-pressed={key === value}
+              aria-label={key}
+              onClick={() => onChange(key)}
+            >
+              {day}
+            </button>
+          )
+        })}
+        {Array.from({ length: trailingBlanks }, (_, i) => (
+          <span key={`pt-${i}`} aria-hidden="true" />
+        ))}
+      </div>
+      <div className="proj-inline-cal-foot">
+        <small>
+          {value
+            ? `${l('เลือกแล้ว', 'Selected')}: ${value}`
+            : l('ยังไม่ระบุกำหนดส่ง', 'No due date set')}
+        </small>
+        <button
+          type="button"
+          className={`proj-no-due-btn ${!value ? 'is-active' : ''}`}
+          onClick={() => onChange('')}
+        >
+          {l('ไม่มีกำหนดส่ง', 'No due date')}
+        </button>
+      </div>
+    </div>
   )
 }
 
@@ -256,7 +412,54 @@ function ProjectEditor({
   )
   const [error, setError] = useState('')
   const [lookupStatus, setLookupStatus] = useState<Record<string, string>>({})
+  const [inviteChecked, setInviteChecked] = useState<Record<string, boolean>>(
+    () => {
+      const initial: Record<string, boolean> = {}
+      for (const p of project?.processes ?? []) {
+        if (!p.assigneeId && p.assigneeEmail) initial[p.id] = true
+      }
+      return initial
+    },
+  )
+  const [dragIndex, setDragIndex] = useState<number | null>(null)
+  const [dragOverIndex, setDragOverIndex] = useState<number | null>(null)
   const board = useRef<HTMLDivElement>(null)
+  const cardRefs = useRef<Map<string, HTMLElement>>(new Map())
+  const prevPositions = useRef<Map<string, number> | null>(null)
+  const savedScrollLeft = useRef<number | null>(null)
+
+  const capturePositions = () => {
+    savedScrollLeft.current = board.current?.scrollLeft ?? null
+    const map = new Map<string, number>()
+    cardRefs.current.forEach((el, id) => {
+      map.set(id, el.getBoundingClientRect().left)
+    })
+    prevPositions.current = map
+  }
+
+  useLayoutEffect(() => {
+    const prev = prevPositions.current
+    if (!prev) return
+    prevPositions.current = null
+    if (board.current && savedScrollLeft.current !== null) {
+      board.current.scrollLeft = savedScrollLeft.current
+      savedScrollLeft.current = null
+    }
+    cardRefs.current.forEach((el, id) => {
+      const oldLeft = prev.get(id)
+      if (oldLeft === undefined) return
+      const newLeft = el.getBoundingClientRect().left
+      const dx = oldLeft - newLeft
+      if (Math.abs(dx) < 1) return
+      el.style.transition = 'none'
+      el.style.transform = `translateX(${dx}px)`
+      requestAnimationFrame(() => {
+        el.style.transition = 'transform 280ms cubic-bezier(0.22, 1, 0.36, 1)'
+        el.style.transform = 'translateX(0)'
+      })
+    })
+  }, [processes])
+
   const lookupEmail = async (processId: string, rawEmail: string) => {
     const email = rawEmail.trim().toLowerCase()
     if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
@@ -299,8 +502,8 @@ function ProjectEditor({
         setLookupStatus((prev) => ({
           ...prev,
           [processId]: l(
-            'ยังไม่พบอีเมลนี้ในระบบ (กรอกชื่อเล่นชั่วคราวได้)',
-            'Email not registered yet (you can enter a display name)',
+            'ยังไม่พบอีเมลนี้ในระบบ',
+            'Email not registered yet',
           ),
         }))
       }
@@ -315,14 +518,26 @@ function ProjectEditor({
     setProcesses((items) =>
       items.map((p) => (p.id === id ? { ...p, ...change } : p)),
     )
-  const move = (index: number, delta: number) =>
+  const move = (index: number, delta: number) => {
+    const target = index + delta
+    if (target < 0 || target >= processes.length) return
+    capturePositions()
     setProcesses((items) => {
-      const target = index + delta
-      if (target < 0 || target >= items.length) return items
       const next = [...items]
         ;[next[index], next[target]] = [next[target], next[index]]
       return next
     })
+  }
+  const reorder = (fromIdx: number, toIdx: number) => {
+    if (fromIdx === toIdx || fromIdx < 0 || toIdx < 0) return
+    capturePositions()
+    setProcesses((items) => {
+      const next = [...items]
+      const [moved] = next.splice(fromIdx, 1)
+      next.splice(toIdx, 0, moved)
+      return next
+    })
+  }
   return (
     <Modal
       title={
@@ -331,15 +546,35 @@ function ProjectEditor({
           : l('สร้างโปรเจกต์', 'Create project')
       }
       onClose={onClose}
+      hideClose
+      headerActions={
+        <div className="form-actions project-editor-top-actions">
+          <button type="button" onClick={onClose}>
+            {l('ยกเลิก', 'Cancel')}
+          </button>
+          <button
+            className="primary-action"
+            type="submit"
+            form="project-editor-form"
+          >
+            {l('บันทึก', 'Save')}
+          </button>
+        </div>
+      }
     >
       <form
+        id="project-editor-form"
         className="project-editor"
         onSubmit={(event) => {
           event.preventDefault()
           if (
             !name.trim() ||
             !processes.length ||
-            processes.some((p) => !p.name.trim() || !p.assigneeName.trim())
+            processes.some(
+              (p) =>
+                !p.name.trim() ||
+                (!p.assigneeName.trim() && !p.assigneeEmail.trim()),
+            )
           ) {
             setError(
               l(
@@ -359,7 +594,8 @@ function ProjectEditor({
             processes: processes.map((p) => ({
               ...p,
               name: p.name.trim(),
-              assigneeName: p.assigneeName.trim(),
+              assigneeName:
+                p.assigneeName.trim() || p.assigneeEmail.trim().split('@')[0] || '',
               assigneeEmail: p.assigneeEmail.trim().toLowerCase(),
               originalDue: project?.processes.some((old) => old.id === p.id)
                 ? p.originalDue
@@ -368,217 +604,365 @@ function ProjectEditor({
           })
         }}
       >
-        <label>
-          {l('ชื่อโปรเจกต์', 'Project name')}
-          <input
-            required
-            maxLength={120}
-            value={name}
-            onChange={(e) => setName(e.target.value)}
-            placeholder="New Product"
-          />
-        </label>
-        <label>
-          {l('รายละเอียด', 'Description')}
-          <textarea
-            value={description}
-            onChange={(e) => setDescription(e.target.value)}
-          />
-        </label>
-        <label>
-          {l('กำหนดส่ง', 'Due date')}
-          <input
-            type="date"
-            value={dueDate}
-            onChange={(e) => setDueDate(e.target.value)}
-          />
-        </label>
-        <h3>{l('ขั้นตอนการทำงาน', 'Work processes')}</h3>
-        <div className="process-editor-board" ref={board}>
-          {processes.map((process, index) => (
-            <fieldset className="project-process-editor" key={process.id}>
-              <legend>
-                {l('ขั้นตอน', 'Process')} {index + 1}
-              </legend>
-              <label>
-                {l('ชื่อขั้นตอน', 'Process name')}
-                <input
-                  required
-                  value={process.name}
-                  onChange={(e) => update(process.id, { name: e.target.value })}
-                  placeholder="Design / Casting / CNC"
-                />
-              </label>
-              <label>
-                {l('ผู้รับผิดชอบ', 'Assignee')}
-                <select
-                  value={
-                    process.assigneeId ||
-                    (process.assigneeName || process.assigneeEmail
-                      ? 'external'
-                      : '')
-                  }
-                  onChange={(e) => {
-                    const person = people.find((p) => p.id === e.target.value)
-                    if (e.target.value === 'external') {
-                      update(process.id, {
-                        assigneeId: '',
-                        assigneeName: ' ',
-                        assigneeEmail: '',
-                      })
-                      return
-                    }
-                    update(process.id, {
-                      assigneeId: person?.id ?? '',
-                      assigneeName: person?.name ?? '',
-                      assigneeEmail: person?.email ?? '',
-                    })
-                  }}
-                >
-                  <option value="">
-                    {l('เลือกผู้รับผิดชอบ', 'Select assignee')}
-                  </option>
-                  {people.map((p) => (
-                    <option value={p.id} key={p.id}>
-                      {p.name}
-                      {p.email ? ` (${p.email})` : ''}
-                    </option>
-                  ))}
-                  <option value="external">
-                    {l('ระบุด้วย Email / พิมพ์ชื่อเอง', 'Assign by email / name')}
-                  </option>
-                </select>
-              </label>
-              {!process.assigneeId &&
-                (process.assigneeName !== '' ||
-                  process.assigneeEmail !== '') && (
-                  <>
-                    <label>
-                      {l('อีเมลผู้รับผิดชอบ', 'Assignee email')}
-                      <div style={{ display: 'flex', gap: 6 }}>
-                        <input
-                          type="email"
-                          placeholder="friend@example.com"
-                          value={process.assigneeEmail}
-                          onChange={(e) =>
-                            update(process.id, {
-                              assigneeEmail: e.target.value,
-                            })
-                          }
-                        />
-                        <button
-                          type="button"
-                          onClick={() =>
-                            void lookupEmail(process.id, process.assigneeEmail)
-                          }
-                        >
-                          {l('ดึงชื่อเล่น', 'Lookup')}
-                        </button>
-                      </div>
-                    </label>
-                    {lookupStatus[process.id] && (
-                      <small>{lookupStatus[process.id]}</small>
-                    )}
-                    <label>
-                      {l('ชื่อเล่นผู้รับผิดชอบ', 'Assignee nickname')}
-                      <input
-                        required
-                        value={
-                          process.assigneeName === ' '
-                            ? ''
-                            : process.assigneeName
-                        }
-                        onChange={(e) =>
-                          update(process.id, {
-                            assigneeName: e.target.value || ' ',
-                          })
-                        }
-                      />
-                    </label>
-                  </>
-                )}
-              <label>
-                {l('กำหนดส่งของขั้นตอน', 'Process due date')}
-                <input
-                  type="date"
-                  value={process.dueDate}
-                  disabled={
-                    project?.processes.some((p) => p.id === process.id) ?? false
-                  }
-                  onChange={(e) =>
-                    update(process.id, { dueDate: e.target.value })
-                  }
-                />
-              </label>
-              {project?.processes.some((p) => p.id === process.id) ? (
-                <small>
-                  {l(
-                    'เปลี่ยนกำหนดส่งได้จากการ์ดขั้นตอน',
-                    'Change the deadline from the process card',
-                  )}
-                </small>
-              ) : (
-                <button
-                  type="button"
-                  onClick={() => update(process.id, { dueDate: '' })}
-                >
-                  {l('ไม่มีกำหนดส่ง', 'No due date')}
-                </button>
-              )}
-              <div className="project-editor-actions">
-                <button
-                  type="button"
-                  aria-label={l('เลื่อนขึ้น', 'Move up')}
-                  disabled={index === 0}
-                  onClick={() => move(index, -1)}
-                >
-                  <ArrowUp size={16} />
-                </button>
-                <button
-                  type="button"
-                  aria-label={l('เลื่อนลง', 'Move down')}
-                  disabled={index === processes.length - 1}
-                  onClick={() => move(index, 1)}
-                >
-                  <ArrowDown size={16} />
-                </button>
-                <button
-                  type="button"
-                  aria-label={l('ลบขั้นตอน', 'Remove process')}
-                  disabled={processes.length === 1}
-                  onClick={() =>
-                    setProcesses(processes.filter((p) => p.id !== process.id))
-                  }
-                >
-                  <Trash2 size={16} />
-                </button>
-              </div>
-            </fieldset>
-          ))}
-        </div>
-        <button
-          type="button"
-          onClick={() => {
-            setProcesses((items) => [...items, newProcess()])
-            requestAnimationFrame(() => {
-              if (board.current)
-                board.current.scrollLeft = board.current.scrollWidth
-            })
-          }}
-        >
-          <Plus size={16} /> {l('เพิ่มขั้นตอน', 'Add process')}
-        </button>
         {error && (
-          <p role="alert" className="form-error">
+          <p role="alert" className="form-error project-editor-error">
             {error}
           </p>
         )}
-        <div className="form-actions">
-          <button type="button" onClick={onClose}>
-            {l('ยกเลิก', 'Cancel')}
-          </button>
-          <button className="primary-action">{l('บันทึก', 'Save')}</button>
+
+        <div className="project-meta-split">
+          <div className="project-meta-fields">
+            <label>
+              {l('ชื่อโปรเจกต์', 'Project name')}
+              <input
+                required
+                maxLength={120}
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+                placeholder="New Product"
+              />
+            </label>
+            <label>
+              {l('รายละเอียด', 'Description')}
+              <textarea
+                rows={4}
+                value={description}
+                onChange={(e) => setDescription(e.target.value)}
+                placeholder={l(
+                  'รายละเอียดสั้นๆ ของโปรเจกต์นี้...',
+                  'Brief description of this project...',
+                )}
+              />
+            </label>
+          </div>
+          <div className="project-meta-cal">
+            <span className="project-meta-cal-label">
+              {l('กำหนดส่งโปรเจกต์', 'Project due date')}
+            </span>
+            <InlineDateCalendar value={dueDate} onChange={setDueDate} />
+          </div>
         </div>
+
+        <section className="process-editor-section">
+          <div className="process-editor-head-row">
+            <h3>
+              <Layers3 size={17} aria-hidden="true" />
+              {l('ขั้นตอนการทำงาน', 'Work processes')} ({processes.length})
+            </h3>
+          </div>
+
+          <div className="process-editor-board" ref={board}>
+          {processes.map((process, index) => {
+            const theme = STEP_THEMES[index % STEP_THEMES.length]
+            const isExternal =
+              !process.assigneeId &&
+              (process.assigneeName !== '' || process.assigneeEmail !== '')
+            const useEmailInvite = Boolean(inviteChecked[process.id])
+
+            return (
+              <fieldset
+                className={`project-process-editor step-theme-${theme} ${dragIndex === index ? 'is-dragging' : ''} ${dragOverIndex === index && dragIndex !== index ? 'is-drag-over' : ''}`}
+                key={process.id}
+                ref={(el) => {
+                  if (el) cardRefs.current.set(process.id, el)
+                  else cardRefs.current.delete(process.id)
+                }}
+                onDragOver={(e: DragEvent) => {
+                  e.preventDefault()
+                  if (dragOverIndex !== index) setDragOverIndex(index)
+                }}
+                onDragLeave={() => {
+                  if (dragOverIndex === index) setDragOverIndex(null)
+                }}
+                onDrop={(e: DragEvent) => {
+                  e.preventDefault()
+                  if (dragIndex !== null && dragIndex !== index) {
+                    reorder(dragIndex, index)
+                  }
+                  setDragIndex(null)
+                  setDragOverIndex(null)
+                }}
+              >
+                <div
+                  className="step-card-header"
+                  draggable
+                  title={l('ลากเพื่อสลับลำดับ', 'Drag to reorder')}
+                  onDragStart={(e: DragEvent) => {
+                    setDragIndex(index)
+                    e.dataTransfer.effectAllowed = 'move'
+                    e.dataTransfer.setData('text/plain', String(index))
+                    // Show the entire card floating under the cursor while dragging.
+                    const cardEl = cardRefs.current.get(process.id)
+                    if (cardEl && e.dataTransfer.setDragImage) {
+                      const rect = cardEl.getBoundingClientRect()
+                      e.dataTransfer.setDragImage(
+                        cardEl,
+                        Math.max(0, e.clientX - rect.left),
+                        Math.max(0, e.clientY - rect.top),
+                      )
+                    }
+                  }}
+                  onDragEnd={() => {
+                    setDragIndex(null)
+                    setDragOverIndex(null)
+                  }}
+                >
+                  <GripVertical size={16} aria-hidden="true" />
+                  <span className="step-card-badge">
+                    {l('ขั้นตอน', 'Process')} {index + 1}
+                  </span>
+                </div>
+
+                <label>
+                  {l('ชื่อขั้นตอน', 'Process name')}
+                  <input
+                    required
+                    value={process.name}
+                    onChange={(e) =>
+                      update(process.id, { name: e.target.value })
+                    }
+                    placeholder="Design / Casting / CNC"
+                  />
+                </label>
+
+                <div className="step-assignee-slot">
+                  <label>
+                    <span className="step-field-label">
+                      <UserRound size={13} aria-hidden="true" />
+                      {l('ผู้รับผิดชอบ', 'Assignee')}
+                    </span>
+                    <select
+                      value={
+                        process.assigneeId || (isExternal ? 'external' : '')
+                      }
+                      onChange={(e) => {
+                        const person = people.find(
+                          (p) => p.id === e.target.value,
+                        )
+                        if (e.target.value === 'external') {
+                          update(process.id, {
+                            assigneeId: '',
+                            assigneeName: ' ',
+                            assigneeEmail: '',
+                          })
+                          setInviteChecked((prev) => ({
+                            ...prev,
+                            [process.id]: false,
+                          }))
+                          return
+                        }
+                        update(process.id, {
+                          assigneeId: person?.id ?? '',
+                          assigneeName: person?.name ?? '',
+                          assigneeEmail: person?.email ?? '',
+                        })
+                        setInviteChecked((prev) => ({
+                          ...prev,
+                          [process.id]: false,
+                        }))
+                      }}
+                    >
+                      <option value="">
+                        {l('เลือกผู้รับผิดชอบ', 'Select assignee')}
+                      </option>
+                      {people.map((p) => (
+                        <option value={p.id} key={p.id}>
+                          {p.name}
+                          {p.email ? ` (${p.email})` : ''}
+                        </option>
+                      ))}
+                      <option value="external">
+                        {l(
+                          'ระบุด้วย Email / พิมพ์ชื่อเอง',
+                          'Assign by email / name',
+                        )}
+                      </option>
+                    </select>
+                  </label>
+
+                  {isExternal && (
+                    <div className="step-custom-assignee">
+                      <div className="step-nickname-row">
+                        <input
+                          className={useEmailInvite ? 'is-greyed' : ''}
+                          disabled={useEmailInvite}
+                          required={!useEmailInvite}
+                          placeholder={l(
+                            'ชื่อเล่นผู้รับผิดชอบ',
+                            'Assignee nickname',
+                          )}
+                          aria-label={l(
+                            'ชื่อเล่นผู้รับผิดชอบ',
+                            'Assignee nickname',
+                          )}
+                          value={
+                            process.assigneeName === ' '
+                              ? ''
+                              : process.assigneeName
+                          }
+                          onChange={(e) =>
+                            update(process.id, {
+                              assigneeName: e.target.value || ' ',
+                            })
+                          }
+                        />
+                        <label className="step-invite-check">
+                          <input
+                            type="checkbox"
+                            checked={useEmailInvite}
+                            onChange={(e) => {
+                              const checked = e.target.checked
+                              setInviteChecked((prev) => ({
+                                ...prev,
+                                [process.id]: checked,
+                              }))
+                              if (!checked) {
+                                update(process.id, { assigneeEmail: '' })
+                                setLookupStatus((prev) => ({
+                                  ...prev,
+                                  [process.id]: '',
+                                }))
+                              }
+                            }}
+                          />
+                          <span>{l('เชิญด้วยเมล', 'Invite email')}</span>
+                        </label>
+                      </div>
+
+                      {useEmailInvite && (
+                        <div className="step-email-invite-box">
+                          <div className="step-email-row">
+                            <Mail size={14} aria-hidden="true" />
+                            <input
+                              type="email"
+                              placeholder="friend@example.com"
+                              aria-label={l(
+                                'อีเมลผู้รับผิดชอบ',
+                                'Assignee email',
+                              )}
+                              value={process.assigneeEmail}
+                              onChange={(e) =>
+                                update(process.id, {
+                                  assigneeEmail: e.target.value,
+                                })
+                              }
+                            />
+                            <button
+                              type="button"
+                              className="step-lookup-btn"
+                              aria-label={l('ดึงชื่อเล่น', 'Lookup')}
+                              onClick={() =>
+                                void lookupEmail(
+                                  process.id,
+                                  process.assigneeEmail,
+                                )
+                              }
+                            >
+                              <Search size={13} aria-hidden="true" />
+                            </button>
+                          </div>
+                          {lookupStatus[process.id] && (
+                            <small className="step-lookup-status">
+                              {lookupStatus[process.id]}
+                            </small>
+                          )}
+                        </div>
+                      )}
+                    </div>
+                  )}
+                </div>
+
+                <div className="step-due-group">
+                  <label>
+                    <span className="step-field-label">
+                      <CalendarDays size={13} aria-hidden="true" />
+                      {l('กำหนดส่งของขั้นตอน', 'Process due date')}
+                    </span>
+                    <input
+                      type="date"
+                      value={process.dueDate}
+                      disabled={
+                        project?.processes.some((p) => p.id === process.id) ??
+                        false
+                      }
+                      onChange={(e) =>
+                        update(process.id, { dueDate: e.target.value })
+                      }
+                    />
+                  </label>
+                  {project?.processes.some((p) => p.id === process.id) ? (
+                    <small className="step-hint-text">
+                      {l(
+                        'เปลี่ยนกำหนดส่งได้จากการ์ดขั้นตอน',
+                        'Change the deadline from the process card',
+                      )}
+                    </small>
+                  ) : (
+                    <button
+                      type="button"
+                      className={`step-clear-due-btn ${!process.dueDate ? 'is-active' : ''}`}
+                      aria-pressed={!process.dueDate}
+                      onClick={() => update(process.id, { dueDate: '' })}
+                    >
+                      {l('ไม่มีกำหนดส่ง', 'No due date')}
+                    </button>
+                  )}
+                </div>
+
+                <div className="project-editor-actions">
+                  <button
+                    type="button"
+                    className="step-nav-btn"
+                    aria-label={l('เลื่อนซ้าย', 'Move left')}
+                    disabled={index === 0}
+                    onClick={() => move(index, -1)}
+                  >
+                    <ArrowLeft size={16} />
+                  </button>
+                  <button
+                    type="button"
+                    className="step-del-btn"
+                    aria-label={l('ลบขั้นตอน', 'Remove process')}
+                    disabled={processes.length === 1}
+                    onClick={() =>
+                      setProcesses(processes.filter((p) => p.id !== process.id))
+                    }
+                  >
+                    <Trash2 size={16} />
+                  </button>
+                  <button
+                    type="button"
+                    className="step-nav-btn"
+                    aria-label={l('เลื่อนขวา', 'Move right')}
+                    disabled={index === processes.length - 1}
+                    onClick={() => move(index, 1)}
+                  >
+                    <ArrowRight size={16} />
+                  </button>
+                </div>
+              </fieldset>
+            )
+          })}
+          <button
+            type="button"
+            className="step-ghost-add-card"
+            onClick={() => {
+              setProcesses((items) => [...items, newProcess()])
+              requestAnimationFrame(() => {
+                if (board.current)
+                  board.current.scrollLeft = board.current.scrollWidth
+              })
+            }}
+          >
+            <span className="step-ghost-add-inner">
+              <span className="step-ghost-plus" aria-hidden="true">
+                <Plus size={22} />
+              </span>
+              <strong>{l('เพิ่มขั้นตอน', 'Add process')}</strong>
+            </span>
+          </button>
+          </div>
+        </section>
       </form>
     </Modal>
   )

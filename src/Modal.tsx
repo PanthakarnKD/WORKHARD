@@ -7,11 +7,15 @@ export default function Modal({
   title,
   onClose,
   wide = false,
+  hideClose = false,
+  headerActions,
   children,
 }: {
   title: string
   onClose: () => void
   wide?: boolean
+  hideClose?: boolean
+  headerActions?: ReactNode
   children: ReactNode
 }) {
   const ref = useRef<HTMLDivElement>(null)
@@ -65,13 +69,18 @@ export default function Modal({
       >
         <div className="modal-heading">
           <h2>{title}</h2>
-          <button
-            className="icon-button"
-            onClick={onClose}
-            aria-label={t('cancel')}
-          >
-            <X size={18} />
-          </button>
+          {headerActions && (
+            <div className="modal-header-actions">{headerActions}</div>
+          )}
+          {!hideClose && (
+            <button
+              className="icon-button"
+              onClick={onClose}
+              aria-label={t('cancel')}
+            >
+              <X size={18} />
+            </button>
+          )}
         </div>
         {children}
       </div>

@@ -5,13 +5,11 @@ import type { DocumentSnapshot } from 'firebase/firestore'
 import { useLocalWorkspace } from '../localWorkspace'
 import { useAuth } from '../authContext'
 import { useLocale } from '../locale'
-import { TaskEditor } from './Editors'
-import Overview from './Overview'
+import { PersonalTaskCreator, PersonalTaskList } from './PersonalTaskUI'
 import TaskDetail from './TaskDetail'
-import { createTask, listTasks } from './service'
+import { createTask, listTasks, updateTask } from './service'
 import { personalTaskLimits } from './personalLimits'
 import { useTrackingText } from './ui'
-import { useBusinessCalendar } from './calendar'
 
 export default function TrackingPage() {
   const { taskId } = useParams()
@@ -42,7 +40,6 @@ export default function TrackingPage() {
     <TaskList
       workspaceId={workspaceId}
       actor={actor}
-      people={people}
       plan={data.plan}
       signedIn={Boolean(user)}
       authNote={t('authRequiredTasks')}
@@ -52,21 +49,18 @@ export default function TrackingPage() {
 function TaskList({
   workspaceId,
   actor,
-  people,
   plan,
   signedIn,
   authNote,
 }: {
   workspaceId: string
   actor: { id: string; name: string }
-  people: { id: string; name: string }[]
   plan: 'member' | 'gold'
   signedIn: boolean
   authNote: string
 }) {
   const { l } = useTrackingText()
   const client = useQueryClient()
-  const calendar = useBusinessCalendar()
   const [editing, setEditing] = useState(false)
   const [now, setNow] = useState(Date.now)
   useEffect(() => {
@@ -125,31 +119,58 @@ function TaskList({
       )}
       {result.isSuccess && (
         <>
-          <details className="column-settings">
-            <summary>{l('ตั้งค่าวันทำการ', 'Working-day calendar')}</summary>
-            <div>
-              {[0, 1, 2, 3, 4, 5, 6].map((day) => (
-                <label key={day}>
-                  <input
-                    type="checkbox"
-                    checked={calendar.days.includes(day)}
-                    onChange={(e) =>
-                      calendar.update(
-                        e.target.checked
-                          ? [...calendar.days, day]
-                          : calendar.days.filter((d) => d !== day),
-                      )
-                    }
-                  />
-                  {new Intl.DateTimeFormat(undefined, {
-                    weekday: 'short',
-                    timeZone: 'UTC',
-                  }).format(new Date(Date.UTC(2024, 0, 7 + day)))}
-                </label>
-              ))}
-            </div>
-          </details>
-          <Overview tasks={tasks} now={now} />
+          <PersonalTaskList
+            tasks={tasks}
+            now={now}
+            onToggleProcess={async (task, processId, done) => {
+              await updateTask(
+                workspaceId,
+                task.id,
+                actor,
+                {
+                  type: 'process_status_changed',
+                  processId,
+                  text: done ? 'COMPLETED' : 'IN_PROGRESS',
+                },
+                (current, stamp) => {
+                  const nextProcesses = current.processes.map((p) =>
+                    p.id === processId
+                      ? {
+                        ...p,
+                        status: (done ? 'COMPLETED' : 'IN_PROGRESS') as
+                          | 'COMPLETED'
+                          | 'IN_PROGRESS',
+                        progress: done ? 100 : Math.min(p.progress, 90),
+                        statusHistory: [
+                          ...p.statusHistory,
+                          {
+                            status: (done ? 'COMPLETED' : 'IN_PROGRESS') as
+                              | 'COMPLETED'
+                              | 'IN_PROGRESS',
+                            at: stamp,
+                            actor,
+                          },
+                        ],
+                      }
+                      : p,
+                  )
+                  const allDone =
+                    nextProcesses.length > 0 &&
+                    nextProcesses.every((p) => p.status === 'COMPLETED')
+                  return {
+                    ...current,
+                    processes: nextProcesses,
+                    state: allDone ? 'CLOSED' : 'OPEN',
+                    closedAt: allDone ? stamp : null,
+                    updatedAt: stamp,
+                  }
+                },
+              )
+              await client.invalidateQueries({
+                queryKey: ['tracking-list', workspaceId],
+              })
+            }}
+          />
           {result.hasNextPage && (
             <div>
               <p>
@@ -169,9 +190,8 @@ function TaskList({
         </>
       )}
       {editing && (
-        <TaskEditor
+        <PersonalTaskCreator
           actor={actor}
-          people={people}
           onClose={() => setEditing(false)}
           onSave={async (task) => {
             await createTask(workspaceId, task, plan)

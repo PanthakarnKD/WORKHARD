@@ -11,6 +11,7 @@ import {
   Coins,
   Gift,
   NotebookPen,
+  Palmtree,
   Plus,
   Trash2,
 } from 'lucide-react'
@@ -34,8 +35,14 @@ export default function MiniCalendar({
   compact?: boolean
   onNavigate?: () => void
 }) {
-  const { data, addCalendarNote, removeCalendarNote, claimDailyReward } =
-    useLocalWorkspace()
+  const {
+    data,
+    addCalendarNote,
+    removeCalendarNote,
+    setLeaveDay,
+    removeLeaveDay,
+    claimDailyReward,
+  } = useLocalWorkspace()
   const { locale } = useLocale()
   const l = (th: string, en: string) => (locale === 'th' ? th : en)
   const today = localDate()
@@ -90,7 +97,8 @@ export default function MiniCalendar({
   const monthIndex = month.getMonth()
   const leadingBlanks = (new Date(year, monthIndex, 1).getDay() + 6) % 7
   const daysInMonth = new Date(year, monthIndex + 1, 0).getDate()
-  const trailingBlanks = (7 - ((leadingBlanks + daysInMonth) % 7)) % 7
+  // Always render 6 weeks (42 cells) so height stays fixed across all months.
+  const trailingBlanks = Math.max(0, 42 - leadingBlanks - daysInMonth)
   const weekdays =
     locale === 'th'
       ? ['จ', 'อ', 'พ', 'พฤ', 'ศ', 'ส', 'อา']
@@ -101,12 +109,14 @@ export default function MiniCalendar({
 
   const selectedTasks = tasksByDate.get(selected) ?? []
   const selectedNotes = data.calendarNotes[selected] ?? []
+  const selectedLeave = data.leaveDays[selected] ?? ''
   const monthPrefix = `${year}-${String(monthIndex + 1).padStart(2, '0')}-`
   const monthSummary = useMemo(() => {
     let done = 0
     let due = 0
     let overdue = 0
     let notes = 0
+    let leave = 0
     for (const [dateKey, items] of tasksByDate.entries()) {
       if (!dateKey.startsWith(monthPrefix)) continue
       for (const item of items) {
@@ -118,8 +128,11 @@ export default function MiniCalendar({
     for (const [dateKey, list] of Object.entries(data.calendarNotes)) {
       if (dateKey.startsWith(monthPrefix)) notes += list.length
     }
-    return { done, due, overdue, notes }
-  }, [tasksByDate, data.calendarNotes, monthPrefix, today])
+    for (const dateKey of Object.keys(data.leaveDays)) {
+      if (dateKey.startsWith(monthPrefix)) leave++
+    }
+    return { done, due, overdue, notes, leave }
+  }, [tasksByDate, data.calendarNotes, data.leaveDays, monthPrefix, today])
 
   const handleAddNote = (event: FormEvent) => {
     event.preventDefault()
@@ -254,13 +267,18 @@ export default function MiniCalendar({
                 (t) => !t.completed && key >= today,
               ).length
               const noteCount = data.calendarNotes[key]?.length ?? 0
+              const hasLeave = Boolean(data.leaveDays[key])
               const hasAny =
-                doneCount > 0 || dueCount > 0 || overdueCount > 0 || noteCount > 0
+                doneCount > 0 ||
+                dueCount > 0 ||
+                overdueCount > 0 ||
+                noteCount > 0 ||
+                hasLeave
               return (
                 <button
                   type="button"
                   key={key}
-                  className={`mini-cal-day ${colIndex >= 5 ? 'is-weekend' : ''} ${key === today ? 'is-today' : ''} ${key === selected ? 'is-selected' : ''}`}
+                  className={`mini-cal-day ${colIndex >= 5 ? 'is-weekend' : ''} ${key === today ? 'is-today' : ''} ${key === selected ? 'is-selected' : ''} ${hasLeave ? 'is-leave' : ''}`}
                   aria-pressed={key === selected}
                   aria-label={key}
                   onClick={() => setSelected(key)}
@@ -279,6 +297,9 @@ export default function MiniCalendar({
                       )}
                       {noteCount > 0 && (
                         <i className="dot-note" title={`${noteCount}`} />
+                      )}
+                      {hasLeave && (
+                        <i className="dot-leave" title={data.leaveDays[key]} />
                       )}
                     </span>
                   )}
@@ -314,6 +335,11 @@ export default function MiniCalendar({
               <NotebookPen size={13} aria-hidden="true" />
               {l('ประชุม', 'Notes')}
               {!compact && <b>{monthSummary.notes}</b>}
+            </span>
+            <span className="legend-chip purple">
+              <Palmtree size={13} aria-hidden="true" />
+              {l('วันลา', 'Leave')}
+              {!compact && <b>{monthSummary.leave}</b>}
             </span>
           </div>
         </div>
@@ -403,6 +429,43 @@ export default function MiniCalendar({
                 {!compact && <span>{l('เพิ่ม', 'Add')}</span>}
               </button>
             </form>
+          </div>
+
+          <div className="mini-cal-leave-box">
+            <div className="mini-cal-notes-label">
+              <Palmtree size={13} aria-hidden="true" />
+              <span>{l('วันลาส่วนตัว', 'Personal leave day')}</span>
+            </div>
+            {selectedLeave ? (
+              <div className="mini-cal-leave-active">
+                <span>{selectedLeave}</span>
+                <button
+                  type="button"
+                  className="mini-cal-note-del"
+                  aria-label={l('ลบวันลา', 'Remove leave day')}
+                  onClick={() => removeLeaveDay(selected)}
+                >
+                  <Trash2 size={13} />
+                </button>
+              </div>
+            ) : (
+              <div className="mini-cal-leave-picks">
+                {[
+                  { th: 'ลาพักร้อน', en: 'Vacation' },
+                  { th: 'ลากิจ', en: 'Personal leave' },
+                  { th: 'ลาป่วย', en: 'Sick leave' },
+                ].map((opt) => (
+                  <button
+                    key={opt.th}
+                    type="button"
+                    className="mini-cal-leave-chip"
+                    onClick={() => setLeaveDay(selected, opt.th)}
+                  >
+                    + {locale === 'th' ? opt.th : opt.en}
+                  </button>
+                ))}
+              </div>
+            )}
           </div>
         </aside>
       </div>

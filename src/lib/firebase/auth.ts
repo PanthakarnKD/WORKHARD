@@ -5,6 +5,7 @@ import {
   onAuthStateChanged,
   reload,
   sendEmailVerification,
+  sendPasswordResetEmail,
   signInWithEmailAndPassword,
   signInWithPopup,
   signOut as firebaseSignOut,
@@ -65,6 +66,14 @@ export async function resendVerificationEmail(locale?: string) {
   const auth = getWorkhardAuth(locale)
   if (!auth.currentUser) throw new Error('auth/no-current-user')
   await sendEmailVerification(auth.currentUser, verificationActionSettings())
+}
+
+export async function sendResetPasswordEmail(email: string, locale?: string) {
+  const auth = getWorkhardAuth(locale)
+  await sendPasswordResetEmail(auth, email.trim().toLowerCase(), {
+    url: `${window.location.origin}/welcome`,
+    handleCodeInApp: false,
+  })
 }
 
 export async function reloadCurrentUser() {

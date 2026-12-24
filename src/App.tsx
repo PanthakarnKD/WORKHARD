@@ -33,6 +33,7 @@ import { useLocale, type MessageKey } from './locale'
 import { useSidebarWidth } from './useSidebarWidth'
 import TeamPanel from './TeamPanel'
 import { useClickMotion } from './useClickMotion'
+import { usePointerLight } from './usePointerLight'
 import ProfileCard from './ProfileCard'
 import LocalWorkspacePage from './LocalWorkspacePage'
 import WelcomePage from './WelcomePage'
@@ -41,6 +42,8 @@ import HolidayNavIcon from './HolidayNavIcon'
 import { useLocalWorkspace } from './localWorkspace'
 import { useAuth } from './authContext'
 import MiniCalendar from './MiniCalendar'
+import NotificationBell from './NotificationBell'
+import LegalPage from './LegalPage'
 import { isAdminUid } from './lib/firebase/admin'
 
 const WorkspacePage = lazy(() => import('./WorkspacePage'))
@@ -127,8 +130,23 @@ export default function App() {
   const location = useLocation()
   const navigate = useNavigate()
   const clickMotion = useClickMotion()
+  usePointerLight()
   const sidebar = useSidebarWidth()
   const { locale, setLocale, t } = useLocale()
+  if (location.pathname === '/privacy')
+    return (
+      <>
+        <ChristmasAtmosphere />
+        <LegalPage kind="privacy" />
+      </>
+    )
+  if (location.pathname === '/terms')
+    return (
+      <>
+        <ChristmasAtmosphere />
+        <LegalPage kind="terms" />
+      </>
+    )
   if (location.pathname === '/' || location.pathname === '/welcome')
     return (
       <>
@@ -453,6 +471,7 @@ export default function App() {
                 <strong>{data.goldCoins.toLocaleString()}</strong>
                 <span>Gold</span>
               </span>
+              <NotificationBell onOpenFriends={() => setTeamOpen(true)} />
               {location.pathname !== '/dashboard' && (
                 <div className="topbar-calendar-wrap">
                   <button

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
 import {
   Crown,
   FlaskConical,
@@ -13,6 +13,7 @@ import {
 import { useLocale, type MessageKey } from './locale'
 import { demoLimits, useLocalWorkspace, type DemoPlan } from './localWorkspace'
 import { useAuth } from './authContext'
+import { checkActionRateLimit, sanitizeEmailInput } from './lib/security'
 import Modal from './Modal'
 import Character from './Character'
 import type { CharacterGender } from './characterStyle'
@@ -60,6 +61,7 @@ export default function WelcomePage() {
     register: registerAccount,
     loginGoogle,
     resendVerification,
+    resetPassword,
     refreshUser,
     signOut,
   } = useAuth()
@@ -78,6 +80,11 @@ export default function WelcomePage() {
   const [verifyNotice, setVerifyNotice] = useState('')
   const [cooldown, setCooldown] = useState(0)
   const [exiting, setExiting] = useState(false)
+  const [resetOpen, setResetOpen] = useState(false)
+  const [resetEmail, setResetEmail] = useState('')
+  const [resetMessage, setResetMessage] = useState('')
+  const [resetError, setResetError] = useState('')
+  const [resetBusy, setResetBusy] = useState(false)
   const exitingRef = useRef(false)
 
   useEffect(() => {
@@ -138,6 +145,12 @@ export default function WelcomePage() {
       setError('required')
       return
     }
+    const authGate = checkActionRateLimit('auth:submit', 6, 60_000)
+    if (!authGate.allowed) {
+      setError('authTooManyRequests')
+      return
+    }
+    const cleanEmail = sanitizeEmailInput(email)
     if (register && password.length < 6) {
       setError('authWeakPassword')
       return
@@ -147,7 +160,7 @@ export default function WelcomePage() {
     setVerifyNotice('')
     try {
       if (register) {
-        await registerAccount(email, password, nickname, locale)
+        await registerAccount(cleanEmail, password, nickname, locale)
         setCooldown(60)
         setVerifyNotice(
           l(
@@ -157,7 +170,7 @@ export default function WelcomePage() {
         )
         return
       }
-      const signed = await login(email, password)
+      const signed = await login(cleanEmail, password)
       if (!signed.emailVerified) {
         setVerifyNotice(
           l(
@@ -448,6 +461,22 @@ export default function WelcomePage() {
                   placeholder="••••••••"
                 />
               </label>
+              {!register && configured && (
+                <div className="forgot-password-row">
+                  <button
+                    type="button"
+                    className="forgot-password-link"
+                    onClick={() => {
+                      setResetEmail(email)
+                      setResetMessage('')
+                      setResetError('')
+                      setResetOpen(true)
+                    }}
+                  >
+                    {l('ลืมรหัสผ่าน?', 'Forgot password?')}
+                  </button>
+                </div>
+              )}
               {error && (
                 <p className="form-error" role="alert">
                   {t(error)}
@@ -472,8 +501,107 @@ export default function WelcomePage() {
               </button>
             </div>
           )}
+          <div className="auth-legal-links">
+            <Link to="/privacy">
+              {l('นโยบายความเป็นส่วนตัว', 'Privacy Policy')}
+            </Link>
+            <span aria-hidden="true">·</span>
+            <Link to="/terms">{l('เงื่อนไขการใช้งาน', 'Terms of Service')}</Link>
+          </div>
         </section>
       </main>
+      {resetOpen && (
+        <Modal
+          title={l('รีเซ็ตรหัสผ่าน', 'Reset password')}
+          onClose={() => setResetOpen(false)}
+        >
+          <form
+            className="auth-form"
+            onSubmit={async (e) => {
+              e.preventDefault()
+              const clean = sanitizeEmailInput(resetEmail)
+              setResetMessage('')
+              setResetError('')
+              if (!clean || !clean.includes('@')) {
+                setResetError(
+                  l('กรุณากรอกอีเมลให้ถูกต้อง', 'Please enter a valid email'),
+                )
+                return
+              }
+              const gate = checkActionRateLimit('auth:reset', 3, 60_000)
+              if (!gate.allowed) {
+                setResetError(
+                  l(
+                    `ส่งคำขอถี่เกินไป กรุณารอ ${gate.retryAfterSec} วินาที`,
+                    `Too many requests. Wait ${gate.retryAfterSec}s.`,
+                  ),
+                )
+                return
+              }
+              setResetBusy(true)
+              try {
+                await resetPassword(clean, locale)
+                setResetMessage(
+                  l(
+                    'ส่งลิงก์ตั้งรหัสผ่านใหม่ไปที่อีเมลแล้ว กรุณาตรวจสอบกล่องจดหมาย (หรือ Spam)',
+                    'Password reset link sent! Check your inbox or spam folder.',
+                  ),
+                )
+              } catch (err) {
+                setResetError(t(authMessageKey(err)))
+              } finally {
+                setResetBusy(false)
+              }
+            }}
+          >
+            <p className="modal-note">
+              {l(
+                'กรอกอีเมลที่ใช้สมัครสมาชิก ระบบจะส่งลิงก์สำหรับตั้งรหัสผ่านใหม่ให้ทันที',
+                'Enter your registered email and we will send a password reset link.',
+              )}
+            </p>
+            <label>
+              Email
+              <input
+                type="email"
+                required
+                value={resetEmail}
+                onChange={(e) => setResetEmail(e.target.value)}
+                placeholder="name@example.com"
+                disabled={resetBusy}
+              />
+            </label>
+            {resetMessage && (
+              <p className="connection-success" role="status">
+                {resetMessage}
+              </p>
+            )}
+            {resetError && (
+              <p className="form-error" role="alert">
+                {resetError}
+              </p>
+            )}
+            <div className="form-actions">
+              <button
+                type="button"
+                onClick={() => setResetOpen(false)}
+                disabled={resetBusy}
+              >
+                {t('cancel')}
+              </button>
+              <button
+                type="submit"
+                className="primary-action"
+                disabled={resetBusy}
+              >
+                {resetBusy
+                  ? l('กำลังส่ง...', 'Sending...')
+                  : l('ส่งลิงก์รีเซ็ต', 'Send reset link')}
+              </button>
+            </div>
+          </form>
+        </Modal>
+      )}
       {selecting && !chosenPlan && (
         <Modal title={t('choosePlan')} onClose={() => setSelecting(false)}>
           <p className="modal-note">{t('demoNotice')}</p>

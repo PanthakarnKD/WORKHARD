@@ -1,91 +1,26 @@
-# WORKHARD Security Notes & Recommended Firebase Rules
+# WORKHARD Security Architecture (Defense-in-Depth)
 
-## What was checked and hardened in this repo
+## 1. Server-Enforced Firestore Security Rules (`firestore.rules`)
+- **Zero-Trust Default Deny:** `match /{document=**} { allow read, write: if false; }`
+- **Verified Email Requirement:** Creating/updating social documents (`workhard_user_emails`, `workhard_friend_requests`, `workhard_room_invites`, `workhard_rooms`) requires `request.auth.token.email_verified == true` and `blocked != true`.
+- **Anti-Spam Write Cooldown:** `workhard_users/{uid}` enforces `request.time >= resource.data.updatedAt + duration.value(30, 's')` and `updatedAt == request.time`, preventing automated ping/write-flooding attacks.
+- **No Email Scraping:** `workhard_user_emails` strictly denies `list` queries (`allow list: if false`).
+- **Payload-Bombing & DoS Bounds:** Every writable collection enforces strict max string lengths (`validStr(val, maxLen)`) and array/number caps (`rooms <= 40`, `friends <= 200`, `ownedItems <= 150`, `memberUids <= 8` for Office / `<= 36` for Premium Office).
+- **Sole-Admin Isolation:** Admin actions (`list` all users, `delete`, `block`, `grantGold`) are strictly locked to UID `mgAKByjIySNJNdk6qfOJVuzDPpd2` + `email_verified == true`. Normal users can never modify `plan`, `goldExpiresAt`, or `blocked`.
 
-- **Secrets & Git hygiene**: `.env.local` is ignored by `.gitignore` and not tracked in Git. Only public `VITE_FIREBASE_*` web config keys are present (no service account or private keys).
-- **HTTP security headers**: Added `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy`, `Permissions-Policy`, and `Strict-Transport-Security` in `vercel.json`.
-- **URL & XSS hardening**: Restricted profile photo URLs and task attachment URLs to `https://` (`src/lib/validation.ts`), added `rel="noopener noreferrer"` on external attachment links, and verified there is no `dangerouslySetInnerHTML`, `innerHTML`, `eval`, or `new Function`.
-- **Upload & path validation**:
-  - Profile avatars: JPEG/PNG/WebP only, max 5 MB, validated `profileId` path segment.
-  - Task attachments: max 10 MB, blocks HTML/SVG/JS/executable MIME types and extensions, validated `workspaceId` and task ID path segments.
-- **Runtime schema validation**: Validated Firestore activity logs and tasks with `safeParse` so malformed records are skipped instead of crashing the UI.
-- **Dependency audit**: `npm audit --omit=dev` reported `0 vulnerabilities`.
+## 2. Client Anti-Spam & Input Sanitization (`src/lib/security.ts`)
+- Sliding-window rate limiting on login/register (`6/min`), friend email search (`12/min`), and room invitations (`10/min`).
+- Control-character and zero-width Unicode spoofing sanitizer (`sanitizePlainText`, `sanitizeEmailInput`).
 
-## Important remaining risk (requires Firebase Console + Auth)
+## 3. HTTP Security Headers & Strict CSP (`vercel.json`)
+- Strict `Content-Security-Policy` blocking inline/external script injection and unauthorized origins (`object-src 'none'`, `frame-ancestors 'none'`, `upgrade-insecure-requests`).
+- `HSTS (preload)`, `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Referrer-Policy`, and `Permissions-Policy`.
 
-Online login (Firebase Authentication) is **not implemented yet**. Currently:
+## 4. Firebase App Check Ready (`src/lib/firebase/appCheck.ts`)
+- Supports **Firebase App Check (reCAPTCHA v3)** automatically when `VITE_FIREBASE_APPCHECK_SITE_KEY` is added in Vercel Environment Variables and enforced in Firebase Console → App Check.
 
-1. `workspaceId` (`WH-...`) and `plan` (`member` / `gold`) are stored in browser `localStorage` and passed directly from the client to Firestore/Storage.
-2. Client-side limits (`personalTaskLimits`, `demoLimits`) can be bypassed from browser DevTools until enforced server-side.
-3. If your Firebase project uses open "test mode" rules, anyone on the internet with the public web config can read/write/delete all documents and uploaded files.
-
-### Recommended baseline rules (after adding Firebase Authentication)
-
-Apply rules in **Firebase Console → Firestore Database → Rules**:
-
-```text
-rules_version = '2';
-service cloud.firestore {
-  match /databases/{database}/documents {
-    match /workhard_meta/connection {
-      allow get: if true;
-      allow list, write: if false;
-    }
-
-    match /workhard_demo_sets/{setId} {
-      allow read: if request.auth != null;
-      allow write: if false;
-      match /members/{memberId} {
-        allow read: if request.auth != null;
-        allow write: if false;
-      }
-    }
-
-    match /workhard_task_tracking/{workspaceId} {
-      allow read, write: if request.auth != null && request.auth.uid == workspaceId;
-      match /tasks/{taskId} {
-        allow read, write: if request.auth != null && request.auth.uid == workspaceId;
-        match /activity/{activityId} {
-          allow read, create: if request.auth != null && request.auth.uid == workspaceId;
-          allow update, delete: if false;
-        }
-      }
-    }
-
-    match /{document=**} {
-      allow read, write: if false;
-    }
-  }
-}
-```
-
-Apply rules in **Firebase Console → Storage → Rules**:
-
-```text
-rules_version = '2';
-service firebase.storage {
-  match /b/{bucket}/o {
-    match /workhard-demo-avatars/{profileId}/{fileName} {
-      allow read: if request.auth != null;
-      allow write: if request.auth != null
-        && request.auth.uid == profileId
-        && request.resource.size < 5 * 1024 * 1024
-        && request.resource.contentType.matches('image/(jpeg|png|webp)');
-    }
-
-    match /workhard-task-files/{workspaceId}/{fileName} {
-      allow read: if request.auth != null && request.auth.uid == workspaceId;
-      allow write: if request.auth != null
-        && request.auth.uid == workspaceId
-        && request.resource.size < 10 * 1024 * 1024
-        && !request.resource.contentType.matches('(text/html|image/svg\\+xml|application/javascript|text/javascript|application/xhtml\\+xml|application/x-msdownload|application/x-sh|application/x-bat|application/x-php)');
-    }
-
-    match /{allPaths=**} {
-      allow read, write: if false;
-    }
-  }
-}
-```
-
-> Note: Until Firebase Auth is wired up and `workspaceId` uses `request.auth.uid`, do **not** put sensitive or real customer data into the current unauthenticated Firestore collections.
+## 5. Edge DDoS & Quota Protection (Recommended Cloud Controls)
+1. **Vercel Firewall / Attack Challenge Mode:** Already built into Vercel Edge Network; enable Attack Challenge Mode under Vercel Project → Security → Firewall if under volumetric DDoS.
+2. **Firebase App Check Enforcement:** Enable reCAPTCHA v3 in Firebase Console → Build → App Check and add `VITE_FIREBASE_APPCHECK_SITE_KEY` to Vercel env vars.
+3. **Firebase Auth Email Enumeration Protection:** Enabled by default in Firebase Auth → Settings → User actions.
+4. **Google Cloud Budget Alert:** Set a monthly budget alert (e.g., $5 / $10) in Google Cloud Billing so unexpected traffic spikes alert you immediately.

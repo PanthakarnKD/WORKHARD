@@ -47,19 +47,34 @@ export default function RoomProcessCard({
     setError('')
     setDialog(kind)
   }
+  const toneClass = process.completed
+    ? 'is-done'
+    : late > 0
+      ? 'is-overdue'
+      : postponed
+        ? 'is-postponed'
+        : `is-step-${index % 5}`
   return (
     <article
-      className={'room-process-card' + (compact ? ' compact-process' : '')}
+      className={
+        'room-process-card is-polished ' +
+        toneClass +
+        (compact ? ' compact-process' : '')
+      }
     >
       <div className="process-card-heading">
-        <div>
-          <small>
+        <div className="process-title-block">
+          <span className="process-step-pill">
             {compact ? l('ขั้นตอน / Process', 'Process') : l('ขั้นตอน', 'Process')}{' '}
             {index + 1}
-          </small>
+          </span>
           <h3>{process.name}</h3>
         </div>
-        <label className="process-check">
+        <label
+          className={
+            'process-check-pill ' + (process.completed ? 'is-checked' : '')
+          }
+        >
           <input
             type="checkbox"
             checked={process.completed}
@@ -67,71 +82,113 @@ export default function RoomProcessCard({
               onChange({ ...process, completed: e.target.checked })
             }
           />
-          {l('เสร็จแล้ว', 'Completed')}
+          <span className="process-check-visual" aria-hidden="true">
+            <svg viewBox="0 0 16 16" fill="none">
+              <path
+                d="M3.5 8.4L6.6 11.4L12.6 4.8"
+                stroke="currentColor"
+                strokeWidth="2.2"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              />
+            </svg>
+          </span>
+          <span className="process-check-label">
+            {l('เสร็จแล้ว', 'Completed')}
+          </span>
         </label>
       </div>
-      <p>
-        {compact && <UserRound size={16} aria-hidden="true" />}
-        {compact
-          ? l('ผู้รับผิดชอบ / Assignee', 'Assignee')
-          : l('ผู้รับผิดชอบ', 'Assignee')}
-        : <strong>{displayName}</strong>
+
+      <div className="process-assignee-chip">
+        <span className="process-assignee-avatar" aria-hidden="true">
+          <UserRound size={13} />
+        </span>
+        <span className="process-assignee-text">
+          <small>
+            {compact
+              ? l('ผู้รับผิดชอบ / Assignee', 'Assignee')
+              : l('ผู้รับผิดชอบ', 'Assignee')}
+          </small>
+          <strong>{displayName}</strong>
+        </span>
         {process.assigneeEmail && (
-          <>
-            {' '}
-            <small>({process.assigneeEmail})</small>
-          </>
+          <small className="process-assignee-email" title={process.assigneeEmail}>
+            {process.assigneeEmail}
+          </small>
         )}
-      </p>
-      <div className={'process-due ' + (late || postponed ? 'changed' : '')}>
-        {compact && <CalendarDays size={17} aria-hidden="true" />}
-        {process.dueDate ? (
-          <>
-            <div>
-              {compact
-                ? l('กำหนดส่ง / Due date', 'Due date')
-                : l('กำหนดส่ง', 'Due')}
-              : <strong>{process.dueDate}</strong>
+      </div>
+
+      <div
+        className={
+          'process-due ' +
+          (process.completed ? 'is-done' : late || postponed ? 'changed' : '')
+        }
+      >
+        <span className="process-due-icon" aria-hidden="true">
+          <CalendarDays size={15} />
+        </span>
+        <div className="process-due-copy">
+          {process.dueDate ? (
+            <>
+              <div>
+                <small>
+                  {compact
+                    ? l('กำหนดส่ง / Due date', 'Due date')
+                    : l('กำหนดส่ง', 'Due')}
+                </small>{' '}
+                <strong>{process.dueDate}</strong>
+              </div>
+              {postponed && (
+                <small className="process-due-orig">
+                  {l('กำหนดส่งเดิม', 'Original due')}:{' '}
+                  {process.originalDue || '—'}
+                </small>
+              )}
+            </>
+          ) : (
+            <div className="process-due-none">
+              {l('ยังไม่มีกำหนดส่ง', 'No due date')}
             </div>
-            {postponed && (
-              <small>
-                {l('กำหนดส่งเดิม', 'Original due')}: {process.originalDue || '—'}
-              </small>
-            )}
-          </>
-        ) : (
-          <div>{l('ยังไม่มีกำหนดส่ง', 'No due date')}</div>
-        )}
-        {late > 0 && (
-          <strong className="process-late">
-            {l('เลยกำหนดส่งมาแล้ว', 'Overdue by')} {late} {l('วัน', 'days')}
-          </strong>
-        )}
+          )}
+          {late > 0 && (
+            <strong className="process-late">
+              {l('เลยกำหนดส่งมาแล้ว', 'Overdue by')} {late} {l('วัน', 'days')}
+            </strong>
+          )}
+        </div>
       </div>
+
       <div className="process-card-actions">
-        <button onClick={() => open('update')}>
-          {compact && <Pencil size={15} aria-hidden="true" />}
-          {compact
-            ? l('อัปเดตงาน / Update', 'Post update')
-            : l('อัปเดตงาน', 'Post update')}
+        <button type="button" onClick={() => open('update')}>
+          <Pencil size={13} aria-hidden="true" />
+          <span>
+            {compact
+              ? l('อัปเดตงาน / Update', 'Post update')
+              : l('อัปเดตงาน', 'Post update')}
+          </span>
         </button>
-        <button onClick={() => open('due')}>
-          {compact && <CalendarClock size={15} aria-hidden="true" />}
-          {process.dueDate
-            ? compact
-              ? l('เลื่อนกำหนดส่ง / Postpone', 'Postpone')
-              : l('เลื่อนกำหนดส่ง', 'Postpone')
-            : l('ตั้งกำหนดส่ง', 'Set due date')}
+        <button type="button" onClick={() => open('due')}>
+          <CalendarClock size={13} aria-hidden="true" />
+          <span>
+            {process.dueDate
+              ? compact
+                ? l('เลื่อนกำหนดส่ง / Postpone', 'Postpone')
+                : l('เลื่อนกำหนดส่ง', 'Postpone')
+              : l('ตั้งกำหนดส่ง', 'Set due date')}
+          </span>
         </button>
       </div>
+
       {process.updates.length > 0 && (
         <details className="process-history">
           <summary>
-            {compact && <MessageSquareText size={15} aria-hidden="true" />}
-            {compact
-              ? l('อัปเดตงาน / Updates', 'Work updates')
-              : l('อัปเดตงาน', 'Work updates')}{' '}
-            ({process.updates.length})
+            <MessageSquareText size={13} aria-hidden="true" />
+            <span>
+              {compact
+                ? l('อัปเดตงาน / Updates', 'Work updates')
+                : l('อัปเดตงาน', 'Work updates')}
+            </span>
+            <b className="process-history-count">{process.updates.length}</b>
           </summary>
           {[...process.updates].reverse().map((entry) => (
             <div key={entry.id}>
@@ -145,11 +202,15 @@ export default function RoomProcessCard({
       {process.deadlineChanges.length > 0 && (
         <details className="process-history">
           <summary>
-            {compact && <History size={15} aria-hidden="true" />}
-            {compact
-              ? l('ประวัติกำหนดส่ง / History', 'Deadline history')
-              : l('ประวัติกำหนดส่ง', 'Deadline history')}{' '}
-            ({process.deadlineChanges.length})
+            <History size={13} aria-hidden="true" />
+            <span>
+              {compact
+                ? l('ประวัติกำหนดส่ง / History', 'Deadline history')
+                : l('ประวัติกำหนดส่ง', 'Deadline history')}
+            </span>
+            <b className="process-history-count">
+              {process.deadlineChanges.length}
+            </b>
           </summary>
           {[...process.deadlineChanges].reverse().map((entry, i) => (
             <div key={entry.at + i}>

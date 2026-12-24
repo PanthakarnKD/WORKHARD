@@ -17,13 +17,23 @@ import './character.css'
 import './christmas.css'
 import './welcome-entry.css'
 import './tracking/tracking.css'
+import './tracking/personal-tasks.css'
 import './workspace-theme.css'
 import './responsive-ui.css'
 import './mini-calendar.css'
 import './admin.css'
 import './profile-wardrobe.css'
+import './premium-system.css'
 
-const queryClient = new QueryClient()
+const queryClient = new QueryClient({
+  defaultOptions: {
+    queries: {
+      staleTime: 5 * 60 * 1000,
+      gcTime: 30 * 60 * 1000,
+      refetchOnWindowFocus: false,
+    },
+  },
+})
 createRoot(document.getElementById('root')!).render(
   <React.StrictMode>
     <LocaleProvider>

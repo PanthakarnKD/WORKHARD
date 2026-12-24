@@ -1,9 +1,9 @@
 import {
   collection,
   doc,
-  getDocFromServer,
+  getDoc,
   getCountFromServer,
-  getDocsFromServer,
+  getDocs,
   limit,
   orderBy,
   query,
@@ -50,7 +50,7 @@ export async function listTasks(
     ...(cursor ? [startAfter(cursor)] : []),
     limit(PAGE),
   )
-  const result = await getDocsFromServer(q)
+  const result = await getDocs(q)
   return {
     items: result.docs.flatMap((entry) => {
       const parsed = taskSchema.safeParse(entry.data())
@@ -60,7 +60,7 @@ export async function listTasks(
   }
 }
 export async function getTask(workspaceId: string, id: string) {
-  const snapshot = await getDocFromServer(doc(tasks(workspaceId), taskDocId(id)))
+  const snapshot = await getDoc(doc(tasks(workspaceId), taskDocId(id)))
   if (!snapshot.exists()) throw new Error('TASK_NOT_FOUND')
   return taskSchema.parse(snapshot.data())
 }
@@ -75,7 +75,7 @@ export async function listActivity(
     ...(cursor ? [startAfter(cursor)] : []),
     limit(100),
   )
-  const result = await getDocsFromServer(q)
+  const result = await getDocs(q)
   return {
     items: result.docs.flatMap((entry) => {
       const parsed = activitySchema.safeParse(entry.data())
@@ -175,7 +175,7 @@ export async function createTask(
     assertSafeId(workspaceId),
   )
   // Existing tracking tasks predate the counter and are personal tasks.
-  const previous = await getDocFromServer(counter)
+  const previous = await getDoc(counter)
   const initialCount =
     typeof previous.data()?.personalTaskCount === 'number'
       ? (previous.data()!.personalTaskCount as number)

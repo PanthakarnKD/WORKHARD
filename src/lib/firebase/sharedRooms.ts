@@ -1,6 +1,9 @@
 import {
+  arrayRemove,
   arrayUnion,
   collection,
+  deleteDoc,
+  deleteField,
   doc,
   onSnapshot,
   query,
@@ -12,7 +15,13 @@ import {
 } from 'firebase/firestore'
 import { getWorkhardFirestore } from './firestore'
 import { assertSafeId } from '../validation'
-import { roomSceneSchema, type RoomScene } from '../../roomScene'
+import {
+  roomSceneSchema,
+  type RoomProject,
+  type RoomScene,
+} from '../../roomScene'
+
+export type OfficeRole = 'owner' | 'manager' | 'member'
 
 export type SharedRoomMember = {
   uid: string
@@ -30,6 +39,7 @@ export type SharedRoomDoc = {
   tier: 'office' | 'premium'
   memberUids: string[]
   members: Record<string, SharedRoomMember>
+  memberRoles: Record<string, OfficeRole>
   scene: RoomScene
 }
 
@@ -58,6 +68,18 @@ function parseSharedRoom(
       }
     }
   }
+  const memberRoles: Record<string, OfficeRole> = {
+    [raw.ownerUid]: 'owner',
+  }
+  if (raw.memberRoles && typeof raw.memberRoles === 'object') {
+    for (const [k, v] of Object.entries(
+      raw.memberRoles as Record<string, unknown>,
+    )) {
+      if (v === 'owner' || v === 'manager' || v === 'member') {
+        memberRoles[k] = v
+      }
+    }
+  }
   return {
     id,
     ownerUid: raw.ownerUid,
@@ -69,6 +91,7 @@ function parseSharedRoom(
     tier: raw.tier === 'premium' ? 'premium' : 'office',
     memberUids,
     members,
+    memberRoles,
     scene: sceneParsed.data,
   }
 }
@@ -93,6 +116,9 @@ export async function publishSharedRoom(input: {
       nickname: input.ownerNickname.trim().slice(0, 40) || input.ownerEmail,
     },
   }
+  const memberRoles: Record<string, OfficeRole> = {
+    [ownerUid]: 'owner',
+  }
   const uidSet = new Set<string>([ownerUid])
   for (const m of input.extraMembers ?? []) {
     if (!m.uid) continue
@@ -102,6 +128,13 @@ export async function publishSharedRoom(input: {
       email: m.email.trim().toLowerCase(),
       nickname: m.nickname.trim().slice(0, 40) || m.email,
     }
+    if (m.uid !== ownerUid) memberRoles[m.uid] = 'member'
+  }
+  // Store lightweight scene without unbounded project history inside main room doc,
+  // while migrating projects into the scalable subcollection below.
+  const leanScene: RoomScene = {
+    ...input.scene,
+    projects: [],
   }
   await setDoc(
     doc(getWorkhardFirestore(), 'workhard_rooms', roomId),
@@ -115,11 +148,18 @@ export async function publishSharedRoom(input: {
       tier: input.tier === 'premium' ? 'premium' : 'office',
       memberUids: [...uidSet],
       members,
-      scene: input.scene,
+      memberRoles,
+      scene: leanScene,
       updatedAt: serverTimestamp(),
     },
     { merge: true },
   )
+  // Migrate any inline projects into scalable subcollection docs
+  if (input.scene.projects.length > 0) {
+    await Promise.all(
+      input.scene.projects.map((project) => saveRoomProject(roomId, project)),
+    )
+  }
 }
 
 export async function joinSharedRoom(
@@ -135,14 +175,44 @@ export async function joinSharedRoom(
       email: member.email.trim().toLowerCase(),
       nickname: member.nickname.trim().slice(0, 40) || member.email,
     },
+    [`memberRoles.${safeUid}`]: 'member',
+    updatedAt: serverTimestamp(),
+  })
+}
+
+export async function updateRoomMemberRole(
+  roomId: string,
+  memberUid: string,
+  role: 'manager' | 'member',
+) {
+  const safeRoomId = assertSafeId(roomId)
+  const safeUid = assertSafeId(memberUid)
+  await updateDoc(doc(getWorkhardFirestore(), 'workhard_rooms', safeRoomId), {
+    [`memberRoles.${safeUid}`]: role,
+    updatedAt: serverTimestamp(),
+  })
+}
+
+export async function removeRoomMemberRemote(
+  roomId: string,
+  memberUid: string,
+) {
+  const safeRoomId = assertSafeId(roomId)
+  const safeUid = assertSafeId(memberUid)
+  await updateDoc(doc(getWorkhardFirestore(), 'workhard_rooms', safeRoomId), {
+    memberUids: arrayRemove(safeUid),
+    [`members.${safeUid}`]: deleteField(),
+    [`memberRoles.${safeUid}`]: deleteField(),
     updatedAt: serverTimestamp(),
   })
 }
 
 export async function updateSharedRoomScene(roomId: string, scene: RoomScene) {
   const safeRoomId = assertSafeId(roomId)
+  // Keep main room doc lean (projects live in subcollection workhard_rooms/{roomId}/projects)
+  const leanScene: RoomScene = { ...scene, projects: [] }
   await updateDoc(doc(getWorkhardFirestore(), 'workhard_rooms', safeRoomId), {
-    scene,
+    scene: leanScene,
     updatedAt: serverTimestamp(),
   })
 }
@@ -158,6 +228,61 @@ export async function updateSharedRoomInfo(
     description: description.trim().slice(0, 240),
     updatedAt: serverTimestamp(),
   })
+}
+
+export async function saveRoomProject(roomId: string, project: RoomProject) {
+  const safeRoomId = assertSafeId(roomId)
+  const safeProjectId = assertSafeId(project.id)
+  const payload = JSON.parse(JSON.stringify(project)) as Record<string, unknown>
+  await setDoc(
+    doc(
+      getWorkhardFirestore(),
+      'workhard_rooms',
+      safeRoomId,
+      'projects',
+      safeProjectId,
+    ),
+    {
+      ...payload,
+      updatedAt: serverTimestamp(),
+    },
+    { merge: true },
+  )
+}
+
+export async function deleteRoomProject(roomId: string, projectId: string) {
+  const safeRoomId = assertSafeId(roomId)
+  const safeProjectId = assertSafeId(projectId)
+  await deleteDoc(
+    doc(
+      getWorkhardFirestore(),
+      'workhard_rooms',
+      safeRoomId,
+      'projects',
+      safeProjectId,
+    ),
+  )
+}
+
+export function subscribeRoomProjects(
+  roomId: string,
+  onChange: (projects: RoomProject[]) => void,
+): Unsubscribe {
+  const safeRoomId = assertSafeId(roomId)
+  return onSnapshot(
+    collection(getWorkhardFirestore(), 'workhard_rooms', safeRoomId, 'projects'),
+    (snap) => {
+      const list = snap.docs
+        .map((d) => {
+          const parsed = roomSceneSchema.shape.projects.safeParse([d.data()])
+          return parsed.success ? (parsed.data[0] ?? null) : null
+        })
+        .filter((p): p is RoomProject => p !== null)
+        .sort((a, b) => a.createdAt.localeCompare(b.createdAt))
+      onChange(list)
+    },
+    () => {},
+  )
 }
 
 export function subscribeSharedRoom(

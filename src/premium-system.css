@@ -1,0 +1,359 @@
+/* =====================================================================
+ * WORKHARD — Premium Engineered UX/UI & Motion Design System
+ * Pure visual & tactile motion layer — preserves all app functionality.
+ * ===================================================================== */
+
+:root {
+  --ease-out-expo: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-spring: cubic-bezier(0.22, 1.32, 0.36, 1);
+  --ease-tactile: cubic-bezier(0.2, 0, 0, 1);
+  --dur-press: 120ms;
+  --dur-hover: 200ms;
+  --dur-panel: 340ms;
+  --dur-route: 360ms;
+
+  --surface-glass: rgba(255, 255, 255, 0.82);
+  --surface-card: #ffffff;
+  --border-hairline: rgba(190, 208, 232, 0.72);
+  --border-strong: rgba(125, 160, 212, 0.65);
+
+  --shadow-xs: 0 1px 2px rgba(20, 42, 74, 0.05);
+  --shadow-sm: 0 4px 14px rgba(20, 42, 74, 0.055), 0 1px 2px rgba(20, 42, 74, 0.04);
+  --shadow-md: 0 12px 28px rgba(20, 42, 74, 0.085), 0 2px 6px rgba(20, 42, 74, 0.04);
+  --shadow-lg: 0 24px 56px rgba(15, 32, 60, 0.16), 0 4px 14px rgba(15, 32, 60, 0.06);
+  --shadow-ring: 0 0 0 3.5px rgba(59, 111, 212, 0.16);
+}
+
+/* Global typography & numeric polish */
+html {
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  text-rendering: optimizeLegibility;
+}
+
+.topbar-gold-pill strong,
+.dashboard-stats strong,
+.ptask-stat-card strong,
+.proj-progress-pill,
+.ptask-num,
+.room-hero-cap,
+.office-stat-chip b,
+.office-quota-pill strong,
+.mini-cal-num,
+.process-due-copy strong,
+.ptask-due-chip,
+.admin-stat strong {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Frosted layered topbar */
+.app-shell .topbar {
+  position: sticky;
+  top: 0;
+  z-index: 6;
+  background: rgba(255, 255, 255, 0.78);
+  backdrop-filter: blur(14px) saturate(1.4);
+  -webkit-backdrop-filter: blur(14px) saturate(1.4);
+  border-bottom: 1px solid rgba(205, 218, 236, 0.75);
+  box-shadow: 0 1px 0 rgba(255, 255, 255, 0.8), 0 6px 20px rgba(20, 42, 74, 0.035);
+}
+
+/* Tactile spring buttons with subtle hover sheen */
+.primary-action,
+.enter-office-btn,
+.room-invite-button,
+.gold-upgrade-btn,
+.office-invite-accept,
+.invite-send-btn,
+.invite-friend-btn {
+  position: relative;
+  overflow: hidden;
+  will-change: transform;
+  transition:
+    transform var(--dur-press) var(--ease-spring),
+    box-shadow var(--dur-hover) var(--ease-out-expo),
+    filter var(--dur-hover) ease,
+    background-color var(--dur-hover) ease;
+}
+
+.primary-action::after,
+.enter-office-btn::after,
+.room-invite-button::after,
+.gold-upgrade-btn::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    115deg,
+    transparent 20%,
+    rgba(255, 255, 255, 0.24) 48%,
+    transparent 76%
+  );
+  transform: translateX(-120%);
+  transition: transform 620ms var(--ease-out-expo);
+  pointer-events: none;
+}
+
+.primary-action:hover:not(:disabled)::after,
+.enter-office-btn:hover::after,
+.room-invite-button:hover::after,
+.gold-upgrade-btn:hover:not(:disabled)::after {
+  transform: translateX(120%);
+}
+
+button:not(:disabled):active,
+.enter-office-btn:active,
+.room-open:active {
+  transform: scale(0.968);
+}
+
+/* Smooth icon response on interactive buttons */
+.icon-button {
+  transition:
+    transform var(--dur-press) var(--ease-spring),
+    background-color var(--dur-hover) ease,
+    border-color var(--dur-hover) ease,
+    color var(--dur-hover) ease,
+    box-shadow var(--dur-hover) ease;
+}
+.icon-button:hover:not(:disabled) {
+  box-shadow: var(--shadow-xs);
+}
+
+/* Sidebar navigation active indicator & smooth chevron */
+.app-shell .sidebar nav a {
+  position: relative;
+  transition:
+    transform var(--dur-press) var(--ease-spring),
+    background-color var(--dur-hover) ease,
+    color var(--dur-hover) ease,
+    box-shadow var(--dur-hover) ease;
+}
+.app-shell .sidebar nav a::before {
+  content: '';
+  position: absolute;
+  left: -4px;
+  top: 50%;
+  width: 3.5px;
+  height: 0;
+  border-radius: 999px;
+  background: linear-gradient(180deg, #7fb0ff 0%, #3b7be8 100%);
+  transform: translateY(-50%);
+  opacity: 0;
+  transition:
+    height 260ms var(--ease-spring),
+    opacity 180ms ease;
+}
+.app-shell .sidebar nav a.active::before {
+  height: 56%;
+  opacity: 1;
+}
+.app-shell .sidebar nav a.active {
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14);
+}
+.zone-chevron {
+  transition: transform 280ms var(--ease-spring);
+}
+
+/* Route transition — GPU-only fade + subtle upward settle */
+.route-motion {
+  animation: premium-route-enter var(--dur-route) var(--ease-out-expo) both;
+}
+@keyframes premium-route-enter {
+  0% {
+    opacity: 0;
+    transform: translateY(10px) scale(0.994);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+/* Ambient pointer-light spotlight on interactive cards */
+.office-card,
+.room-project-card.is-polished,
+.dashboard-stats > section,
+.ptask-stat-card,
+.ptask-item,
+.room-hero-card,
+.mini-calendar,
+.auth-card {
+  position: relative;
+  overflow: hidden;
+  transition:
+    transform 220ms var(--ease-out-expo),
+    box-shadow 260ms var(--ease-out-expo),
+    border-color 220ms ease;
+}
+
+.office-card::before,
+.room-project-card.is-polished::before,
+.dashboard-stats > section::before,
+.ptask-stat-card::before,
+.room-hero-card::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0;
+  background: radial-gradient(
+    360px circle at var(--mx, 50%) var(--my, 50%),
+    rgba(96, 155, 245, 0.085),
+    transparent 62%
+  );
+  transition: opacity 280ms ease;
+}
+
+.office-card.is-premium::before,
+.room-hero-card.is-premium::before {
+  background: radial-gradient(
+    380px circle at var(--mx, 50%) var(--my, 50%),
+    rgba(245, 158, 11, 0.12),
+    transparent 62%
+  );
+}
+
+.office-card:hover::before,
+.room-project-card.is-polished:hover::before,
+.dashboard-stats > section:hover::before,
+.ptask-stat-card:hover::before,
+.room-hero-card:hover::before {
+  opacity: 1;
+}
+
+.dashboard-stats > section:hover,
+.ptask-stat-card:hover {
+  transform: translateY(-3px);
+  box-shadow: var(--shadow-md);
+  border-color: var(--border-strong);
+}
+
+/* Sophisticated modal blur + spring arrival */
+.modal-overlay {
+  background: rgba(15, 28, 52, 0.36);
+  backdrop-filter: blur(8px) saturate(1.15);
+  -webkit-backdrop-filter: blur(8px) saturate(1.15);
+  animation: premium-overlay-in 220ms var(--ease-out-expo) both;
+}
+.modal-card {
+  border: 1px solid rgba(214, 226, 242, 0.9);
+  box-shadow: var(--shadow-lg), inset 0 1px 0 rgba(255, 255, 255, 0.92);
+  animation: premium-modal-in 320ms var(--ease-spring) both;
+}
+@keyframes premium-overlay-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+@keyframes premium-modal-in {
+  0% {
+    opacity: 0;
+    transform: translateY(16px) scale(0.955);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+/* Elevated form inputs & crisp animated focus rings */
+input:not([type='checkbox']):not([type='radio']):not([type='range']),
+textarea,
+select {
+  transition:
+    border-color 160ms ease,
+    box-shadow 180ms var(--ease-out-expo),
+    background-color 160ms ease;
+}
+
+input:not([type='checkbox']):not([type='radio']):not([type='range']):focus-visible,
+textarea:focus-visible,
+select:focus-visible {
+  outline: none;
+  border-color: #4f82d8;
+  box-shadow: var(--shadow-ring);
+}
+
+/* Language switcher tactile pill */
+.language-switch {
+  box-shadow: var(--shadow-xs);
+  border-color: var(--border-hairline);
+}
+.language-switch button[aria-pressed='true'] {
+  box-shadow: 0 2px 6px rgba(36, 88, 184, 0.16);
+}
+
+/* Staggered card arrivals (lightweight, zero layout shift) */
+.office-card-list > *,
+.ptask-summary-grid > *,
+.ptask-list > *,
+.dashboard-stats > * {
+  animation: premium-item-rise 380ms var(--ease-out-expo) backwards;
+}
+.office-card-list > *:nth-child(2),
+.ptask-summary-grid > *:nth-child(2),
+.ptask-list > *:nth-child(2),
+.dashboard-stats > *:nth-child(2) {
+  animation-delay: 45ms;
+}
+.office-card-list > *:nth-child(3),
+.ptask-summary-grid > *:nth-child(3),
+.ptask-list > *:nth-child(3),
+.dashboard-stats > *:nth-child(3) {
+  animation-delay: 90ms;
+}
+.office-card-list > *:nth-child(4),
+.ptask-summary-grid > *:nth-child(4),
+.ptask-list > *:nth-child(4),
+.dashboard-stats > *:nth-child(4) {
+  animation-delay: 135ms;
+}
+.office-card-list > *:nth-child(n + 5),
+.ptask-list > *:nth-child(n + 5) {
+  animation-delay: 160ms;
+}
+
+@keyframes premium-item-rise {
+  0% {
+    opacity: 0;
+    transform: translateY(10px) scale(0.985);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+/* Subtle polished scrollbar everywhere */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(120, 152, 198, 0.55) transparent;
+}
+
+/* Accessibility: full reduced-motion compliance */
+@media (prefers-reduced-motion: reduce) {
+  .route-motion,
+  .modal-overlay,
+  .modal-card,
+  .office-card-list > *,
+  .ptask-summary-grid > *,
+  .ptask-list > *,
+  .dashboard-stats > * {
+    animation: none !important;
+  }
+  .primary-action::after,
+  .enter-office-btn::after,
+  .room-invite-button::after,
+  .gold-upgrade-btn::after,
+  .office-card::before,
+  .room-project-card.is-polished::before,
+  .dashboard-stats > section::before,
+  .ptask-stat-card::before,
+  .room-hero-card::before {
+    display: none !important;
+  }
+}

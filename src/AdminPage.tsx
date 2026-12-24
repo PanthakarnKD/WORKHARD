@@ -1,13 +1,23 @@
 import { useEffect, useState } from 'react'
-import { useQuery, useQueryClient } from '@tanstack/react-query'
+import {
+  useInfiniteQuery,
+  useQuery,
+  useQueryClient,
+} from '@tanstack/react-query'
+import type { QueryDocumentSnapshot } from 'firebase/firestore'
 import {
   Ban,
   CheckCircle2,
+  Coins,
   Crown,
+  Minus,
+  Plus,
   RefreshCw,
+  ScrollText,
   Search,
   ShieldAlert,
   ShieldCheck,
+  SlidersHorizontal,
   Trash2,
   Users,
 } from 'lucide-react'
@@ -15,16 +25,23 @@ import { useAuth } from './authContext'
 import { useLocale } from './locale'
 import {
   ADMIN_UID,
+  adjustUserGold,
   deleteUserFromDatabase,
   effectivePlan,
+  getTotalUsersCount,
   grantGoldDays,
   isAdminUid,
   isUserOnline,
-  listAllUsers,
+  listUsersPage,
   revokeGold,
+  searchUsersByEmailServer,
   setUserBlocked,
   type AdminUserRecord,
 } from './lib/firebase/admin'
+import {
+  listAuditLogsPage,
+  type AuditAction,
+} from './lib/firebase/auditLogs'
 
 type FilterMode = 'all' | 'online' | 'offline' | 'gold' | 'blocked'
 
@@ -34,7 +51,12 @@ export default function AdminPage() {
   const l = (th: string, en: string) => (locale === 'th' ? th : en)
   const queryClient = useQueryClient()
   const allowed = isAdminUid(user?.uid)
+  const [tab, setTab] = useState<'users' | 'logs'>('users')
+  const [logFilter, setLogFilter] = useState<AuditAction | 'all'>('all')
+  const [goldInputs, setGoldInputs] = useState<Record<string, string>>({})
   const [search, setSearch] = useState('')
+  const [serverHits, setServerHits] = useState<AdminUserRecord[] | null>(null)
+  const [serverSearching, setServerSearching] = useState(false)
   const [filter, setFilter] = useState<FilterMode>('all')
   const [busyUid, setBusyUid] = useState<string | null>(null)
   const [message, setMessage] = useState('')
@@ -46,11 +68,32 @@ export default function AdminPage() {
     return () => window.clearInterval(timer)
   }, [])
 
-  const usersQuery = useQuery({
+  const usersQuery = useInfiniteQuery({
     queryKey: ['admin-users'],
     enabled: allowed,
     retry: false,
-    queryFn: listAllUsers,
+    initialPageParam: undefined as QueryDocumentSnapshot | undefined,
+    queryFn: ({ pageParam }) => listUsersPage(50, pageParam),
+    getNextPageParam: (lastPage) =>
+      lastPage.hasMore ? lastPage.cursor : undefined,
+  })
+
+  const totalCountQuery = useQuery({
+    queryKey: ['admin-users-count'],
+    enabled: allowed,
+    retry: false,
+    queryFn: getTotalUsersCount,
+  })
+
+  const logsQuery = useInfiniteQuery({
+    queryKey: ['admin-audit-logs', logFilter],
+    enabled: allowed && tab === 'logs',
+    retry: false,
+    initialPageParam: undefined as QueryDocumentSnapshot | undefined,
+    queryFn: ({ pageParam }) =>
+      listAuditLogsPage({ pageSize: 50, cursor: pageParam, action: logFilter }),
+    getNextPageParam: (lastPage) =>
+      lastPage.hasMore ? lastPage.cursor : undefined,
   })
 
   if (!allowed) {
@@ -70,10 +113,30 @@ export default function AdminPage() {
     )
   }
 
-  const allUsers = usersQuery.data ?? []
-  const onlineCount = allUsers.filter((u) => isUserOnline(u.lastSeen, now)).length
-  const goldCount = allUsers.filter((u) => effectivePlan(u, now) === 'gold').length
-  const blockedCount = allUsers.filter((u) => u.blocked).length
+  const loadedUsers = usersQuery.data?.pages.flatMap((p) => p.items) ?? []
+  const allUsers = serverHits ?? loadedUsers
+  const totalUsersCount = totalCountQuery.data ?? loadedUsers.length
+  const onlineCount = loadedUsers.filter((u) => isUserOnline(u.lastSeen, now)).length
+  const goldCount = loadedUsers.filter((u) => effectivePlan(u, now) === 'gold').length
+  const blockedCount = loadedUsers.filter((u) => u.blocked).length
+
+  const runServerSearch = async () => {
+    const clean = search.trim().toLowerCase()
+    if (!clean) {
+      setServerHits(null)
+      return
+    }
+    setServerSearching(true)
+    setError('')
+    try {
+      const hits = await searchUsersByEmailServer(clean)
+      setServerHits(hits)
+    } catch {
+      setError(l('ค้นหาจาก Server ไม่สำเร็จ', 'Server search failed'))
+    } finally {
+      setServerSearching(false)
+    }
+  }
 
   const needle = search.trim().toLowerCase()
   const filtered = allUsers.filter((entry) => {
@@ -154,13 +217,118 @@ export default function AdminPage() {
         <button
           type="button"
           className="primary-action"
-          disabled={usersQuery.isFetching}
-          onClick={() => void usersQuery.refetch()}
+          disabled={usersQuery.isFetching || logsQuery.isFetching}
+          onClick={() => {
+            if (tab === 'logs') void logsQuery.refetch()
+            else void usersQuery.refetch()
+          }}
         >
           <RefreshCw size={16} aria-hidden="true" />
           {l('รีเฟรช', 'Refresh')}
         </button>
       </div>
+
+      <div className="admin-tabs" role="tablist">
+        <button
+          type="button"
+          role="tab"
+          aria-selected={tab === 'users'}
+          className={tab === 'users' ? 'is-active' : ''}
+          onClick={() => setTab('users')}
+        >
+          <Users size={15} aria-hidden="true" />
+          {l('ผู้ใช้งาน', 'Users')} ({totalUsersCount.toLocaleString()})
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={tab === 'logs'}
+          className={tab === 'logs' ? 'is-active' : ''}
+          onClick={() => setTab('logs')}
+        >
+          <ScrollText size={15} aria-hidden="true" />
+          {l('บันทึกกิจกรรม (Logs)', 'Audit Logs')}
+        </button>
+      </div>
+
+      {tab === 'logs' ? (
+        <section className="admin-logs-section">
+          <div className="admin-filters">
+            {(
+              [
+                ['all', l('ทั้งหมด', 'All')],
+                ['account_created', l('สร้างบัญชี', 'Accounts')],
+                ['room_created', l('สร้างห้อง', 'Rooms')],
+                ['wardrobe_purchased', l('ซื้อเสื้อผ้า', 'Shop')],
+                ['gold_adjusted', l('ปรับ Gold', 'Gold')],
+                ['gold_member_granted', l('เติม Gold Member', 'Gold Member')],
+                ['user_blocked', 'Block'],
+                ['user_deleted', 'Delete'],
+              ] as const
+            ).map(([act, label]) => (
+              <button
+                key={act}
+                type="button"
+                aria-pressed={logFilter === act}
+                onClick={() => setLogFilter(act)}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+
+          {logsQuery.isLoading && (
+            <p role="status">{l('กำลังโหลด Log…', 'Loading logs…')}</p>
+          )}
+          {logsQuery.isError && (
+            <p className="admin-msg err" role="alert">
+              {l('โหลด Log ไม่สำเร็จ', 'Could not load audit logs')}
+            </p>
+          )}
+          {!logsQuery.isLoading &&
+            (logsQuery.data?.pages.flatMap((p) => p.items) ?? []).length ===
+              0 && (
+              <p className="admin-empty">
+                {l('ยังไม่มีบันทึกกิจกรรม', 'No audit logs yet')}
+              </p>
+            )}
+
+          <div className="admin-log-list">
+            {(logsQuery.data?.pages.flatMap((p) => p.items) ?? []).map(
+              (log) => (
+                <article className="admin-log-row" key={log.id}>
+                  <span className={`admin-log-tag tag-${log.action}`}>
+                    {log.action.replace(/_/g, ' ')}
+                  </span>
+                  <div className="admin-log-body">
+                    <strong>{log.detail}</strong>
+                    <small>
+                      {log.actorEmail || log.actorUid} ·{' '}
+                      {formatDate(log.createdAtMs)}
+                    </small>
+                  </div>
+                </article>
+              ),
+            )}
+          </div>
+
+          {logsQuery.hasNextPage && (
+            <div className="admin-load-more-wrap">
+              <button
+                type="button"
+                className="primary-action"
+                disabled={logsQuery.isFetchingNextPage}
+                onClick={() => void logsQuery.fetchNextPage()}
+              >
+                {logsQuery.isFetchingNextPage
+                  ? l('กำลังโหลดเพิ่ม…', 'Loading more…')
+                  : l('โหลด Log เพิ่มเติม (+50)', 'Load more logs (+50)')}
+              </button>
+            </div>
+          )}
+        </section>
+      ) : (
+        <>
 
       <div className="admin-stats">
         <article>
@@ -169,7 +337,7 @@ export default function AdminPage() {
           </span>
           <div>
             <small>{l('ผู้ใช้ทั้งหมด', 'Total users')}</small>
-            <strong>{allUsers.length}</strong>
+            <strong>{totalUsersCount.toLocaleString()}</strong>
           </div>
         </article>
         <article>
@@ -202,18 +370,34 @@ export default function AdminPage() {
       </div>
 
       <div className="admin-toolbar">
-        <label className="admin-search">
+        <form
+          className="admin-search"
+          onSubmit={(e) => {
+            e.preventDefault()
+            void runServerSearch()
+          }}
+        >
           <Search size={17} aria-hidden="true" />
           <input
             value={search}
-            onChange={(e) => setSearch(e.target.value)}
+            onChange={(e) => {
+              setSearch(e.target.value)
+              if (!e.target.value.trim()) setServerHits(null)
+            }}
             placeholder={l(
-              'ค้นหา Email, ชื่อเล่น หรือ UID…',
-              'Search email, nickname or UID…',
+              'ค้นหา Email, ชื่อเล่น หรือ UID… (กด Enter ค้นหาทั้ง Server)',
+              'Search email, nickname or UID… (Enter for server lookup)',
             )}
             aria-label={l('ค้นหาผู้ใช้', 'Search users')}
           />
-        </label>
+          <button
+            type="submit"
+            className="admin-server-search-btn"
+            disabled={serverSearching}
+          >
+            {serverSearching ? '…' : l('ค้นหา Server', 'Server')}
+          </button>
+        </form>
         <div className="admin-filters">
           {(
             [
@@ -309,6 +493,10 @@ export default function AdminPage() {
                       'Member'
                     )}
                   </span>
+                  <span className="admin-pill gold-coin-pill">
+                    <Coins size={12} aria-hidden="true" />{' '}
+                    {entry.goldCoins.toLocaleString()} Gold
+                  </span>
                   {entry.blocked && (
                     <span className="admin-pill red">
                       <Ban size={12} aria-hidden="true" />{' '}
@@ -335,6 +523,140 @@ export default function AdminPage() {
                 </div>
               )}
 
+              <div className="admin-gold-coins-bar">
+                <span className="admin-gold-coins-label">
+                  <Coins size={14} aria-hidden="true" />
+                  {l('จัดการ Gold:', 'Gold Coins:')}
+                </span>
+                <button
+                  type="button"
+                  disabled={busy}
+                  className="btn-gold-quick"
+                  onClick={() =>
+                    void runAction(
+                      entry.uid,
+                      () =>
+                        adjustUserGold({
+                          uid: entry.uid,
+                          targetEmail: entry.email,
+                          currentGold: entry.goldCoins,
+                          mode: 'add',
+                          amount: 100,
+                        }).then(() => {}),
+                      l(
+                        `เพิ่ม +100 Gold ให้ ${entry.email} แล้ว`,
+                        `Added +100 Gold to ${entry.email}`,
+                      ),
+                    )
+                  }
+                >
+                  +100
+                </button>
+                <button
+                  type="button"
+                  disabled={busy}
+                  className="btn-gold-quick"
+                  onClick={() =>
+                    void runAction(
+                      entry.uid,
+                      () =>
+                        adjustUserGold({
+                          uid: entry.uid,
+                          targetEmail: entry.email,
+                          currentGold: entry.goldCoins,
+                          mode: 'add',
+                          amount: 500,
+                        }).then(() => {}),
+                      l(
+                        `เพิ่ม +500 Gold ให้ ${entry.email} แล้ว`,
+                        `Added +500 Gold to ${entry.email}`,
+                      ),
+                    )
+                  }
+                >
+                  +500
+                </button>
+                <button
+                  type="button"
+                  disabled={busy}
+                  className="btn-gold-quick is-sub"
+                  onClick={() =>
+                    void runAction(
+                      entry.uid,
+                      () =>
+                        adjustUserGold({
+                          uid: entry.uid,
+                          targetEmail: entry.email,
+                          currentGold: entry.goldCoins,
+                          mode: 'subtract',
+                          amount: 100,
+                        }).then(() => {}),
+                      l(
+                        `ลด -100 Gold จาก ${entry.email} แล้ว`,
+                        `Subtracted -100 Gold from ${entry.email}`,
+                      ),
+                    )
+                  }
+                >
+                  -100
+                </button>
+                <input
+                  type="number"
+                  min={0}
+                  max={1000000}
+                  className="admin-gold-input"
+                  placeholder={l('ระบุจำนวน', 'Amount')}
+                  value={goldInputs[entry.uid] ?? ''}
+                  onChange={(e) =>
+                    setGoldInputs((prev) => ({
+                      ...prev,
+                      [entry.uid]: e.target.value,
+                    }))
+                  }
+                />
+                {(
+                  [
+                    ['add', l('เพิ่ม', 'Add'), Plus],
+                    ['subtract', l('ลด', 'Sub'), Minus],
+                    ['set', l('ตั้งค่า', 'Set'), SlidersHorizontal],
+                  ] as const
+                ).map(([mode, label, Icon]) => (
+                  <button
+                    key={mode}
+                    type="button"
+                    disabled={busy || !goldInputs[entry.uid]?.trim()}
+                    className={`btn-gold-op is-${mode}`}
+                    onClick={() => {
+                      const val = Number(goldInputs[entry.uid])
+                      if (!Number.isFinite(val) || val < 0) return
+                      void runAction(
+                        entry.uid,
+                        () =>
+                          adjustUserGold({
+                            uid: entry.uid,
+                            targetEmail: entry.email,
+                            currentGold: entry.goldCoins,
+                            mode,
+                            amount: val,
+                          }).then(() => {
+                            setGoldInputs((prev) => ({
+                              ...prev,
+                              [entry.uid]: '',
+                            }))
+                          }),
+                        l(
+                          `ปรับ Gold (${label} ${val}) ให้ ${entry.email} แล้ว`,
+                          `Updated Gold (${label} ${val}) for ${entry.email}`,
+                        ),
+                      )
+                    }}
+                  >
+                    <Icon size={12} aria-hidden="true" />
+                    {label}
+                  </button>
+                ))}
+              </div>
+
               <div className="admin-actions">
                 <div className="admin-gold-group">
                   {(
@@ -358,6 +680,7 @@ export default function AdminPage() {
                               entry.uid,
                               days,
                               entry.goldExpiresAt,
+                              entry.email,
                             ).then(() => {}),
                           l(
                             `เพิ่ม Gold Member ${days} วันให้ ${entry.email} แล้ว`,
@@ -433,6 +756,23 @@ export default function AdminPage() {
           )
         })}
       </div>
+
+      {!serverHits && usersQuery.hasNextPage && (
+        <div className="admin-load-more-wrap">
+          <button
+            type="button"
+            className="primary-action"
+            disabled={usersQuery.isFetchingNextPage}
+            onClick={() => void usersQuery.fetchNextPage()}
+          >
+            {usersQuery.isFetchingNextPage
+              ? l('กำลังโหลดเพิ่ม…', 'Loading more…')
+              : l('โหลดผู้ใช้เพิ่มเติม (+50)', 'Load more users (+50)')}
+          </button>
+        </div>
+      )}
+        </>
+      )}
     </div>
   )
 }

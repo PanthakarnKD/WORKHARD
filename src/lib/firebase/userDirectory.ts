@@ -1,6 +1,6 @@
 import {
   doc,
-  getDocFromServer,
+  getDoc,
   onSnapshot,
   serverTimestamp,
   setDoc,
@@ -31,6 +31,8 @@ export type DirectoryUser = {
   gender?: CharacterGender
   outfit?: Outfit
   plan?: 'member' | 'gold'
+  leaveDays?: Record<string, string>
+  lastSeen?: number
 }
 
 export function normalizeEmail(email: string) {
@@ -63,6 +65,16 @@ function parseDirectoryDoc(raw: Record<string, unknown>): DirectoryUser | null {
   }
   const genderParsed = genderSchema.safeParse(raw.gender)
   const outfitParsed = outfitSchema.safeParse(raw.outfit)
+  const leaveDays: Record<string, string> = {}
+  if (raw.leaveDays && typeof raw.leaveDays === 'object') {
+    for (const [dateKey, reason] of Object.entries(
+      raw.leaveDays as Record<string, unknown>,
+    )) {
+      if (/^\d{4}-\d{2}-\d{2}$/.test(dateKey) && typeof reason === 'string') {
+        leaveDays[dateKey] = reason.slice(0, 60)
+      }
+    }
+  }
   return {
     uid: raw.uid,
     email: normalizeEmail(raw.email),
@@ -72,6 +84,11 @@ function parseDirectoryDoc(raw: Record<string, unknown>): DirectoryUser | null {
     gender: genderParsed.success ? genderParsed.data : 'male',
     outfit: outfitParsed.success ? outfitParsed.data : defaultOutfit,
     plan: raw.plan === 'gold' ? 'gold' : 'member',
+    leaveDays,
+    lastSeen:
+      typeof raw.lastSeen === 'number' && Number.isFinite(raw.lastSeen)
+        ? raw.lastSeen
+        : 0,
   }
 }
 
@@ -92,24 +109,46 @@ export async function publishUserProfile(profile: DirectoryUser) {
       ...(profile.gender ? { gender: profile.gender } : {}),
       ...(profile.outfit ? { outfit: profile.outfit } : {}),
       ...(profile.plan ? { plan: profile.plan } : {}),
+      ...(profile.leaveDays !== undefined
+        ? { leaveDays: profile.leaveDays }
+        : {}),
+      ...(profile.lastSeen !== undefined ? { lastSeen: profile.lastSeen } : {}),
       updatedAt: serverTimestamp(),
     },
     { merge: true },
   )
 }
 
+const PROFILE_CACHE_TTL_MS = 10 * 60 * 1000
+const profileMemoryCache = new Map<
+  string,
+  { value: DirectoryUser | null; expiresAt: number }
+>()
+
 export async function lookupUserByEmail(
   email: string,
+  options?: { forceFresh?: boolean },
 ): Promise<DirectoryUser | null> {
   const normalized = normalizeEmail(email)
   if (!normalized || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalized)) {
     return null
   }
-  const snapshot = await getDocFromServer(
+  const now = Date.now()
+  if (!options?.forceFresh) {
+    const cached = profileMemoryCache.get(normalized)
+    if (cached && cached.expiresAt > now) {
+      return cached.value
+    }
+  }
+  const snapshot = await getDoc(
     doc(getWorkhardFirestore(), 'workhard_user_emails', normalized),
   )
-  if (!snapshot.exists()) return null
-  return parseDirectoryDoc(snapshot.data())
+  const parsed = snapshot.exists() ? parseDirectoryDoc(snapshot.data()) : null
+  profileMemoryCache.set(normalized, {
+    value: parsed,
+    expiresAt: now + PROFILE_CACHE_TTL_MS,
+  })
+  return parsed
 }
 
 export function subscribeUserByEmail(

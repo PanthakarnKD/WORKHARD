@@ -5,6 +5,7 @@ import {
   Crown,
   History,
   Pencil,
+  Shield,
   Users,
   ListTodo,
   Layers3,
@@ -14,6 +15,7 @@ import { useLocale } from './locale'
 import { getRoomPeopleLimit, useLocalWorkspace } from './localWorkspace'
 import { useAuth } from './authContext'
 import { useEmailProfiles } from './useEmailNicknames'
+import type { OfficeRole, SharedRoomDoc } from './lib/firebase/sharedRooms'
 import {
   responsibilities,
   sceneId,
@@ -26,6 +28,7 @@ import RoomInviteModal from './RoomInviteModal'
 import Modal from './Modal'
 import FurnitureShop from './FurnitureShop'
 import RoomProjects from './RoomProjects'
+import RoomCalendar from './RoomCalendar'
 
 type Room = ReturnType<typeof useLocalWorkspace>['data']['rooms'][number]
 type Editor = { kind: 'members' } | { kind: 'role'; id?: string }
@@ -55,7 +58,19 @@ function RoomInterior({ room }: { room: Room }) {
   const [inviteOpen, setInviteOpen] = useState(false)
   const [selected, setSelected] = useState<string | null>(null)
   const [editor, setEditor] = useState<Editor | null>(null)
-  const scene = room.scene
+  const [sharedMeta, setSharedMeta] = useState<SharedRoomDoc | null>(null)
+  const [subProjects, setSubProjects] = useState<RoomScene['projects'] | null>(
+    null,
+  )
+  const scene: RoomScene = subProjects
+    ? { ...room.scene, projects: subProjects }
+    : room.scene
+  const myRole: OfficeRole =
+    !user?.uid || !sharedMeta || sharedMeta.ownerUid === user.uid
+      ? 'owner'
+      : (sharedMeta.memberRoles[user.uid] ?? 'member')
+  const canManageProjects = myRole === 'owner' || myRole === 'manager'
+  const canEditRoom = myRole === 'owner'
   const isPremium = room.tier === 'premium'
   const roomCap = getRoomPeopleLimit(room.tier)
   const members = data.friends.filter((friend) =>
@@ -65,42 +80,62 @@ function RoomInterior({ room }: { room: Room }) {
     members.flatMap((friend) => (friend.email ? [friend.email] : [])),
   )
 
-  // Auto-migrate legacy rooms (created before workhard_rooms existed) when opened by their owner
+  // Subscribe to shared room metadata (roles) + scalable projects subcollection
   useEffect(() => {
     if (!user?.uid || !configured) return
-    if (room.scene.projects.length === 0 && room.memberIds.length === 0) return
     let active = true
-    let unsub: (() => void) | null = null
+    let unsubRoom: (() => void) | null = null
+    let unsubProjects: (() => void) | null = null
     import('./lib/firebase/sharedRooms')
-      .then(({ subscribeSharedRoom, publishSharedRoom }) => {
-        if (!active) return
-        unsub = subscribeSharedRoom(room.id, (shared) => {
-          if (!active || shared) return
-          const extraMembers = data.friends
-            .filter((f) => room.memberIds.includes(f.id))
-            .map((f) => ({
-              uid: f.id,
-              email: f.email || '',
-              nickname: f.nickname,
-            }))
-          publishSharedRoom({
-            id: room.id,
-            name: room.name,
-            description: room.description,
-            tier: room.tier === 'premium' ? 'premium' : 'office',
-            ownerUid: user.uid,
-            ownerEmail: user.email || '',
-            ownerNickname:
-              data.nickname || user.displayName || user.email || 'Host',
-            extraMembers,
-            scene: room.scene,
-          }).catch(() => {})
-        })
-      })
+      .then(
+        ({
+          subscribeSharedRoom,
+          subscribeRoomProjects,
+          publishSharedRoom,
+        }) => {
+          if (!active) return
+          unsubRoom = subscribeSharedRoom(room.id, (shared) => {
+            if (!active) return
+            if (shared) {
+              setSharedMeta(shared)
+              return
+            }
+            if (
+              room.scene.projects.length === 0 &&
+              room.memberIds.length === 0
+            ) {
+              return
+            }
+            const extraMembers = data.friends
+              .filter((f) => room.memberIds.includes(f.id))
+              .map((f) => ({
+                uid: f.id,
+                email: f.email || '',
+                nickname: f.nickname,
+              }))
+            publishSharedRoom({
+              id: room.id,
+              name: room.name,
+              description: room.description,
+              tier: room.tier === 'premium' ? 'premium' : 'office',
+              ownerUid: user.uid,
+              ownerEmail: user.email || '',
+              ownerNickname:
+                data.nickname || user.displayName || user.email || 'Host',
+              extraMembers,
+              scene: room.scene,
+            }).catch(() => {})
+          })
+          unsubProjects = subscribeRoomProjects(room.id, (list) => {
+            if (active && list.length > 0) setSubProjects(list)
+          })
+        },
+      )
       .catch(() => {})
     return () => {
       active = false
-      unsub?.()
+      unsubRoom?.()
+      unsubProjects?.()
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [room.id, user?.uid, configured])
@@ -176,6 +211,14 @@ function RoomInterior({ room }: { room: Room }) {
               <Users size={13} aria-hidden="true" />
               {members.length} / {roomCap} {l('คน', 'people')}
             </span>
+            <span className={`room-role-badge is-${myRole}`}>
+              <Shield size={12} aria-hidden="true" />
+              {myRole === 'owner'
+                ? 'Owner'
+                : myRole === 'manager'
+                  ? 'Manager'
+                  : 'Member'}
+            </span>
           </div>
           <h1>{room.name}</h1>
           {room.description && (
@@ -183,13 +226,15 @@ function RoomInterior({ room }: { room: Room }) {
           )}
         </div>
         <div className="room-header-actions">
-          <button
-            type="button"
-            className="room-invite-button"
-            onClick={() => setInviteOpen(true)}
-          >
-            <UserPlus size={17} /> {l('เชิญคน', 'Invite')}
-          </button>
+          {canManageProjects && (
+            <button
+              type="button"
+              className="room-invite-button"
+              onClick={() => setInviteOpen(true)}
+            >
+              <UserPlus size={17} /> {l('เชิญคน', 'Invite')}
+            </button>
+          )}
           <button
             className="room-history-button"
             aria-expanded={historyOpen}
@@ -198,24 +243,38 @@ function RoomInterior({ room }: { room: Room }) {
           >
             <History size={17} /> {t('projectHistory')}
           </button>
-          <button
-            className="primary-action"
-            onClick={() => {
-              setEditing(!editing)
-              setSelected(null)
-            }}
-          >
-            <Pencil size={17} />
-            {t(editing ? 'finishEditing' : 'editRoom')}
-          </button>
+          {canEditRoom && (
+            <button
+              className="primary-action"
+              onClick={() => {
+                setEditing(!editing)
+                setSelected(null)
+              }}
+            >
+              <Pencil size={17} />
+              {t(editing ? 'finishEditing' : 'editRoom')}
+            </button>
+          )}
         </div>
       </header>
       <RoomProjects
         projects={scene.projects}
         people={people}
         historyOpen={historyOpen}
-        onChange={(projects) => commit({ ...scene, projects })}
+        canManage={canManageProjects}
+        onChange={(projects, changedProject) => {
+          setSubProjects(projects)
+          commit({ ...scene, projects })
+          if (user?.uid && configured && changedProject) {
+            import('./lib/firebase/sharedRooms')
+              .then(({ saveRoomProject }) =>
+                saveRoomProject(room.id, changedProject),
+              )
+              .catch(() => {})
+          }
+        }}
       />
+      <RoomCalendar roomName={room.name} scene={scene} people={people} />
       {scene.tasks.length > 0 && (
         <div className="room-detail-grid">
           <section className="room-detail-card">
@@ -298,27 +357,53 @@ function RoomInterior({ room }: { room: Room }) {
                   {person.id === 'owner' ? (
                     <small>{t('owner')}</small>
                   ) : (
-                    <select
-                      aria-label={`${t('assignRole')} ${person.name}`}
-                      value={scene.memberRoles[person.id] ?? 'member'}
-                      onChange={(event) =>
-                        commit({
-                          ...scene,
-                          memberRoles: {
-                            ...scene.memberRoles,
-                            [person.id]: event.target.value,
-                          },
-                        })
-                      }
-                    >
-                      {scene.roles.map((entry) => (
-                        <option key={entry.id} value={entry.id}>
-                          {entry.id === 'member' && entry.name === 'Member'
-                            ? t('memberPlan')
-                            : entry.name}
-                        </option>
-                      ))}
-                    </select>
+                    <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
+                      {sharedMeta && myRole === 'owner' && (
+                        <select
+                          aria-label={l('สิทธิ์ในห้อง', 'Office permission')}
+                          value={sharedMeta.memberRoles[person.id] ?? 'member'}
+                          onChange={(e) => {
+                            const nextRole =
+                              e.target.value === 'manager'
+                                ? 'manager'
+                                : 'member'
+                            import('./lib/firebase/sharedRooms')
+                              .then(({ updateRoomMemberRole }) =>
+                                updateRoomMemberRole(
+                                  room.id,
+                                  person.id,
+                                  nextRole,
+                                ),
+                              )
+                              .catch(() => {})
+                          }}
+                        >
+                          <option value="member">Member</option>
+                          <option value="manager">Manager</option>
+                        </select>
+                      )}
+                      <select
+                        aria-label={`${t('assignRole')} ${person.name}`}
+                        value={scene.memberRoles[person.id] ?? 'member'}
+                        onChange={(event) =>
+                          commit({
+                            ...scene,
+                            memberRoles: {
+                              ...scene.memberRoles,
+                              [person.id]: event.target.value,
+                            },
+                          })
+                        }
+                      >
+                        {scene.roles.map((entry) => (
+                          <option key={entry.id} value={entry.id}>
+                            {entry.id === 'member' && entry.name === 'Member'
+                              ? t('memberPlan')
+                              : entry.name}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
                   )}
                 </div>
               ))}

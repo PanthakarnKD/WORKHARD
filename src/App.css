@@ -146,3 +146,303 @@
   flex-shrink: 0;
   filter: drop-shadow(0 2px 3px rgba(146, 64, 14, 0.35));
 }
+
+/* ===== Notification Bell, Online Presence Dot, Office Role Badge & Legal Pages ===== */
+.topbar-notif-wrap {
+  position: relative;
+}
+.topbar-notif-btn {
+  position: relative;
+}
+.topbar-notif-badge {
+  position: absolute;
+  top: -3px;
+  right: -3px;
+  min-width: 17px;
+  height: 17px;
+  padding: 0 4px;
+  border-radius: 999px;
+  background: #ef4444;
+  color: #ffffff;
+  font-size: 10px;
+  font-weight: 800;
+  display: grid;
+  place-items: center;
+  box-shadow: 0 2px 6px rgba(239, 68, 68, 0.45);
+}
+.topbar-notif-popover {
+  position: absolute;
+  top: calc(100% + 10px);
+  right: 0;
+  width: min(330px, 88vw);
+  border-radius: 16px;
+  border: 1px solid #d5e2f2;
+  background: rgba(255, 255, 255, 0.98);
+  box-shadow: 0 18px 42px rgba(15, 32, 60, 0.16);
+  z-index: 20;
+  overflow: hidden;
+  animation: premium-modal-in 220ms var(--ease-spring) both;
+}
+.topbar-notif-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12px 14px;
+  border-bottom: 1px solid #e5edf8;
+  font-size: 13.5px;
+  color: #162a47;
+}
+.topbar-notif-head span {
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: #eef4fc;
+  color: #2b5492;
+  font-size: 11.5px;
+  font-weight: 750;
+}
+.topbar-notif-empty {
+  margin: 0;
+  padding: 24px 14px;
+  text-align: center;
+  font-size: 13px;
+  color: #6b7f9e;
+}
+.topbar-notif-list {
+  list-style: none;
+  margin: 0;
+  padding: 6px;
+  max-height: 320px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.notif-item {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 10px;
+  border-radius: 11px;
+  border: 0;
+  background: transparent;
+  text-align: left;
+  cursor: pointer;
+}
+.notif-item:hover {
+  background: #f2f7fe;
+}
+.notif-item-icon {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 9px;
+  flex-shrink: 0;
+}
+.notif-item.is-friend .notif-item-icon {
+  background: #eff6ff;
+  color: #2563eb;
+}
+.notif-item.is-invite .notif-item-icon {
+  background: #fef3c7;
+  color: #b45309;
+}
+.notif-item.is-overdue .notif-item-icon {
+  background: #fef2f2;
+  color: #dc2626;
+}
+.notif-item.is-dueToday .notif-item-icon {
+  background: #ecfdf5;
+  color: #059669;
+}
+.notif-item-copy {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+.notif-item-copy strong {
+  font-size: 12.5px;
+  font-weight: 700;
+  color: #162a47;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.notif-item-copy small {
+  font-size: 11px;
+  color: #647b9c;
+}
+
+.team-friend-avatar {
+  position: relative;
+}
+.presence-online-dot {
+  position: absolute;
+  right: -1px;
+  bottom: -1px;
+  width: 10px;
+  height: 10px;
+  border-radius: 999px;
+  background: #22c55e;
+  border: 2px solid #ffffff;
+  box-shadow: 0 0 0 2px rgba(34, 197, 94, 0.25);
+}
+
+.room-role-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 10px;
+  border-radius: 999px;
+  font-size: 11.5px;
+  font-weight: 750;
+}
+.room-role-badge.is-owner {
+  background: #fef3c7;
+  color: #92400e;
+}
+.room-role-badge.is-manager {
+  background: #e0edff;
+  color: #1d4ed8;
+}
+.room-role-badge.is-member {
+  background: #f1f5f9;
+  color: #475569;
+}
+
+.forgot-password-row {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: -6px;
+}
+.forgot-password-link {
+  border: 0;
+  background: transparent;
+  padding: 2px 4px;
+  font-size: 12.5px;
+  font-weight: 650;
+  color: #2563eb;
+  cursor: pointer;
+}
+.forgot-password-link:hover {
+  text-decoration: underline;
+}
+.auth-legal-links {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 8px;
+  padding-top: 8px;
+  border-top: 1px solid #edf2f9;
+  font-size: 12px;
+  color: #6b7f9e;
+}
+.auth-legal-links a {
+  color: #4b6589;
+  text-decoration: none;
+  font-weight: 600;
+}
+.auth-legal-links a:hover {
+  color: #2563eb;
+  text-decoration: underline;
+}
+
+.legal-screen {
+  padding: 28px 18px 48px;
+}
+.legal-container {
+  width: min(760px, 100%);
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.legal-card {
+  padding: 28px 30px;
+  border-radius: 22px;
+  background: #ffffff;
+  border: 1px solid #d9e4f2;
+  box-shadow: 0 10px 30px rgba(20, 42, 74, 0.07);
+}
+.legal-head {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding-bottom: 18px;
+  border-bottom: 1px solid #e5edf8;
+}
+.legal-icon {
+  display: grid;
+  place-items: center;
+  width: 46px;
+  height: 46px;
+  border-radius: 14px;
+  background: #edf4fc;
+  color: #2563eb;
+  flex-shrink: 0;
+}
+.legal-head small {
+  font-size: 11px;
+  font-weight: 750;
+  color: #647b9c;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+.legal-head h1 {
+  margin: 2px 0 4px;
+  font-size: 24px;
+  color: #162a47;
+}
+.legal-updated {
+  margin: 0;
+  font-size: 12px;
+  color: #6b7f9e;
+}
+.legal-body {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 18px 0;
+}
+.legal-body h2 {
+  margin: 0 0 6px;
+  font-size: 16px;
+  color: #1e3a5f;
+}
+.legal-body p {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.65;
+  color: #4b617f;
+}
+.legal-foot {
+  padding-top: 14px;
+  border-top: 1px solid #e5edf8;
+  display: flex;
+  justify-content: flex-end;
+}
+.legal-foot a {
+  font-size: 13.5px;
+  font-weight: 700;
+  color: #2563eb;
+  text-decoration: none;
+}
+
+.admin-server-search-btn {
+  padding: 5px 10px;
+  border-radius: 8px;
+  border: 0;
+  background: #2563eb;
+  color: #ffffff;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.admin-load-more-wrap {
+  display: flex;
+  justify-content: center;
+  margin-top: 16px;
+}

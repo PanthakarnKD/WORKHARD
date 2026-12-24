@@ -3,6 +3,7 @@ import { Briefcase, Copy, Crown, Mail, Pencil, User } from 'lucide-react'
 import { useLocale } from './locale'
 import { useLocalWorkspace } from './localWorkspace'
 import { useAuth } from './authContext'
+import { useEmailProfiles } from './useEmailNicknames'
 import Modal from './Modal'
 import PlanBadge from './PlanBadge'
 import Character from './Character'
@@ -26,6 +27,12 @@ export default function ProfileCard() {
   const l = (th: string, en: string) => (locale === 'th' ? th : en)
   const { data, setProfile, setPosition } = useLocalWorkspace()
   const { user } = useAuth()
+  const { getProfile } = useEmailProfiles(
+    data.friends.flatMap((f) => (f.email ? [f.email] : [])),
+  )
+  const onlineFriendsCount = data.friends.filter(
+    (f) => getProfile(f.email, f.nickname, f.id).online,
+  ).length
   const [editing, setEditing] = useState(false)
   const [editingName, setEditingName] = useState(false)
   const [editingPos, setEditingPos] = useState(false)
@@ -63,7 +70,7 @@ export default function ProfileCard() {
 
   return (
     <>
-      <div className="profile-card">
+      <div className={`profile-card ${data.plan === 'gold' ? 'is-gold-member' : ''}`}>
         <button
           className="profile-edit"
           onClick={() => {
@@ -92,7 +99,7 @@ export default function ProfileCard() {
             {t('friendCount')} <b>{data.friends.length}</b>
           </span>
           <span className="online-count">
-            {t('onlineFriends')} <b>—</b>
+            {t('onlineFriends')} <b>{onlineFriendsCount}</b>
           </span>
         </div>
         <WorkStatusPicker />
