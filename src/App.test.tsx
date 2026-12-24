@@ -37,7 +37,7 @@ afterEach(() => {
   localStorage.clear()
 })
 
-test('opens Welcome first, enters Work zone and collects a Santa gift', () => {
+test('opens Welcome first and enters Work zone', () => {
   render(
     <LocaleProvider>
       <MemoryRouter>
@@ -60,14 +60,6 @@ test('opens Welcome first, enters Work zone and collects a Santa gift', () => {
   expect(screen.getByRole('heading', { name: 'Work zone' })).toBeTruthy()
   fireEvent.click(screen.getByRole('link', { name: 'Work zone' }))
   expect(screen.getByRole('link', { name: /Create room/ })).toBeTruthy()
-  fireEvent.click(
-    screen.getByRole('button', { name: 'Click Santa for a gift' }),
-  )
-  fireEvent.click(screen.getByRole('button', { name: 'Collect gift' }))
-  const saved = JSON.parse(
-    localStorage.getItem('workhard-local-workspace-v1') ?? '{}',
-  )
-  expect([1, 2]).toContain(saved.goldCoins)
 })
 
 test('buys and equips items from the empty wardrobe shop', () => {
@@ -495,9 +487,9 @@ test('opens a room and saves layout, tasks and positions', async () => {
   fireEvent.click(
     within(celebration).getByRole('button', { name: 'Close project' }),
   )
-  fireEvent.click(screen.getByRole('button', { name: 'History Project' }))
+  fireEvent.click(screen.getByRole('button', { name: 'History' }))
   expect(
-    screen.getByRole('heading', { name: 'History Project (1)' }),
+    screen.getByRole('heading', { name: 'Completed Projects (1)' }),
   ).toBeTruthy()
   expect(screen.queryByRole('button', { name: 'Project complete' })).toBeNull()
   const archived = JSON.parse(
@@ -544,10 +536,13 @@ test('enforces the Member room capacity in test mode', () => {
   for (const friend of friends)
     fireEvent.click(screen.getByRole('checkbox', { name: friend.nickname }))
   fireEvent.click(screen.getAllByRole('button', { name: 'Save' }).at(-1)!)
-  expect(screen.getByRole('alert').textContent).toContain(
-    'Room capacity reached',
-  )
+  expect(
+    screen
+      .getAllByRole('alert')
+      .some((el) => el.textContent?.includes('Room capacity reached')),
+  ).toBe(true)
   fireEvent.click(screen.getByRole('checkbox', { name: friends[0].nickname }))
+  fireEvent.click(screen.getByRole('checkbox', { name: friends[1].nickname }))
   fireEvent.click(screen.getAllByRole('button', { name: 'Save' }).at(-1)!)
   fireEvent.click(screen.getByRole('link', { name: 'Work rooms' }))
   expect(screen.getByText('7 / 7')).toBeTruthy()

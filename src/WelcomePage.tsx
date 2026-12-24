@@ -17,7 +17,6 @@ import { checkActionRateLimit, sanitizeEmailInput } from './lib/security'
 import Modal from './Modal'
 import Character from './Character'
 import type { CharacterGender } from './characterStyle'
-import ChristmasTree from './ChristmasTree'
 
 function authMessageKey(error: unknown): MessageKey {
   const code =
@@ -282,7 +281,6 @@ export default function WelcomePage() {
       </header>
       <main className="welcome-layout">
         <section className="welcome-heading">
-          <ChristmasTree />
           <h1>{t('welcomeTitle')}</h1>
           <p>{t('welcomeIntro')}</p>
         </section>

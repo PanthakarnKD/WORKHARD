@@ -17,6 +17,7 @@ import {
   Mail,
   Pencil,
   Plus,
+  RotateCcw,
   Search,
   Sparkles,
   Trash2,
@@ -73,14 +74,33 @@ export default function RoomProjects({
       project.processes.map((process) => process.assigneeEmail),
     ),
   )
-  const active = projects.filter((project) => !project.archivedAt)
-  const history = projects.filter((project) => project.archivedAt)
+  const TRASH_MS = 7 * 86_400_000
+  const [nowMs, setNowMs] = useState(Date.now)
+  const active = projects.filter(
+    (project) => !project.archivedAt && !project.deletedAt,
+  )
+  const history = projects.filter(
+    (project) => project.archivedAt && !project.deletedAt,
+  )
+  const trashed = projects.filter((project) => {
+    if (!project.deletedAt) return false
+    const ts = Date.parse(project.deletedAt)
+    return Number.isFinite(ts) && nowMs - ts < TRASH_MS
+  })
   const celebration = active.find((project) => project.id === celebrating)
   const [, setToday] = useState(localDate)
   useEffect(() => {
-    const timer = window.setInterval(() => setToday(localDate()), 60000)
+    const timer = window.setInterval(() => {
+      setToday(localDate())
+      setNowMs(Date.now())
+    }, 60000)
     return () => window.clearInterval(timer)
   }, [])
+  const trashDaysLeft = (deletedAt: string) => {
+    const ts = Date.parse(deletedAt)
+    if (!Number.isFinite(ts)) return 0
+    return Math.max(1, Math.ceil((ts + TRASH_MS - nowMs) / 86_400_000))
+  }
   return (
     <section className="room-projects">
       <div className="section-heading">
@@ -105,7 +125,8 @@ export default function RoomProjects({
         hidden={!historyOpen}
       >
         <h2>
-          {l('ประวัติโปรเจกต์', 'History Project')} ({history.length})
+          {l('ประวัติโปรเจกต์ที่เสร็จแล้ว', 'Completed Projects')} (
+          {history.length})
         </h2>
         {history.length === 0 && (
           <p>{l('ยังไม่มีโปรเจกต์ที่ปิดแล้ว', 'No closed projects yet')}</p>
@@ -128,6 +149,76 @@ export default function RoomProjects({
             </ul>
           </article>
         ))}
+
+        <div className="project-trash-section">
+          <h2>
+            <Trash2 size={16} aria-hidden="true" />{' '}
+            {l('โปรเจกต์ที่ลบ (เก็บไว้ 7 วัน)', 'Deleted Projects (7-day Trash)')}{' '}
+            ({trashed.length})
+          </h2>
+          {trashed.length === 0 ? (
+            <p>{l('ไม่มีโปรเจกต์ในถังขยะ', 'Trash is empty')}</p>
+          ) : (
+            trashed.map((project) => (
+              <article
+                className="room-project-card project-trash-card"
+                key={project.id}
+              >
+                <div className="project-trash-row">
+                  <div>
+                    <h3>{project.name}</h3>
+                    <small>
+                      {l(
+                        `จะลบถาวรอัตโนมัติในอีก ${trashDaysLeft(project.deletedAt)} วัน`,
+                        `Permanently deleted in ${trashDaysLeft(project.deletedAt)} day(s)`,
+                      )}
+                    </small>
+                  </div>
+                  {canManage && (
+                    <div className="project-trash-actions">
+                      <button
+                        type="button"
+                        className="btn-restore-proj"
+                        onClick={() => {
+                          const restored: RoomProject = {
+                            ...project,
+                            deletedAt: '',
+                          }
+                          onChange(
+                            projects.map((p) =>
+                              p.id === project.id ? restored : p,
+                            ),
+                            restored,
+                          )
+                        }}
+                      >
+                        <RotateCcw size={14} aria-hidden="true" />
+                        {l('กู้คืน', 'Restore')}
+                      </button>
+                      <button
+                        type="button"
+                        className="btn-perm-del-proj"
+                        onClick={() => {
+                          const ok = window.confirm(
+                            l(
+                              `ลบโปรเจกต์ "${project.name}" ถาวรทันทีหรือไม่?`,
+                              `Permanently delete "${project.name}" now?`,
+                            ),
+                          )
+                          if (!ok) return
+                          onChange(projects.filter((p) => p.id !== project.id))
+                        }}
+                      >
+                        <Trash2 size={14} aria-hidden="true" />
+                        {l('ลบถาวร', 'Delete now')}
+                      </button>
+                    </div>
+                  )}
+                </div>
+              </article>
+            ))
+          )}
+        </div>
       </section>
       {active.length === 0 && (
         <p className="local-notice">
@@ -157,22 +248,66 @@ export default function RoomProjects({
                 </div>
               </div>
               <div className="proj-card-head-right">
-                {project.dueDate && (
-                  <span className="proj-card-due-pill">
-                    <CalendarDays size={13} aria-hidden="true" />
-                    {l('กำหนดส่ง', 'Due')}: <b>{project.dueDate}</b>
-                  </span>
+                {project.processes.length > 0 &&
+                completed === project.processes.length ? (
+                  <button
+                    className="project-complete-button is-header"
+                    onClick={() => setCelebrating(project.id)}
+                  >
+                    <Sparkles size={14} aria-hidden="true" />
+                    {l('โปรเจกต์สำเร็จ', 'Project complete')}
+                  </button>
+                ) : (
+                  project.dueDate && (
+                    <span className="proj-card-due-pill">
+                      <CalendarDays size={13} aria-hidden="true" />
+                      {l('กำหนดส่ง', 'Due')}: <b>{project.dueDate}</b>
+                    </span>
+                  )
                 )}
                 {canManage && (
-                  <button
-                    className="icon-button proj-card-edit-btn"
-                    aria-label={
-                      l('แก้ไขโปรเจกต์', 'Edit project') + ' ' + project.name
-                    }
-                    onClick={() => setEditing(project)}
-                  >
-                    <Pencil size={15} />
-                  </button>
+                  <>
+                    <button
+                      className="icon-button proj-card-edit-btn"
+                      aria-label={
+                        l('แก้ไขโปรเจกต์', 'Edit project') + ' ' + project.name
+                      }
+                      onClick={() => setEditing(project)}
+                    >
+                      <Pencil size={15} />
+                    </button>
+                    <button
+                      className="icon-button proj-card-del-btn"
+                      aria-label={
+                        l('ลบโปรเจกต์', 'Delete project') + ' ' + project.name
+                      }
+                      title={l(
+                        'ย้ายไปยังประวัติ (เก็บไว้ 7 วัน)',
+                        'Move to History trash (kept for 7 days)',
+                      )}
+                      onClick={() => {
+                        const ok = window.confirm(
+                          l(
+                            `ต้องการลบโปรเจกต์ "${project.name}" หรือไม่? (จะเก็บไว้ใน "ประวัติ" 7 วันและสามารถกู้คืนได้)`,
+                            `Move "${project.name}" to History trash? It will be kept for 7 days and can be restored.`,
+                          ),
+                        )
+                        if (!ok) return
+                        const softDeleted: RoomProject = {
+                          ...project,
+                          deletedAt: new Date().toISOString(),
+                        }
+                        onChange(
+                          projects.map((p) =>
+                            p.id === project.id ? softDeleted : p,
+                          ),
+                          softDeleted,
+                        )
+                      }}
+                    >
+                      <Trash2 size={15} />
+                    </button>
+                  </>
                 )}
               </div>
             </div>
@@ -186,16 +321,6 @@ export default function RoomProjects({
                 {completed}/{project.processes.length} · {percent}%
               </span>
             </div>
-            {project.processes.length > 0 &&
-              completed === project.processes.length && (
-                <button
-                  className="project-complete-button"
-                  onClick={() => setCelebrating(project.id)}
-                >
-                  <Sparkles size={15} aria-hidden="true" />
-                  {l('โปรเจกต์สำเร็จ', 'Project complete')}
-                </button>
-              )}
             <div
               className="process-board"
               aria-label={l(
@@ -591,6 +716,7 @@ function ProjectEditor({
             dueDate,
             createdAt: project?.createdAt ?? new Date().toISOString(),
             archivedAt: project?.archivedAt ?? '',
+            deletedAt: project?.deletedAt ?? '',
             processes: processes.map((p) => ({
               ...p,
               name: p.name.trim(),

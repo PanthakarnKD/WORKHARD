@@ -14,6 +14,15 @@ function norm(email: string) {
   return email.trim().toLowerCase()
 }
 
+function leaveReasonToStatus(reason: string | undefined): WorkStatus | null {
+  if (!reason) return null
+  const r = reason.trim().toLowerCase()
+  if (r.includes('พักร้อน') || r.includes('vacation')) return 'vacation'
+  if (r.includes('ป่วย') || r.includes('sick')) return 'sickLeave'
+  if (r.includes('ลากิจ') || r.includes('personal')) return 'personalLeave'
+  return null
+}
+
 export type ResolvedProfile = {
   nickname: string
   position: string
@@ -63,10 +72,13 @@ export function useEmailProfiles(emails: string[]) {
   const myLiveName =
     data.nickname || user?.displayName || myEmail.split('@')[0] || ''
   if (myEmail && myLiveName) {
+    const myLeaveStatus = leaveReasonToStatus(data.leaveDays[today])
     map.set(myEmail, {
       nickname: myLiveName,
       position: data.position,
-      todayStatus: data.status?.date === today ? data.status.value : null,
+      todayStatus:
+        myLeaveStatus ??
+        (data.status?.date === today ? data.status.value : null),
       gender: data.gender,
       outfit: data.outfit,
       plan: data.plan,
@@ -77,15 +89,18 @@ export function useEmailProfiles(emails: string[]) {
   unique.forEach((email, index) => {
     const profile = results[index]?.data
     if (profile) {
+      const remoteLeave = profile.leaveDays ?? {}
+      const leaveStatus = leaveReasonToStatus(remoteLeave[today])
       map.set(email, {
         nickname: profile.nickname,
         position: profile.position ?? '',
         todayStatus:
-          profile.status?.date === today ? profile.status.value : null,
+          leaveStatus ??
+          (profile.status?.date === today ? profile.status.value : null),
         gender: profile.gender ?? 'male',
         outfit: profile.outfit ?? defaultOutfit,
         plan: profile.plan ?? 'member',
-        leaveDays: profile.leaveDays ?? {},
+        leaveDays: remoteLeave,
         online: isUserOnline(profile.lastSeen ?? 0),
       })
     }
@@ -102,10 +117,13 @@ export function useEmailProfiles(emails: string[]) {
       if (live) return live
     }
     if (assigneeId === 'owner') {
+      const myLeaveStatus = leaveReasonToStatus(data.leaveDays[today])
       return {
         nickname: myLiveName || fallbackName,
         position: data.position,
-        todayStatus: data.status?.date === today ? data.status.value : null,
+        todayStatus:
+          myLeaveStatus ??
+          (data.status?.date === today ? data.status.value : null),
         gender: data.gender,
         outfit: data.outfit,
         plan: data.plan,

@@ -76,6 +76,7 @@ const roomProjectSchema = z.object({
   processes: z.array(projectProcessSchema),
   createdAt: z.string(),
   archivedAt: z.string().default(''),
+  deletedAt: z.string().default(''),
 })
 export type RoomProject = z.infer<typeof roomProjectSchema>
 export const roomSceneSchema = z.object({

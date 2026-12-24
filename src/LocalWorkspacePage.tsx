@@ -19,6 +19,7 @@ import {
 import { useLocale } from './locale'
 import {
   demoLimits,
+  getRoomInactivityWarning,
   getRoomPeopleLimit,
   useLocalWorkspace,
   type DemoPlan,
@@ -376,8 +377,9 @@ export default function LocalWorkspacePage({
               {matchingRooms.map((room) => {
                 const isPremium = room.tier === 'premium'
                 const activeProjects = room.scene.projects.filter(
-                  (p) => !p.archivedAt,
+                  (p) => !p.archivedAt && !p.deletedAt,
                 ).length
+                const inactivity = getRoomInactivityWarning(room)
                 return (
                   <article
                     className={`office-card ${isPremium ? 'is-premium' : 'is-standard'}`}
@@ -415,7 +417,7 @@ export default function LocalWorkspacePage({
                           <Users size={14} aria-hidden="true" />
                           {l('จำนวนคน', 'People')}:{' '}
                           <b>
-                            {room.memberIds.length} /{' '}
+                            {room.memberIds.length + 1} /{' '}
                             {getRoomPeopleLimit(room.tier)}
                           </b>
                         </span>
@@ -423,6 +425,14 @@ export default function LocalWorkspacePage({
                           <FolderKanban size={14} aria-hidden="true" />
                           {l('จำนวนโปรเจค', 'Projects')}: <b>{activeProjects}</b>
                         </span>
+                        {inactivity && (
+                          <span className="office-stat-chip is-warn">
+                            {l(
+                              `จะลบในอีก ${inactivity.daysLeft} วัน`,
+                              `Deletes in ${inactivity.daysLeft}d`,
+                            )}
+                          </span>
+                        )}
                       </div>
                     </div>
 

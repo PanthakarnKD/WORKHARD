@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import {
+  AlertTriangle,
   ArrowLeft,
   Crown,
   History,
@@ -12,7 +13,11 @@ import {
   UserPlus,
 } from 'lucide-react'
 import { useLocale } from './locale'
-import { getRoomPeopleLimit, useLocalWorkspace } from './localWorkspace'
+import {
+  getRoomInactivityWarning,
+  getRoomPeopleLimit,
+  useLocalWorkspace,
+} from './localWorkspace'
 import { useAuth } from './authContext'
 import { useEmailProfiles } from './useEmailNicknames'
 import type { OfficeRole, SharedRoomDoc } from './lib/firebase/sharedRooms'
@@ -51,11 +56,13 @@ export default function RoomPage() {
 function RoomInterior({ room }: { room: Room }) {
   const { t, locale } = useLocale()
   const l = (th: string, en: string) => (locale === 'th' ? th : en)
-  const { data, updateRoomScene, updateRoomInfo } = useLocalWorkspace()
+  const { data, updateRoomScene, updateRoomInfo, touchRoomActivity } =
+    useLocalWorkspace()
   const { user, configured } = useAuth()
   const [editing, setEditing] = useState(false)
   const [historyOpen, setHistoryOpen] = useState(false)
   const [inviteOpen, setInviteOpen] = useState(false)
+  const [rosterOpen, setRosterOpen] = useState(false)
   const [selected, setSelected] = useState<string | null>(null)
   const [editor, setEditor] = useState<Editor | null>(null)
   const [sharedMeta, setSharedMeta] = useState<SharedRoomDoc | null>(null)
@@ -65,6 +72,7 @@ function RoomInterior({ room }: { room: Room }) {
   const scene: RoomScene = subProjects
     ? { ...room.scene, projects: subProjects }
     : room.scene
+  const inactivity = getRoomInactivityWarning(room)
   const myRole: OfficeRole =
     !user?.uid || !sharedMeta || sharedMeta.ownerUid === user.uid
       ? 'owner'
@@ -209,7 +217,7 @@ function RoomInterior({ room }: { room: Room }) {
             </span>
             <span className="room-hero-cap">
               <Users size={13} aria-hidden="true" />
-              {members.length} / {roomCap} {l('คน', 'people')}
+              {members.length + 1} / {roomCap} {l('คน', 'people')}
             </span>
             <span className={`room-role-badge is-${myRole}`}>
               <Shield size={12} aria-hidden="true" />
@@ -226,6 +234,103 @@ function RoomInterior({ room }: { room: Room }) {
           )}
         </div>
         <div className="room-header-actions">
+          <div className="room-roster-anchor">
+            <button
+              type="button"
+              className={`room-history-button ${rosterOpen ? 'is-active' : ''}`}
+              aria-expanded={rosterOpen}
+              aria-controls="room-roster-popover"
+              onClick={() => setRosterOpen(!rosterOpen)}
+            >
+              <Users size={17} /> {l('รายชื่อ', 'Members')} ({people.length}/
+              {roomCap})
+            </button>
+            {rosterOpen && (
+              <div
+                id="room-roster-popover"
+                className="room-roster-popover"
+                role="dialog"
+                aria-label={l('รายชื่อและสิทธิ์ในห้อง', 'Members & Permissions')}
+              >
+                <div className="room-roster-head">
+                  <h3>
+                    <Users size={15} aria-hidden="true" />
+                    {l('รายชื่อและสิทธิ์ในห้อง', 'Members & Permissions')} (
+                    {people.length}/{roomCap})
+                  </h3>
+                </div>
+                <div className="room-roster-list">
+                  {people.map((person, idx) => {
+                    const live = getProfile(person.email, person.name, person.id)
+                    const isOwnerRow = person.id === 'owner'
+                    const isManager =
+                      isOwnerRow ||
+                      sharedMeta?.memberRoles[person.id] === 'manager'
+                    const statusText = live.todayStatus
+                      ? t(live.todayStatus)
+                      : t('working')
+                    const isLeave =
+                      live.todayStatus === 'vacation' ||
+                      live.todayStatus === 'sickLeave' ||
+                      live.todayStatus === 'personalLeave'
+                    return (
+                      <div className="room-roster-row" key={person.id}>
+                        <div className="room-roster-main">
+                          <span className="room-roster-num">{idx + 1}.</span>
+                          <div className="room-roster-name">
+                            <strong>{live.nickname}</strong>
+                            <small>
+                              {isOwnerRow
+                                ? l('เจ้าของห้อง', 'Owner')
+                                : isManager
+                                  ? l('จัดการโปรเจค', 'Project Manager')
+                                  : l('พนักงาน', 'Staff')}
+                            </small>
+                          </div>
+                        </div>
+                        <div className="room-roster-mid">
+                          {!isOwnerRow && myRole === 'owner' ? (
+                            <label className="room-roster-perm-check">
+                              <input
+                                type="checkbox"
+                                checked={isManager}
+                                onChange={(e) => {
+                                  const nextRole = e.target.checked
+                                    ? 'manager'
+                                    : 'member'
+                                  if (sharedMeta) {
+                                    import('./lib/firebase/sharedRooms')
+                                      .then(({ updateRoomMemberRole }) =>
+                                        updateRoomMemberRole(
+                                          room.id,
+                                          person.id,
+                                          nextRole,
+                                        ),
+                                      )
+                                      .catch(() => {})
+                                  }
+                                }}
+                              />
+                              <span>
+                                {l('จัดการโปรเจค', 'Manage projects')}
+                              </span>
+                            </label>
+                          ) : (
+                            <span />
+                          )}
+                        </div>
+                        <span
+                          className={`room-roster-status ${isLeave ? 'is-leave' : ''}`}
+                        >
+                          {l('สถานะ', 'Status')}: <b>{statusText}</b>
+                        </span>
+                      </div>
+                    )
+                  })}
+                </div>
+              </div>
+            )}
+          </div>
           {canManageProjects && (
             <button
               type="button"
@@ -257,6 +362,31 @@ function RoomInterior({ room }: { room: Room }) {
           )}
         </div>
       </header>
+      {inactivity && (
+        <div className="room-inactivity-banner" role="alert">
+          <AlertTriangle size={18} aria-hidden="true" />
+          <div>
+            <strong>
+              {l(
+                `แจ้งเตือน: ห้องนี้ไม่มีความเคลื่อนไหว ${inactivity.daysInactive} วัน`,
+                `Warning: This Office has been inactive for ${inactivity.daysInactive} days`,
+              )}
+            </strong>
+            <small>
+              {l(
+                `ระบบจะลบห้องนี้อัตโนมัติในอีก ${inactivity.daysLeft} วัน หากไม่มีการเชิญสมาชิกหรือใช้งาน`,
+                `This room will be automatically deleted in ${inactivity.daysLeft} day(s) without activity.`,
+              )}
+            </small>
+          </div>
+          <button
+            type="button"
+            onClick={() => touchRoomActivity(room.id)}
+          >
+            {l('ยืนยันยังใช้งาน', 'Keep active')}
+          </button>
+        </div>
+      )}
       <RoomProjects
         projects={scene.projects}
         people={people}
@@ -346,7 +476,7 @@ function RoomInterior({ room }: { room: Room }) {
             <section className="room-detail-card">
               <h2>
                 <Users size={19} />
-                {t('managePeople')} · {members.length}/{roomCap}
+                {t('managePeople')} · {members.length + 1}/{roomCap}
               </h2>
               <button onClick={() => setEditor({ kind: 'members' })}>
                 {t('managePeople')}

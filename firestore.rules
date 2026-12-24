@@ -176,7 +176,7 @@ service cloud.firestore {
       allow create: if isVerifiedActive()
         && request.resource.data.ownerUid == request.auth.uid
         && request.auth.uid in request.resource.data.memberUids
-        && request.resource.data.memberUids.size() <= (request.resource.data.tier == 'premium' ? 36 : 8)
+        && request.resource.data.memberUids.size() <= (request.resource.data.tier == 'premium' ? 35 : 7)
         && validStr(request.resource.data.name, 100)
         && validStr(request.resource.data.description, 260)
         && request.resource.data.updatedAt == request.time;
@@ -185,7 +185,7 @@ service cloud.firestore {
         && request.resource.data.ownerUid == resource.data.ownerUid
         && request.resource.data.id == resource.data.id
         && request.resource.data.tier == resource.data.tier
-        && request.resource.data.memberUids.size() <= (resource.data.tier == 'premium' ? 36 : 8)
+        && request.resource.data.memberUids.size() <= (resource.data.tier == 'premium' ? 35 : 7)
         && validStr(request.resource.data.name, 100)
         && validStr(request.resource.data.description, 260)
         && request.resource.data.updatedAt == request.time
@@ -270,7 +270,8 @@ service cloud.firestore {
       allow delete: if isAdmin();
 
       match /tasks/{taskId} {
-        allow get, list, create, update: if isOwner(workspaceId)
+        allow get, list: if isOwner(workspaceId) && isNotBlocked();
+        allow create, update: if isOwner(workspaceId)
           && isNotBlocked()
           && validStr(request.resource.data.name, 140)
           && validStr(request.resource.data.description, 2000);

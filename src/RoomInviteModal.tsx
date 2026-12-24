@@ -40,7 +40,8 @@ export default function RoomInviteModal({
   const [outgoing, setOutgoing] = useState<RoomInvite[]>([])
 
   const cap = getRoomPeopleLimit(room.tier)
-  const isFull = room.memberIds.length >= cap
+  const totalPeople = room.memberIds.length + 1
+  const isFull = totalPeople >= cap
   const { getProfile } = useEmailProfiles(
     data.friends.flatMap((f) => (f.email ? [f.email] : [])),
   )
@@ -192,7 +193,7 @@ export default function RoomInviteModal({
             {room.tier === 'premium' ? 'Premium Office' : 'Office'}
           </span>
           <strong>
-            {room.memberIds.length} / {cap} {l('คน', 'people')}
+            {totalPeople} / {cap} {l('คน', 'people')}
           </strong>
         </div>
 

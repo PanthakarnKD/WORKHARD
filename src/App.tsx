@@ -37,8 +37,6 @@ import { usePointerLight } from './usePointerLight'
 import ProfileCard from './ProfileCard'
 import LocalWorkspacePage from './LocalWorkspacePage'
 import WelcomePage from './WelcomePage'
-import ChristmasAtmosphere from './ChristmasAtmosphere'
-import HolidayNavIcon from './HolidayNavIcon'
 import { useLocalWorkspace } from './localWorkspace'
 import { useAuth } from './authContext'
 import MiniCalendar from './MiniCalendar'
@@ -133,52 +131,30 @@ export default function App() {
   usePointerLight()
   const sidebar = useSidebarWidth()
   const { locale, setLocale, t } = useLocale()
-  if (location.pathname === '/privacy')
-    return (
-      <>
-        <ChristmasAtmosphere />
-        <LegalPage kind="privacy" />
-      </>
-    )
-  if (location.pathname === '/terms')
-    return (
-      <>
-        <ChristmasAtmosphere />
-        <LegalPage kind="terms" />
-      </>
-    )
+  if (location.pathname === '/privacy') return <LegalPage kind="privacy" />
+  if (location.pathname === '/terms') return <LegalPage kind="terms" />
   if (location.pathname === '/' || location.pathname === '/welcome')
-    return (
-      <>
-        <ChristmasAtmosphere />
-        <WelcomePage />
-      </>
-    )
+    return <WelcomePage />
   if (configured && authLoading)
     return (
-      <>
-        <ChristmasAtmosphere />
-        <div
-          className="content"
-          role="status"
-          style={{
-            minHeight: '100vh',
-            display: 'grid',
-            placeItems: 'center',
-            fontWeight: 700,
-            color: '#2c4469',
-          }}
-        >
-          {t('loading')}
-        </div>
-      </>
+      <div
+        className="content"
+        role="status"
+        style={{
+          minHeight: '100vh',
+          display: 'grid',
+          placeItems: 'center',
+          fontWeight: 700,
+          color: '#2c4469',
+        }}
+      >
+        {t('loading')}
+      </div>
     )
   if (configured && (!user || !user.emailVerified))
     return <Navigate to="/welcome" replace />
   return (
-    <>
-      <ChristmasAtmosphere />
-      <WorkspaceShellWrap onClickCapture={clickMotion}>
+    <WorkspaceShellWrap onClickCapture={clickMotion}>
         {menuOpen && (
           <button
             className="backdrop"
@@ -212,7 +188,7 @@ export default function App() {
           <ProfileCard />
           <div className="nav-caption">{t('workspace')}</div>
           <nav aria-label={t('navigation')}>
-            {sidebarNavigation.map(({ label, path, color }) =>
+            {sidebarNavigation.map(({ label, path, icon: NavIcon, color }) =>
               label === 'tasks' ? (
                 <div className="task-nav-links" key={path}>
                   {(
@@ -269,7 +245,7 @@ export default function App() {
                     }}
                   >
                     <span className={'nav-icon ' + color}>
-                      <HolidayNavIcon name={label} />
+                      <NavIcon size={21} />
                     </span>
                     <span>{t('workZone')}</span>
                     <span
@@ -317,7 +293,7 @@ export default function App() {
                   onClick={() => setMenuOpen(false)}
                 >
                   <span className={`nav-icon ${color}`}>
-                    <HolidayNavIcon name={label} />
+                    <NavIcon size={21} />
                   </span>
                   <span>{t(label)}</span>
                 </NavLink>
@@ -604,6 +580,5 @@ export default function App() {
           <TeamPanel onClose={() => setTeamOpen(false)} />
         </div>
       </WorkspaceShellWrap>
-    </>
   )
 }

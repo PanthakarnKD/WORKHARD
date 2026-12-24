@@ -18,7 +18,7 @@ export default function RoomMembersModal({
   return (
     <Modal title={t('managePeople')} onClose={onClose}>
       <p className="modal-note">
-        {t('roomPeople')}: {ids.length} / {getRoomPeopleLimit(room?.tier)}
+        {t('roomPeople')}: {ids.length + 1} / {getRoomPeopleLimit(room?.tier)}
       </p>
       <div className="member-checks">
         {data.friends.length ? (

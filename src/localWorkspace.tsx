@@ -52,6 +52,23 @@ export const demoLimits = {
 export function getRoomPeopleLimit(tier?: RoomTier) {
   return tier === 'premium' ? 35 : 7
 }
+const INACTIVE_WARN_DAYS = 30
+const INACTIVE_DELETE_DAYS = 35
+export function getRoomInactivityWarning(room: {
+  memberIds: string[]
+  createdAt: string
+  lastActivityAt?: string
+}): { daysInactive: number; daysLeft: number } | null {
+  if (room.memberIds.length > 0) return null
+  const refTime = Date.parse(room.lastActivityAt || room.createdAt)
+  if (!Number.isFinite(refTime)) return null
+  const daysInactive = Math.floor((Date.now() - refTime) / 86_400_000)
+  if (daysInactive < INACTIVE_WARN_DAYS) return null
+  return {
+    daysInactive,
+    daysLeft: Math.max(0, INACTIVE_DELETE_DAYS - daysInactive),
+  }
+}
 const friendSchema = z.object({
   id: z.string(),
   nickname: z.string(),
@@ -65,6 +82,7 @@ const roomSchema = z.object({
   description: z.string(),
   tier: roomTierSchema.optional(),
   createdAt: z.string(),
+  lastActivityAt: z.string().optional(),
   memberIds: z.array(z.string()).default([]),
   scene: roomSceneSchema.default(initialRoomScene),
 })
@@ -187,6 +205,7 @@ type WorkspaceContextValue = {
   updateRoomMembers: (roomId: string, ids: string[]) => boolean
   updateRoomScene: (roomId: string, scene: RoomScene) => void
   updateRoomInfo: (roomId: string, name: string, description: string) => void
+  touchRoomActivity: (roomId: string) => void
   purchaseFurniture: (roomId: string, itemId: string) => boolean
   collectGift: (coins: 1 | 2) => { awarded: number; capped: boolean }
   addCalendarNote: (date: string, text: string) => void
@@ -424,7 +443,7 @@ function LocalWorkspaceSession({
                 nextFriends = [...nextFriends, friend]
                 changed = true
               }
-              if (!memberIds.includes(friend.id) && memberIds.length < cap) {
+              if (!memberIds.includes(friend.id) && memberIds.length + 1 < cap) {
                 memberIds = [...memberIds, friend.id]
                 roomChanged = true
                 changed = true
@@ -700,12 +719,24 @@ function LocalWorkspaceSession({
     setLeaveDay: (date, reason) => {
       const clean = reason.trim().slice(0, 60)
       if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !clean) return
+      const mappedStatus: WorkStatus | null =
+        clean.includes('พักร้อน') || clean.toLowerCase().includes('vacation')
+          ? 'vacation'
+          : clean.includes('ป่วย') || clean.toLowerCase().includes('sick')
+            ? 'sickLeave'
+            : clean.includes('ลากิจ') || clean.toLowerCase().includes('personal')
+              ? 'personalLeave'
+              : null
+      const today = localDate()
       save({
         ...data,
         leaveDays: {
           ...data.leaveDays,
           [date]: clean,
         },
+        ...(date === today && mappedStatus
+          ? { status: { value: mappedStatus, date: today } }
+          : {}),
       })
     },
     removeLeaveDay: (date) => {
@@ -904,6 +935,7 @@ function LocalWorkspaceSession({
         description,
         tier,
         createdAt: new Date().toISOString(),
+        lastActivityAt: new Date().toISOString(),
         memberIds: [],
         scene: initialRoomScene(),
       }
@@ -964,7 +996,7 @@ function LocalWorkspaceSession({
       const members = [...new Set(ids)].filter((id) =>
         data.friends.some((friend) => friend.id === id),
       )
-      if (members.length > cap) return false
+      if (members.length + 1 > cap) return false
       save({
         ...data,
         rooms: data.rooms.map((room) =>
@@ -978,6 +1010,15 @@ function LocalWorkspaceSession({
         ),
       })
       return true
+    },
+    touchRoomActivity: (roomId) => {
+      const nowIso = new Date().toISOString()
+      save({
+        ...data,
+        rooms: data.rooms.map((room) =>
+          room.id === roomId ? { ...room, lastActivityAt: nowIso } : room,
+        ),
+      })
     },
     updateRoomInfo: (roomId, name, description) => {
       const cleanName = name.trim().slice(0, 100)
