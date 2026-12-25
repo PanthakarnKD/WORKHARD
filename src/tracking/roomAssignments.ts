@@ -18,7 +18,7 @@ export function assignedRoomProcesses(
   const email = userEmail.trim().toLowerCase()
   return rooms.flatMap((room) =>
     room.scene.projects
-      .filter((project) => !project.archivedAt)
+      .filter((project) => !project.archivedAt && !project.deletedAt)
       .flatMap((project) =>
         project.processes
           .filter(

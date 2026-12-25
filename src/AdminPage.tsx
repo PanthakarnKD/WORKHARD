@@ -73,7 +73,7 @@ export default function AdminPage() {
     enabled: allowed,
     retry: false,
     initialPageParam: undefined as QueryDocumentSnapshot | undefined,
-    queryFn: ({ pageParam }) => listUsersPage(50, pageParam),
+    queryFn: ({ pageParam }) => listUsersPage(200, pageParam),
     getNextPageParam: (lastPage) =>
       lastPage.hasMore ? lastPage.cursor : undefined,
   })
@@ -681,7 +681,14 @@ export default function AdminPage() {
                               days,
                               entry.goldExpiresAt,
                               entry.email,
-                            ).then(() => {}),
+                            ).then(() => {
+                              void queryClient.invalidateQueries({
+                                queryKey: [
+                                  'user-email-profile',
+                                  entry.email.trim().toLowerCase(),
+                                ],
+                              })
+                            }),
                           l(
                             `เพิ่ม Gold Member ${days} วันให้ ${entry.email} แล้ว`,
                             `Added ${days} Gold days to ${entry.email}`,
@@ -700,7 +707,15 @@ export default function AdminPage() {
                       onClick={() =>
                         void runAction(
                           entry.uid,
-                          () => revokeGold(entry.uid),
+                          () =>
+                            revokeGold(entry.uid, entry.email).then(() => {
+                              void queryClient.invalidateQueries({
+                                queryKey: [
+                                  'user-email-profile',
+                                  entry.email.trim().toLowerCase(),
+                                ],
+                              })
+                            }),
                           l(
                             `ยกเลิก Gold ของ ${entry.email} แล้ว`,
                             `Revoked Gold for ${entry.email}`,
@@ -767,7 +782,7 @@ export default function AdminPage() {
           >
             {usersQuery.isFetchingNextPage
               ? l('กำลังโหลดเพิ่ม…', 'Loading more…')
-              : l('โหลดผู้ใช้เพิ่มเติม (+50)', 'Load more users (+50)')}
+              : l('โหลดผู้ใช้เพิ่มเติม (+200)', 'Load more users (+200)')}
           </button>
         </div>
       )}

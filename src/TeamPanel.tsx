@@ -1,25 +1,33 @@
-import { useEffect, useState, type FormEvent } from 'react'
-import { Check, Copy, Search, Trash2, UserRoundPlus, Users, X } from 'lucide-react'
+import { lazy, Suspense, useEffect, useState, type FormEvent } from 'react'
+import { Check, Copy, Crown, RefreshCw, Search, Trash2, UserRoundPlus, Users, X } from 'lucide-react'
 import { useLocale } from './locale'
 import { useLocalWorkspace } from './localWorkspace'
 import { useAuth } from './authContext'
 import { useEmailProfiles } from './useEmailNicknames'
 import { checkActionRateLimit, sanitizeEmailInput } from './lib/security'
+import { effectivePlan, isAdminUid } from './lib/firebase/admin'
 import { defaultOutfit } from './characterStyle'
 import Character from './Character'
-import Character3D from './Character3D'
 import Modal from './Modal'
 import PlanBadge from './PlanBadge'
 import type { DirectoryUser } from './lib/firebase/userDirectory'
 import type { FriendRequest } from './lib/firebase/friendRequests'
 
+const Character3D = lazy(() => import('./Character3D'))
+const FRIENDS_PAGE_SIZE = 25
+
 export default function TeamPanel({ onClose }: { onClose: () => void }) {
   const { locale, t } = useLocale()
   const l = (th: string, en: string) => (locale === 'th' ? th : en)
-  const { data, addFriend, removeFriend } = useLocalWorkspace()
+  const { data, addFriend, addFriendsBulk, removeFriend } = useLocalWorkspace()
   const { user, configured } = useAuth()
+  const isAdmin = isAdminUid(user?.uid)
+  const [syncingAll, setSyncingAll] = useState(false)
+  const [syncNote, setSyncNote] = useState('')
+  const [visibleCount, setVisibleCount] = useState(FRIENDS_PAGE_SIZE)
+  const visibleFriends = data.friends.slice(0, visibleCount)
   const { getProfile } = useEmailProfiles(
-    data.friends.flatMap((f) => (f.email ? [f.email] : [])),
+    visibleFriends.flatMap((f) => (f.email ? [f.email] : [])),
   )
 
   const [adding, setAdding] = useState(false)
@@ -192,6 +200,35 @@ export default function TeamPanel({ onClose }: { onClose: () => void }) {
     }
   }
 
+  const handleSyncAllUsers = async () => {
+    if (!isAdmin || !configured || syncingAll) return
+    setSyncingAll(true)
+    setSyncNote('')
+    try {
+      const { listAllUsers } = await import('./lib/firebase/admin')
+      const all = await listAllUsers()
+      const myEmail = user?.email?.trim().toLowerCase() || ''
+      const candidates = all
+        .filter((u) => u.uid !== user?.uid && (!myEmail || u.email.toLowerCase() !== myEmail))
+        .map((u) => ({
+          id: u.uid,
+          nickname: u.nickname || u.email.split('@')[0],
+          plan: effectivePlan(u),
+          email: u.email,
+        }))
+      const count = addFriendsBulk(candidates)
+      setSyncNote(
+        count > 0
+          ? l(`เพิ่มเพื่อนใหม่ ${count} คนแล้ว`, `Added ${count} friends`)
+          : l(`เป็นเพื่อนครบทุกคนแล้ว (${candidates.length} คน)`, `Already friends with all (${candidates.length})`),
+      )
+    } catch {
+      setSyncNote(l('ดึงรายชื่อไม่สำเร็จ', 'Failed to load users'))
+    } finally {
+      setSyncingAll(false)
+    }
+  }
+
   const selectedProfile = selectedFriend
     ? getProfile(selectedFriend.email, selectedFriend.nickname, selectedFriend.id)
     : null
@@ -234,9 +271,26 @@ export default function TeamPanel({ onClose }: { onClose: () => void }) {
         </div>
 
         <div className="team-drawer-body">
-          <div className="friend-section-title">
-            {t('friends')} ({data.friends.length})
+          <div className="friend-section-header">
+            <div className="friend-section-title">
+              {t('friends')} ({data.friends.length})
+            </div>
+            {isAdmin && configured && (
+              <button
+                type="button"
+                className="admin-sync-friends-btn"
+                onClick={() => void handleSyncAllUsers()}
+                disabled={syncingAll}
+                title={l('ดึงผู้ใช้ทั้งหมดใน Database มาเป็นเพื่อน', 'Add all DB users as friends')}
+              >
+                <RefreshCw size={11} className={syncingAll ? 'spin' : undefined} />
+                {syncingAll
+                  ? l('กำลังดึง...', 'Syncing...')
+                  : l('ดึงทั้งหมด', 'Sync all')}
+              </button>
+            )}
           </div>
+          {syncNote && <div className="admin-sync-note">{syncNote}</div>}
           {data.friends.length === 0 ? (
             <div className="team-empty" role="status">
               <span className="team-empty-icon">
@@ -252,24 +306,26 @@ export default function TeamPanel({ onClose }: { onClose: () => void }) {
             </div>
           ) : (
             <div className="team-friend-list">
-              {data.friends.map((friend) => {
+              {visibleFriends.map((friend) => {
                 const profile = getProfile(
                   friend.email,
                   friend.nickname,
                   friend.id,
                 )
+                const statusKey = profile.todayStatus ?? 'working'
+                const isGold = profile.plan === 'gold'
                 return (
                   <button
                     type="button"
                     key={friend.id}
-                    className={`team-friend-card ${profile.plan === 'gold' ? 'is-gold-friend' : ''}`}
+                    className={`team-friend-card is-polished ${isGold ? 'is-gold-friend' : ''}`}
                     onClick={() => {
                       setCopiedEmail(false)
                       setLiveFriend(null)
                       setSelectedFriendId(friend.id)
                     }}
                   >
-                    <div className="team-friend-avatar">
+                    <div className="team-friend-avatar is-floating">
                       <Character
                         gender={profile.gender}
                         outfit={profile.outfit}
@@ -283,16 +339,39 @@ export default function TeamPanel({ onClose }: { onClose: () => void }) {
                       )}
                     </div>
                     <div className="team-friend-info">
-                      <strong>{profile.nickname}</strong>
-                      <span className="friend-status-line">
-                        {profile.todayStatus
-                          ? t(profile.todayStatus)
-                          : t('working')}
+                      {isGold && (
+                        <span className="team-friend-gold-label">
+                          <Crown size={10} aria-hidden="true" />
+                          Gold
+                        </span>
+                      )}
+                      <strong className="team-friend-nickname">
+                        {profile.nickname}
+                      </strong>
+                      <span
+                        className={`friend-status-capsule status-${statusKey}`}
+                      >
+                        <i className="status-dot" aria-hidden="true" />
+                        {t(statusKey)}
                       </span>
                     </div>
                   </button>
                 )
               })}
+              {data.friends.length > visibleCount && (
+                <button
+                  type="button"
+                  className="team-load-more-btn"
+                  onClick={() =>
+                    setVisibleCount((prev) => prev + FRIENDS_PAGE_SIZE)
+                  }
+                >
+                  {l(
+                    `แสดงเพื่อนเพิ่ม (+${Math.min(FRIENDS_PAGE_SIZE, data.friends.length - visibleCount)} / เหลือ ${data.friends.length - visibleCount})`,
+                    `Show more (+${Math.min(FRIENDS_PAGE_SIZE, data.friends.length - visibleCount)} / ${data.friends.length - visibleCount} left)`,
+                  )}
+                </button>
+              )}
             </div>
           )}
 
@@ -456,11 +535,22 @@ export default function TeamPanel({ onClose }: { onClose: () => void }) {
               <PlanBadge plan={activeFriendProfile.plan} />
             </div>
             <div className="avatar-stage office-3d-stage">
-              <Character3D
-                compact
-                gender={activeFriendProfile.gender}
-                outfit={activeFriendProfile.outfit}
-              />
+              <Suspense
+                fallback={
+                  <div className="avatar-stage-fallback">
+                    <Character
+                      gender={activeFriendProfile.gender}
+                      outfit={activeFriendProfile.outfit}
+                    />
+                  </div>
+                }
+              >
+                <Character3D
+                  compact
+                  gender={activeFriendProfile.gender}
+                  outfit={activeFriendProfile.outfit}
+                />
+              </Suspense>
             </div>
             <button
               type="button"

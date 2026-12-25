@@ -95,7 +95,7 @@ export default function NotificationBell({
     }
     for (const room of data.rooms) {
       for (const proj of room.scene.projects) {
-        if (proj.archivedAt) continue
+        if (proj.archivedAt || proj.deletedAt) continue
         for (const proc of proj.processes) {
           if (proc.completed || !proc.dueDate) continue
           const isMine =
@@ -106,7 +106,10 @@ export default function NotificationBell({
             list.push({
               id: `ov:${room.id}:${proc.id}`,
               kind: 'overdue',
-              title: l(`เลยกำหนด: ${proc.name}`, `Overdue: ${proc.name}`),
+              title:
+                locale === 'th'
+                  ? `เลยกำหนด: ${proc.name}`
+                  : `Overdue: ${proc.name}`,
               subtitle: `${room.name} · ${proc.dueDate}`,
               to: `/rooms/${room.id}`,
             })
@@ -114,7 +117,10 @@ export default function NotificationBell({
             list.push({
               id: `dt:${room.id}:${proc.id}`,
               kind: 'dueToday',
-              title: l(`ครบกำหนดวันนี้: ${proc.name}`, `Due today: ${proc.name}`),
+              title:
+                locale === 'th'
+                  ? `ครบกำหนดวันนี้: ${proc.name}`
+                  : `Due today: ${proc.name}`,
               subtitle: `${room.name} · ${proj.name}`,
               to: `/rooms/${room.id}`,
             })

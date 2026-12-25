@@ -67,7 +67,7 @@ export default function MiniCalendar({
     }
     for (const room of data.rooms) {
       for (const project of room.scene.projects) {
-        if (project.archivedAt) continue
+        if (project.archivedAt || project.deletedAt) continue
         for (const process of project.processes) {
           add({
             key: `${room.id}:${project.id}:${process.id}`,

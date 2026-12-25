@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { lazy, Suspense, useEffect, useState } from 'react'
 import { Briefcase, Copy, Crown, Mail, Pencil, User } from 'lucide-react'
 import { useLocale } from './locale'
 import { useLocalWorkspace } from './localWorkspace'
@@ -7,10 +7,11 @@ import { useEmailProfiles } from './useEmailNicknames'
 import Modal from './Modal'
 import PlanBadge from './PlanBadge'
 import Character from './Character'
-import Character3D from './Character3D'
 import DressUp from './DressUp'
 import WorkStatusPicker from './WorkStatusPicker'
 import GoldPromoModal from './GoldPromoModal'
+
+const Character3D = lazy(() => import('./Character3D'))
 
 const DAY_MS = 24 * 60 * 60 * 1000
 
@@ -310,9 +311,21 @@ export default function ProfileCard() {
               <GoldPromoModal onClose={() => setShowPromo(false)} />
             )}
 
-            {/* 4. 3D Warm Wood Office Stage with 360° Avatar & Bottom-Right Wardrobe Icon */}
+            {/* 4. 3D Stage with 360° Avatar & Bottom-Right Wardrobe Icon */}
             <div className="avatar-stage office-3d-stage">
-              <Character3D compact gender={data.gender} outfit={data.outfit} />
+              <Suspense
+                fallback={
+                  <div className="avatar-stage-fallback">
+                    <Character gender={data.gender} outfit={data.outfit} />
+                  </div>
+                }
+              >
+                <Character3D
+                  compact
+                  gender={data.gender}
+                  outfit={data.outfit}
+                />
+              </Suspense>
               <div className="avatar-stage-actions">
                 <DressUp iconOnly />
               </div>

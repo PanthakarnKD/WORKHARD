@@ -1,7 +1,6 @@
-import { useCallback, useState } from 'react'
+import { lazy, Suspense, useCallback, useState } from 'react'
 import { Coins, Crown, Eye, RotateCcw, Shirt, ShoppingBag, Sparkles } from 'lucide-react'
-import Character3D from './Character3D'
-import ItemArtwork from './ItemArtwork'
+import Character from './Character'
 import {
   faceStyles,
   hairColors,
@@ -17,13 +16,21 @@ import { useLocale } from './locale'
 import { useLocalWorkspace } from './localWorkspace'
 import Modal from './Modal'
 
+const Character3D = lazy(() => import('./Character3D'))
+const ItemArtwork = lazy(() => import('./ItemArtwork'))
+const GoldStoreModal = lazy(() => import('./GoldStoreModal'))
+
 const categories: readonly { id: WardrobeCategory; th: string; en: string }[] = [
+  { id: 'hat', th: 'หมวก', en: 'Hats' },
   { id: 'top', th: 'เสื้อ', en: 'Tops' },
   { id: 'bottom', th: 'กางเกง', en: 'Bottoms' },
   { id: 'shoes', th: 'รองเท้า', en: 'Shoes' },
-  { id: 'hat', th: 'หมวก', en: 'Hats' },
-  { id: 'glasses', th: 'แว่น', en: 'Glasses' },
   { id: 'held', th: 'ของถือ', en: 'Held' },
+  { id: 'necklace', th: 'สร้อย', en: 'Necklaces' },
+  { id: 'earring', th: 'ต่างหู', en: 'Earrings' },
+  { id: 'wrist', th: 'ข้อมือ', en: 'Wrist' },
+  { id: 'wings', th: 'ปีก', en: 'Wings' },
+  { id: 'glasses', th: 'แว่น', en: 'Glasses' },
 ]
 
 function BrownWardrobeIcon({ size = 22 }: { size?: number }) {
@@ -60,9 +67,13 @@ export default function DressUp({
     'wardrobe',
   )
   const [category, setCategory] = useState<WardrobeCategory>('top')
+  const [genderFilter, setGenderFilter] = useState<'male' | 'female' | 'all'>(
+    data.gender,
+  )
   const [tryOn, setTryOn] = useState<Outfit | null>(null)
   const [comparingCurrent, setComparingCurrent] = useState(false)
   const [notice, setNotice] = useState('')
+  const [goldStoreOpen, setGoldStoreOpen] = useState(false)
   const close = useCallback(() => setOpen(false), [])
   const label = (name: readonly [string, string]) =>
     name[locale === 'th' ? 1 : 0]
@@ -98,10 +109,14 @@ export default function DressUp({
     })
   }
 
-  const visibleItems = wardrobeCatalog.filter(
-    (item) =>
-      item.category === category && (mode === 'shop' || hasAccess(item)),
-  )
+  const visibleItems = wardrobeCatalog.filter((item) => {
+    if (item.category !== category) return false
+    if (mode !== 'shop' && !hasAccess(item)) return false
+    if (genderFilter !== 'all' && item.gender && item.gender !== genderFilter) {
+      return false
+    }
+    return true
+  })
 
   return (
     <>
@@ -115,6 +130,7 @@ export default function DressUp({
         onClick={() => {
           setTryOn(null)
           setComparingCurrent(false)
+          setGenderFilter(data.gender)
           setMode('wardrobe')
           setNotice('')
           setOpen(true)
@@ -144,7 +160,15 @@ export default function DressUp({
                   : l('ชุดปัจจุบันของคุณ', 'Current outfit')}
               </div>
 
-              <Character3D gender={data.gender} outfit={displayedOutfit} />
+              <Suspense
+                fallback={
+                  <div className="avatar-stage-fallback">
+                    <Character gender={data.gender} outfit={displayedOutfit} />
+                  </div>
+                }
+              >
+                <Character3D gender={data.gender} outfit={displayedOutfit} />
+              </Suspense>
 
               <p className="studio-drag-hint">
                 {l('คลิกค้างแล้วลากเพื่อหมุนดู 360°', 'Drag to rotate 360°')}
@@ -221,10 +245,15 @@ export default function DressUp({
                     <Sparkles size={14} /> {l('รูปลักษณ์', 'Appearance')}
                   </button>
                 </div>
-                <span className="coin-balance">
+                <button
+                  type="button"
+                  className="coin-balance coin-balance-btn"
+                  onClick={() => setGoldStoreOpen(true)}
+                  title={l('คลิกเพื่อเติม Gold', 'Click to top up Gold')}
+                >
                   <Coins size={15} /> {data.goldCoins.toLocaleString(locale)}{' '}
-                  Gold
-                </span>
+                  Gold <span className="coin-plus-badge">+</span>
+                </button>
               </div>
 
               {mode === 'appearance' ? (
@@ -239,7 +268,10 @@ export default function DressUp({
                           key={option}
                           type="button"
                           aria-pressed={data.gender === option}
-                          onClick={() => setGender(option)}
+                          onClick={() => {
+                            setGender(option)
+                            setGenderFilter(option)
+                          }}
                         >
                           {t(option)}
                         </button>
@@ -337,17 +369,37 @@ export default function DressUp({
                 </div>
               ) : (
                 <>
-                  <div className="wardrobe-cats">
-                    {categories.map((cat) => (
-                      <button
-                        key={cat.id}
-                        type="button"
-                        aria-pressed={category === cat.id}
-                        onClick={() => setCategory(cat.id)}
-                      >
-                        {l(cat.th, cat.en)}
-                      </button>
-                    ))}
+                  <div className="wardrobe-filter-bar">
+                    <div className="wardrobe-cats">
+                      {categories.map((cat) => (
+                        <button
+                          key={cat.id}
+                          type="button"
+                          aria-pressed={category === cat.id}
+                          onClick={() => setCategory(cat.id)}
+                        >
+                          {l(cat.th, cat.en)}
+                        </button>
+                      ))}
+                    </div>
+                    <div className="wardrobe-gender-switch" role="group" aria-label={l('กรองตามเพศ', 'Filter by gender')}>
+                      {(
+                        [
+                          ['male', l('ผู้ชาย', 'Male')],
+                          ['female', l('ผู้หญิง', 'Female')],
+                          ['all', l('ทั้งหมด', 'All')],
+                        ] as const
+                      ).map(([g, text]) => (
+                        <button
+                          key={g}
+                          type="button"
+                          aria-pressed={genderFilter === g}
+                          onClick={() => setGenderFilter(g)}
+                        >
+                          {text}
+                        </button>
+                      ))}
+                    </div>
                   </div>
 
                   <div className="wardrobe-notice-slot" role="status">
@@ -388,7 +440,9 @@ export default function DressUp({
                               </span>
                             )}
                             <div className="wardrobe-item-art">
-                              <ItemArtwork item={item} />
+                              <Suspense fallback={null}>
+                                <ItemArtwork item={item} />
+                              </Suspense>
                             </div>
                             <strong>{label(item.name)}</strong>
                             <span className="wardrobe-rarity-label">
@@ -464,6 +518,11 @@ export default function DressUp({
             </div>
           </div>
         </Modal>
+      )}
+      {goldStoreOpen && (
+        <Suspense fallback={null}>
+          <GoldStoreModal onClose={() => setGoldStoreOpen(false)} />
+        </Suspense>
       )}
     </>
   )

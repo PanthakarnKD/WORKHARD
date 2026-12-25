@@ -23,6 +23,7 @@ import './mini-calendar.css'
 import './admin.css'
 import './profile-wardrobe.css'
 import './premium-system.css'
+import './mobile-native.css'
 
 const queryClient = new QueryClient({
   defaultOptions: {

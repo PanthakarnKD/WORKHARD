@@ -193,6 +193,14 @@ type WorkspaceContextValue = {
     plan?: DemoPlan,
     email?: string,
   ) => boolean
+  addFriendsBulk: (
+    list: Array<{
+      id: string
+      nickname: string
+      plan?: DemoPlan
+      email?: string
+    }>,
+  ) => number
   renameFriend: (id: string, nickname: string, plan?: DemoPlan) => void
   removeFriend: (id: string) => void
   createRoom: (name: string, description: string, tier?: RoomTier) => boolean
@@ -286,7 +294,6 @@ function LocalWorkspaceSession({
             uid,
             email,
             nickname: stateRef.current.data.nickname || displayName,
-            goldCoins: stateRef.current.data.goldCoins,
           }),
         )
         .catch(() => {})
@@ -302,24 +309,70 @@ function LocalWorkspaceSession({
         .catch(() => {})
     }
 
-    // Single real-time subscription for plan/goldExpiresAt/blocked (1 read per session, 0 polling reads).
+    // Single real-time subscription for plan/goldExpiresAt/goldCoins/dailyClaim (1 read per session).
     import('./lib/firebase/admin')
       .then(({ subscribeOwnUserRecord, effectivePlan }) => {
         if (!active) return
         unsubUser = subscribeOwnUserRecord(uid, (record) => {
           if (!active || !record) return
           const serverPlan = effectivePlan(record)
+          const cur = stateRef.current.data
+          const serverDate = record.lastDailyClaimDate || ''
+          const shouldSyncClaim =
+            Boolean(serverDate) && serverDate >= cur.lastDailyClaimDate
+          const nextGold =
+            typeof record.goldCoins === 'number' &&
+            Number.isFinite(record.goldCoins)
+              ? Math.max(0, Math.floor(record.goldCoins))
+              : cur.goldCoins
+          const nextStreak = shouldSyncClaim
+            ? Math.max(record.loginStreak, cur.loginStreak)
+            : cur.loginStreak
+          const nextClaimDate = shouldSyncClaim
+            ? serverDate
+            : cur.lastDailyClaimDate
+          let nextOutfit = cur.outfit
+          if (serverPlan === 'member') {
+            const cleaned = { ...cur.outfit }
+            if (cleaned.hat === 2) cleaned.hat = -1
+            if (cleaned.bottom === 7) cleaned.bottom = 0
+            if (cleaned.shoes === 3) cleaned.shoes = -1
+            if (cleaned.glasses === 3) cleaned.glasses = -1
+            if (cleaned.held === 3) cleaned.held = -1
+            if (
+              cleaned.hat !== cur.outfit.hat ||
+              cleaned.bottom !== cur.outfit.bottom ||
+              cleaned.shoes !== cur.outfit.shoes ||
+              cleaned.glasses !== cur.outfit.glasses ||
+              cleaned.held !== cur.outfit.held
+            ) {
+              nextOutfit = cleaned
+            }
+          }
           if (
-            stateRef.current.data.plan !== serverPlan ||
-            stateRef.current.data.goldExpiresAt !== record.goldExpiresAt
+            cur.plan !== serverPlan ||
+            cur.goldExpiresAt !== record.goldExpiresAt ||
+            cur.goldCoins !== nextGold ||
+            cur.loginStreak !== nextStreak ||
+            cur.lastDailyClaimDate !== nextClaimDate ||
+            nextOutfit !== cur.outfit
           ) {
             const next = {
               data: {
-                ...stateRef.current.data,
+                ...cur,
                 plan: serverPlan,
                 goldExpiresAt: record.goldExpiresAt,
+                goldCoins: nextGold,
+                loginStreak: nextStreak,
+                lastDailyClaimDate: nextClaimDate,
+                outfit: nextOutfit,
               },
               persistent: stateRef.current.persistent,
+            }
+            try {
+              localStorage.setItem(storageKey, JSON.stringify(next.data))
+            } catch {
+              // ignore storage errors
             }
             stateRef.current = next
             setState(next)
@@ -340,7 +393,7 @@ function LocalWorkspaceSession({
       window.clearInterval(timer)
       document.removeEventListener('visibilitychange', onVisible)
     }
-  }, [uid, email, configured, displayName])
+  }, [uid, email, configured, displayName, storageKey])
   useEffect(() => {
     if (!uid || !email || !configured) return
     const d = stateRef.current.data
@@ -791,6 +844,11 @@ function LocalWorkspaceSession({
           entry.id === roomId ? { ...entry, scene: next } : entry,
         ),
       })
+      if (uid && configured) {
+        import('./lib/firebase/admin')
+          .then(({ spendOwnGoldAtomic }) => spendOwnGoldAtomic(uid, item.price))
+          .catch(() => {})
+      }
       return true
     },
     persistent: state.persistent,
@@ -805,6 +863,9 @@ function LocalWorkspaceSession({
         ownedItems: [...data.ownedItems, itemKey],
       })
       if (uid && configured) {
+        import('./lib/firebase/admin')
+          .then(({ spendOwnGoldAtomic }) => spendOwnGoldAtomic(uid, price))
+          .catch(() => {})
         import('./lib/firebase/auditLogs')
           .then(({ logAuditEvent }) =>
             logAuditEvent({
@@ -828,12 +889,51 @@ function LocalWorkspaceSession({
       const streak =
         data.lastDailyClaimDate === yesterday ? data.loginStreak + 1 : 1
       const coins: 10 | 50 = streak % 7 === 0 ? 50 : 10
-      save({
+      const optimistic = {
         ...data,
         goldCoins: data.goldCoins + coins,
         loginStreak: streak,
         lastDailyClaimDate: today,
-      })
+      }
+      save(optimistic)
+      if (uid && configured) {
+        import('./lib/firebase/admin')
+          .then(({ claimDailyLoginAtomic }) =>
+            claimDailyLoginAtomic({
+              uid,
+              email: email || '',
+              nickname: data.nickname || displayName || email || uid,
+              today,
+              yesterday,
+              fallbackGold: data.goldCoins,
+              fallbackStreak: data.loginStreak,
+            }),
+          )
+          .then((res) => {
+            const reconciled: Workspace = {
+              ...stateRef.current.data,
+              goldCoins: res.goldCoins,
+              loginStreak: res.streak,
+              lastDailyClaimDate: res.lastDailyClaimDate,
+            }
+            try {
+              localStorage.setItem(storageKey, JSON.stringify(reconciled))
+            } catch {
+              // ignore storage errors
+            }
+            const nextState = { data: reconciled, persistent: true }
+            stateRef.current = nextState
+            setState(nextState)
+            // Flush immediately to Firestore workspace so refresh/other device never loses Gold.
+            lastSavedWorkspaceHash.current = JSON.stringify(reconciled)
+            import('./lib/firebase/workspaceSync')
+              .then(({ saveWorkspaceRemote }) =>
+                saveWorkspaceRemote(uid, reconciled),
+              )
+              .catch(() => {})
+          })
+          .catch(() => {})
+      }
       return { coins, streak }
     },
     setAvatarBg: (avatarBg) => save({ ...data, avatarBg }),
@@ -894,6 +994,32 @@ function LocalWorkspaceSession({
         ],
       })
       return true
+    },
+    addFriendsBulk: (list) => {
+      const existingIds = new Set(data.friends.map((f) => f.id.toUpperCase()))
+      const existingEmails = new Set(
+        data.friends.flatMap((f) => (f.email ? [f.email.toLowerCase()] : [])),
+      )
+      const added: typeof data.friends = []
+      for (const item of list) {
+        const normalized = item.id.trim()
+        const email = item.email?.trim().toLowerCase() || ''
+        if (!normalized || normalized === data.id || normalized === uid) continue
+        if (existingIds.has(normalized.toUpperCase())) continue
+        if (email && existingEmails.has(email)) continue
+        existingIds.add(normalized.toUpperCase())
+        if (email) existingEmails.add(email)
+        added.push({
+          id: /^WH-/i.test(normalized) ? normalized.toUpperCase() : normalized,
+          nickname: item.nickname.trim() || email.split('@')[0] || 'User',
+          plan: item.plan ?? 'member',
+          ...(email ? { email } : {}),
+        })
+      }
+      if (added.length > 0) {
+        save({ ...data, friends: [...data.friends, ...added] })
+      }
+      return added.length
     },
     renameFriend: (id, nickname, plan) =>
       save({

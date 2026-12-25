@@ -77,8 +77,21 @@ service cloud.firestore {
           .hasAny(['uid', 'plan', 'blocked', 'goldExpiresAt'])
         && validStr(request.resource.data.email, 160)
         && validStr(request.resource.data.nickname, 60)
+        && (!('goldCoins' in request.resource.data) || (request.resource.data.goldCoins is number && request.resource.data.goldCoins >= 0 && request.resource.data.goldCoins <= 1000000))
         && request.resource.data.updatedAt == request.time
-        && (!('updatedAt' in resource.data) || request.time >= resource.data.updatedAt + duration.value(30, 's'))
+        && (
+          !('updatedAt' in resource.data)
+          || request.time >= resource.data.updatedAt + duration.value(30, 's')
+          || (
+            'lastDailyClaimDate' in request.resource.data
+            && (!('lastDailyClaimDate' in resource.data) || request.resource.data.lastDailyClaimDate != resource.data.lastDailyClaimDate)
+          )
+          || (
+            'goldCoins' in request.resource.data
+            && 'goldCoins' in resource.data
+            && request.resource.data.goldCoins < resource.data.goldCoins
+          )
+        )
       );
       allow delete: if isAdmin();
     }
@@ -284,6 +297,13 @@ service cloud.firestore {
           allow delete: if isAdmin();
         }
       }
+    }
+
+    // Verified PromptPay payment receipts (written exclusively by Vercel Firebase Admin SDK)
+    match /workhard_payments/{paymentId} {
+      allow get: if isAdmin() || (isSignedIn() && resource.data.uid == request.auth.uid);
+      allow list: if isAdmin();
+      allow write: if false;
     }
 
     match /{document=**} {

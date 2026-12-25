@@ -1,0 +1,515 @@
+/* ==========================================================================
+   WORKHARD — Native Mobile Experience (iPhone iOS Safari/PWA & Android Chrome)
+   ========================================================================== */
+
+/* Global touch & viewport polish across all devices */
+html,
+body {
+  overscroll-behavior-y: none;
+  -webkit-tap-highlight-color: transparent;
+  -webkit-text-size-adjust: 100%;
+  overflow-x: clip;
+}
+
+button,
+a,
+input,
+select,
+textarea,
+label {
+  touch-action: manipulation;
+}
+
+/* 3D turntable must capture touch drag cleanly without scrolling the page */
+.v3d-viewport {
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+/* Hidden on desktop; activated at <= 768px */
+.mobile-bottom-nav,
+.mobile-team-backdrop {
+  display: none;
+}
+
+/* ==========================================================================
+   TABLET & MOBILE (<= 768px — iPhone SE/14/15/16 Pro Max, Pixel, Galaxy)
+   ========================================================================== */
+@media (max-width: 768px) {
+  /* Use dynamic viewport height so iOS Safari toolbar never cuts off content */
+  .app-shell,
+  .workspace-shell,
+  .sidebar {
+    min-height: 100dvh;
+  }
+
+  /* Sticky frosted native topbar with iOS notch safe-area support */
+  .topbar {
+    position: sticky;
+    top: 0;
+    z-index: 35;
+    min-height: 54px;
+    padding: max(8px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right)) 8px max(12px, env(safe-area-inset-left));
+    background: rgba(255, 255, 255, 0.92);
+    backdrop-filter: blur(16px) saturate(180%);
+    -webkit-backdrop-filter: blur(16px) saturate(180%);
+    border-bottom: 1px solid rgba(203, 213, 225, 0.72);
+    gap: 6px;
+  }
+
+  .topbar-title {
+    display: none;
+  }
+
+  .topbar-actions {
+    margin-left: auto;
+    gap: 5px;
+    flex-wrap: nowrap;
+    min-width: 0;
+  }
+
+  /* Friends is directly on the native Bottom Tab Bar on mobile */
+  .topbar .team-toggle {
+    display: none;
+  }
+
+  .topbar .icon-button,
+  .topbar .menu-button {
+    width: 38px;
+    height: 38px;
+    min-width: 38px;
+    border-radius: 11px;
+  }
+
+  .topbar-gold-pill {
+    padding: 4px 9px 4px 6px;
+    gap: 5px;
+    font-size: 12.5px;
+    white-space: nowrap;
+  }
+
+  /* Main content clears the fixed bottom tab bar + iPhone Home Indicator */
+  .content {
+    padding: 14px max(12px, env(safe-area-inset-right)) calc(92px + env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left)) !important;
+    overflow-x: clip;
+  }
+
+  /* Prevent iOS Safari automatic zoom when focusing any input */
+  input:not([type='checkbox']):not([type='radio']),
+  select,
+  textarea {
+    font-size: 16px !important;
+  }
+
+  /* ---- Native Bottom Tab Bar (iOS TabBar / Android Navigation Bar) ---- */
+  .mobile-bottom-nav {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 45;
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    align-items: center;
+    gap: 2px;
+    padding: 6px max(6px, env(safe-area-inset-right)) max(8px, env(safe-area-inset-bottom)) max(6px, env(safe-area-inset-left));
+    background: rgba(255, 255, 255, 0.94);
+    backdrop-filter: blur(20px) saturate(180%);
+    -webkit-backdrop-filter: blur(20px) saturate(180%);
+    border-top: 1px solid rgba(203, 213, 225, 0.78);
+    box-shadow: 0 -6px 24px rgba(15, 23, 42, 0.08);
+  }
+
+  .mobile-tab {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 3px;
+    min-height: 48px;
+    padding: 4px 2px;
+    border: 0;
+    border-radius: 12px;
+    background: transparent;
+    color: #64748b;
+    text-decoration: none;
+    font-size: 10.5px;
+    font-weight: 700;
+    line-height: 1.1;
+    letter-spacing: -0.01em;
+    transition:
+      color 150ms ease,
+      background 150ms ease,
+      transform 120ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  .mobile-tab:active {
+    transform: scale(0.91);
+  }
+
+  .mobile-tab.is-active {
+    color: #1d4ed8;
+    background: rgba(219, 234, 254, 0.65);
+  }
+
+  .mobile-tab span {
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  /* ---- Mobile Sidebar & Friends Drawer as Native Slide-Over Sheets ---- */
+  .sidebar {
+    z-index: 70 !important;
+    padding-top: max(14px, env(safe-area-inset-top));
+    padding-bottom: max(18px, env(safe-area-inset-bottom));
+    max-width: min(86vw, 310px);
+  }
+
+  .backdrop {
+    z-index: 65 !important;
+    background: rgba(15, 23, 42, 0.45);
+    backdrop-filter: blur(3px);
+    -webkit-backdrop-filter: blur(3px);
+  }
+
+  .mobile-team-backdrop {
+    display: block;
+    position: fixed;
+    inset: 0;
+    z-index: 60;
+    border: 0;
+    background: rgba(15, 23, 42, 0.42);
+    backdrop-filter: blur(3px);
+    -webkit-backdrop-filter: blur(3px);
+  }
+
+  .team-drawer {
+    position: fixed !important;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 65 !important;
+    width: min(88vw, 340px) !important;
+    height: 100dvh;
+    transform: translateX(100%);
+    transition: transform 240ms cubic-bezier(0.22, 1, 0.36, 1);
+    box-shadow: -12px 0 36px rgba(15, 23, 42, 0.22);
+  }
+
+  .team-drawer.visible {
+    transform: translateX(0);
+  }
+
+  .team-panel {
+    height: 100dvh;
+    padding-top: max(10px, env(safe-area-inset-top));
+    padding-bottom: max(16px, env(safe-area-inset-bottom));
+  }
+
+  .team-drawer-body {
+    -webkit-overflow-scrolling: touch;
+  }
+
+  /* ---- Topbar Popovers (Notifications & Mini Calendar) fit phone width ---- */
+  .topbar-notif-popover,
+  .topbar-calendar-popover {
+    position: fixed !important;
+    top: calc(56px + env(safe-area-inset-top)) !important;
+    left: 10px !important;
+    right: 10px !important;
+    width: auto !important;
+    max-width: none !important;
+    max-height: calc(100dvh - 140px) !important;
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+    z-index: 55 !important;
+    border-radius: 18px;
+  }
+
+  /* ---- Native iOS/Android Bottom-Sheet Modals ---- */
+  .modal-overlay {
+    align-items: flex-end !important;
+    justify-content: center;
+    padding: 0 !important;
+    z-index: 90 !important;
+  }
+
+  .modal-card,
+  .modal-card.modal-card-wide,
+  .modal-card:has(.project-editor) {
+    width: 100% !important;
+    max-width: 100% !important;
+    max-height: 92dvh !important;
+    margin: 0 !important;
+    border-radius: 24px 24px 0 0 !important;
+    padding: 12px 14px max(20px, env(safe-area-inset-bottom)) !important;
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+    animation: mobile-sheet-up 240ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  }
+
+  .modal-card::before {
+    content: '';
+    display: block;
+    width: 40px;
+    height: 4px;
+    margin: 0 auto 10px;
+    border-radius: 999px;
+    background: #cbd5e1;
+  }
+
+  .modal-heading {
+    position: sticky;
+    top: -12px;
+    z-index: 6;
+    background: inherit;
+    padding: 4px 0 10px;
+    margin-bottom: 10px;
+    border-bottom: 1px solid #eef2f7;
+    gap: 8px;
+  }
+
+  .modal-heading h2 {
+    font-size: 18px;
+  }
+
+  /* ---- 3D DressUp & Wardrobe Studio on Mobile ---- */
+  .wardrobe-studio {
+    grid-template-columns: 1fr !important;
+    height: auto !important;
+    gap: 12px !important;
+  }
+
+  .wardrobe-studio-left {
+    height: auto !important;
+    min-height: 245px;
+    padding: 12px !important;
+  }
+
+  .wardrobe-studio-right {
+    overflow: visible !important;
+  }
+
+  .wardrobe-toolbar {
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  .wardrobe-mode-tabs {
+    width: 100%;
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .wardrobe-mode-tabs button {
+    justify-content: center;
+    min-height: 38px;
+    font-size: 12px;
+    padding: 6px 6px;
+  }
+
+  /* Horizontal swipeable category pills like App Store / Shopee */
+  .wardrobe-cats {
+    flex-wrap: nowrap !important;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+    padding-bottom: 4px;
+  }
+
+  .wardrobe-cats::-webkit-scrollbar {
+    display: none;
+  }
+
+  .wardrobe-cats button {
+    flex-shrink: 0;
+    min-height: 36px;
+    padding: 6px 12px;
+  }
+
+  .wardrobe-studio-right .wardrobe-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    gap: 10px !important;
+  }
+
+  /* ---- Mini Calendar & Dashboard Calendar on Mobile ---- */
+  .mini-cal-header {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 10px;
+  }
+
+  .mini-cal-nav {
+    justify-content: space-between;
+  }
+
+  .mini-cal-body {
+    grid-template-columns: 1fr !important;
+    gap: 12px !important;
+  }
+
+  .mini-cal-day {
+    min-height: 40px;
+  }
+
+  .mini-cal-daily-login {
+    width: 100%;
+  }
+
+  .mini-cal-daily-btn {
+    width: 100%;
+    justify-content: center;
+    min-height: 40px;
+  }
+
+  /* ---- Room Page, Roster Popover & Project Editor on Mobile ---- */
+  .room-hero-card {
+    flex-direction: column;
+    align-items: stretch !important;
+    gap: 12px;
+    padding: 14px !important;
+  }
+
+  .room-hero-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    width: 100%;
+  }
+
+  .room-hero-actions > button {
+    flex: 1 1 auto;
+    min-height: 40px;
+    justify-content: center;
+  }
+
+  .room-roster-popover {
+    position: fixed !important;
+    left: 12px !important;
+    right: 12px !important;
+    top: auto !important;
+    bottom: calc(74px + env(safe-area-inset-bottom)) !important;
+    width: auto !important;
+    max-width: none !important;
+    max-height: 58dvh;
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+    z-index: 58 !important;
+    box-shadow: 0 -8px 32px rgba(15, 23, 42, 0.22);
+  }
+
+  .proj-accordion-head {
+    flex-wrap: wrap;
+    gap: 8px;
+    padding: 12px !important;
+  }
+
+  .project-meta-split,
+  .project-form-top {
+    grid-template-columns: 1fr !important;
+    gap: 12px !important;
+  }
+
+  .room-floor-scroll {
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .room-roster-row {
+    grid-template-columns: minmax(0, 1fr) auto !important;
+    row-gap: 6px;
+    padding: 10px;
+  }
+
+  .process-cards-scroll {
+    scroll-snap-type: x proximity;
+    -webkit-overflow-scrolling: touch;
+    padding-bottom: 10px;
+  }
+
+  .process-cards-scroll > * {
+    scroll-snap-align: start;
+    min-width: 265px !important;
+  }
+
+  /* ---- Admin Page on Mobile ---- */
+  .admin-stats {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    gap: 8px !important;
+  }
+
+  .admin-user-card,
+  .admin-row {
+    flex-direction: column;
+    align-items: stretch !important;
+    gap: 10px;
+  }
+
+  .admin-actions,
+  .admin-gold-group {
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+
+  /* ---- Welcome / Login / Register on Mobile ---- */
+  .welcome-shell,
+  .welcome-page {
+    min-height: 100dvh;
+    padding: max(16px, env(safe-area-inset-top)) 12px max(24px, env(safe-area-inset-bottom)) !important;
+  }
+
+  .welcome-card,
+  .auth-card {
+    width: 100% !important;
+    max-width: 100% !important;
+    border-radius: 20px;
+  }
+}
+
+/* ==========================================================================
+   SMALL PHONES (<= 400px — iPhone SE / Mini / compact Android)
+   ========================================================================== */
+@media (max-width: 400px) {
+  .topbar-gold-pill span {
+    display: none;
+  }
+
+  .topbar .language-switch {
+    padding: 2px;
+  }
+
+  .topbar .language-switch button {
+    padding: 4px 6px;
+    font-size: 11px;
+  }
+
+  .mobile-tab {
+    font-size: 9.5px;
+  }
+
+  .wardrobe-studio-right .wardrobe-grid {
+    gap: 8px !important;
+  }
+}
+
+@keyframes mobile-sheet-up {
+  from {
+    opacity: 0.6;
+    transform: translateY(36px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .modal-card,
+  .team-drawer,
+  .mobile-tab {
+    animation: none !important;
+    transition: none !important;
+  }
+}

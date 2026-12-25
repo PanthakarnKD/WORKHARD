@@ -1,0 +1,19 @@
+{
+  "name": "WORKHARD by pasework",
+  "short_name": "WORKHARD",
+  "description": "Smart Team Office & Task Workspace",
+  "start_url": "/dashboard",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait-primary",
+  "background_color": "#f3f7fe",
+  "theme_color": "#1c2c47",
+  "icons": [
+    {
+      "src": "/app-icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

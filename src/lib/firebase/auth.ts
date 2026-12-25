@@ -90,6 +90,12 @@ export async function loginWithGoogle() {
   return credential.user
 }
 
+export async function getCurrentIdToken(): Promise<string | null> {
+  const current = getWorkhardAuth().currentUser
+  if (!current) return null
+  return current.getIdToken()
+}
+
 export async function logout() {
   await firebaseSignOut(getWorkhardAuth())
 }

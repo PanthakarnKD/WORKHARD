@@ -1,15 +1,19 @@
 import {
   bottomStyles,
+  earringStyles,
   glassesStyles,
   hairColors,
   hairStyles,
   hatStyles,
   heldStyles,
+  necklaceStyles,
   rarityMeta,
   rarityOrder,
   shoeStyles,
   skinTones,
   topStyles,
+  wingsStyles,
+  wristStyles,
   type CharacterGender,
   type Outfit,
   type Rarity,
@@ -39,6 +43,14 @@ export default function Character({
   const glasses =
     outfit.glasses >= 0 ? glassesStyles[outfit.glasses] : undefined
   const held = outfit.held >= 0 ? heldStyles[outfit.held] : undefined
+  const necklace =
+    (outfit.necklace ?? -1) >= 0 ? necklaceStyles[outfit.necklace ?? -1] : undefined
+  const earring =
+    (outfit.earring ?? -1) >= 0 ? earringStyles[outfit.earring ?? -1] : undefined
+  const wrist =
+    (outfit.wrist ?? -1) >= 0 ? wristStyles[outfit.wrist ?? -1] : undefined
+  const wings =
+    (outfit.wings ?? -1) >= 0 ? wingsStyles[outfit.wings ?? -1] : undefined
   const skin = skinTones[outfit.skin ?? 1] ?? skinTones[1]
   const hairStyle = hairStyles[outfit.hairStyle ?? 0]?.key ?? 'short'
   const hair = hairColors[outfit.hairColor ?? 0] ?? hairColors[0]
@@ -55,6 +67,10 @@ export default function Character({
     shoes?.rarity ?? 'gray',
     glasses?.rarity ?? 'gray',
     held?.rarity ?? 'gray',
+    necklace?.rarity ?? 'gray',
+    earring?.rarity ?? 'gray',
+    wrist?.rarity ?? 'gray',
+    wings?.rarity ?? 'gray',
   ])
   const auraColor =
     maxRarity === 'gold' || maxRarity === 'purple' || maxRarity === 'red'
@@ -84,6 +100,24 @@ export default function Character({
           <circle cx="96" cy="96" r="2.6" fill={auraColor} opacity=".8" />
           <circle cx="26" cy="52" r="2" fill={auraColor} opacity=".7" />
           <circle cx="94" cy="44" r="2.3" fill={auraColor} opacity=".85" />
+        </g>
+      )}
+
+      {/* Wings Layer (Behind Body) */}
+      {wings && (
+        <g opacity=".95">
+          <path
+            d="M40 84 C22 60 6 58 3 72 C10 80 8 92 18 98 C26 104 36 98 42 92 Z"
+            fill={wings.color}
+            stroke={wings.accent}
+            strokeWidth="2"
+          />
+          <path
+            d="M72 84 C90 60 108 58 113 72 C106 80 108 92 98 98 C90 104 80 98 74 92 Z"
+            fill={wings.color}
+            stroke={wings.accent}
+            strokeWidth="2"
+          />
         </g>
       )}
 
@@ -216,6 +250,13 @@ export default function Character({
         <polygon points="36,99 40,97 40,107 36,109" fill={skin.side} />
         {/* Cuff detail */}
         <rect x="23" y="96" width="13" height="3.5" fill={top.accent} opacity=".85" />
+        {/* Wrist Accessory on Left Arm */}
+        {wrist && (
+          <g>
+            <rect x="22" y="99" width="15" height="4" rx="1.5" fill={wrist.color} stroke={wrist.accent} strokeWidth="0.9" />
+            <circle cx="29.5" cy="101" r="2" fill={wrist.accent} />
+          </g>
+        )}
       </g>
 
       {/* 3D Voxel Torso Block */}
@@ -292,6 +333,13 @@ export default function Character({
             <circle cx="69" cy="75" r="3" fill={top.accent} />
           </g>
         )}
+        {/* Necklace Layer */}
+        {necklace && (
+          <g>
+            <path d="M44 72 Q56 85 68 72" fill="none" stroke={necklace.color} strokeWidth="2.2" />
+            <polygon points="56,79 60,84 56,89 52,84" fill={necklace.accent} stroke={necklace.color} strokeWidth="1" />
+          </g>
+        )}
       </g>
 
       {/* 3D Voxel Right Arm + Held Item */}
@@ -347,6 +395,41 @@ export default function Character({
             <rect x="5" y="39" width="4" height="9" rx="1" fill="#450a0a" />
           </g>
         )}
+        {held?.shape === 'phone' && (
+          <g transform="translate(86 94)">
+            <rect x="0" y="0" width="11" height="17" rx="2" fill={held.color} stroke={held.accent ?? '#38bdf8'} strokeWidth="1.2" />
+            <rect x="2" y="2" width="7" height="12" rx="1" fill={held.accent ?? '#38bdf8'} />
+          </g>
+        )}
+        {held?.shape === 'icedDrink' && (
+          <g transform="translate(86 92)">
+            <line x1="8" y1="0" x2="6" y2="6" stroke={held.accent ?? '#fde68a'} strokeWidth="1.8" />
+            <polygon points="1,6 12,6 10,19 3,19" fill={held.color} stroke={held.accent ?? '#fde68a'} strokeWidth="1.2" />
+          </g>
+        )}
+        {held?.shape === 'skateboard' && (
+          <g transform="translate(84 88)">
+            <rect x="2" y="0" width="9" height="28" rx="4.5" fill={held.color} stroke={held.accent ?? '#38bdf8'} strokeWidth="1.5" />
+          </g>
+        )}
+        {(held?.shape === 'briefcase' || held?.shape === 'bag') && (
+          <g transform="translate(84 98)">
+            <path d="M5 4 V1 Q9 -1 13 1 V4" fill="none" stroke={held.accent ?? '#fbbf24'} strokeWidth="1.5" />
+            <rect x="1" y="4" width="16" height="13" rx="2" fill={held.color} stroke={held.accent ?? '#fbbf24'} strokeWidth="1.2" />
+          </g>
+        )}
+        {held?.shape === 'mirror' && (
+          <g transform="translate(84 84)">
+            <ellipse cx="8" cy="9" rx="7" ry="9" fill={held.accent ?? '#f5d0fe'} stroke={held.color} strokeWidth="2" />
+            <rect x="6" y="18" width="4" height="8" rx="1.5" fill={held.color} />
+          </g>
+        )}
+        {held?.shape === 'orb' && (
+          <g transform="translate(83 88)">
+            <circle cx="9" cy="9" r="8" fill={held.color} stroke={held.accent ?? '#fde047'} strokeWidth="1.8" />
+            <circle cx="9" cy="9" r="4" fill={held.accent ?? '#fde047'} opacity=".8" />
+          </g>
+        )}
       </g>
 
       {/* Neck (short & proportional) */}
@@ -367,6 +450,13 @@ export default function Character({
         {/* Right Ear (in front of depth face so both ears are clearly visible) */}
         <rect x="81" y="41" width="6" height="11" rx="2.5" fill={skin.side} />
         <rect x="82" y="42" width="4" height="9" rx="2" fill={skin.main} />
+        {/* Earrings on Left & Right Ears */}
+        {earring && (
+          <g>
+            <circle cx="30" cy="52" r="2.6" fill={earring.color} stroke={earring.accent} strokeWidth="1" />
+            <circle cx="84" cy="51" r="2.6" fill={earring.color} stroke={earring.accent} strokeWidth="1" />
+          </g>
+        )}
 
         {/* Expressive Voxel Eyes with Iris & Catchlight */}
         <g>
@@ -511,6 +601,33 @@ export default function Character({
           <polygon points="30,14 21,3 35,10" fill={hat.accent} />
           <polygon points="82,14 91,3 77,10" fill={hat.accent} />
           <rect x="30" y="24" width="52" height="4" fill={hat.accent} />
+        </g>
+      )}
+      {hat?.shape === 'bucket' && (
+        <g>
+          <polygon points="33,12 79,12 83,26 29,26" fill={hat.color} />
+          <polygon points="23,29 89,29 84,23 28,23" fill={hat.side} />
+          <rect x="31" y="21" width="50" height="3.5" fill={hat.accent} />
+        </g>
+      )}
+      {hat?.shape === 'beret' && (
+        <g>
+          <ellipse cx="58" cy="18" rx="27" ry="10" fill={hat.color} />
+          <rect x="34" y="23" width="46" height="4.5" rx="2" fill={hat.side} />
+          <circle cx="72" cy="17" r="2.2" fill={hat.accent} />
+        </g>
+      )}
+      {hat?.shape === 'visor' && (
+        <g>
+          <rect x="30" y="15" width="52" height="13" rx="4" fill={hat.color} stroke={hat.accent} strokeWidth="1.8" />
+          <rect x="35" y="19" width="42" height="5" rx="2" fill={hat.accent} opacity=".9" />
+        </g>
+      )}
+      {hat?.shape === 'tiara' && (
+        <g>
+          <path d="M33 24 Q56 4 79 24" fill="none" stroke={hat.color} strokeWidth="3" />
+          <polygon points="56,6 61,15 56,20 51,15" fill={hat.accent} stroke={hat.side} strokeWidth="1" />
+          <rect x="33" y="22" width="46" height="4.5" rx="2" fill={hat.side} />
         </g>
       )}
     </svg>

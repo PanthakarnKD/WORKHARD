@@ -6,8 +6,8 @@ import {
   getDocsFromServer,
   limit,
   onSnapshot,
-  orderBy,
   query,
+  runTransaction,
   serverTimestamp,
   setDoc,
   startAfter,
@@ -34,6 +34,8 @@ export type AdminUserRecord = {
   plan: 'member' | 'gold'
   goldExpiresAt: number | null
   goldCoins: number
+  loginStreak: number
+  lastDailyClaimDate: string
   blocked: boolean
   lastSeen: number
 }
@@ -149,6 +151,12 @@ function parseRecord(id: string, raw: Record<string, unknown>): AdminUserRecord 
       typeof raw.goldCoins === 'number' && Number.isFinite(raw.goldCoins)
         ? Math.max(0, Math.floor(raw.goldCoins))
         : 0,
+    loginStreak:
+      typeof raw.loginStreak === 'number' && Number.isFinite(raw.loginStreak)
+        ? Math.max(0, Math.floor(raw.loginStreak))
+        : 0,
+    lastDailyClaimDate:
+      typeof raw.lastDailyClaimDate === 'string' ? raw.lastDailyClaimDate : '',
     blocked: raw.blocked === true,
     lastSeen:
       typeof raw.lastSeen === 'number' && Number.isFinite(raw.lastSeen)
@@ -157,16 +165,129 @@ function parseRecord(id: string, raw: Record<string, unknown>): AdminUserRecord 
   }
 }
 
+export async function claimDailyLoginAtomic(input: {
+  uid: string
+  email: string
+  nickname: string
+  today: string
+  yesterday: string
+  fallbackGold: number
+  fallbackStreak: number
+}): Promise<{
+  claimed: boolean
+  coins: 10 | 50 | 0
+  streak: number
+  goldCoins: number
+  lastDailyClaimDate: string
+}> {
+  const safeUid = assertSafeId(input.uid)
+  const db = getWorkhardFirestore()
+  const userRef = doc(db, 'workhard_users', safeUid)
+  return runTransaction(db, async (tx) => {
+    const snap = await tx.get(userRef)
+    const raw = snap.exists() ? snap.data() : null
+    const serverDate =
+      typeof raw?.lastDailyClaimDate === 'string' ? raw.lastDailyClaimDate : ''
+    const serverStreak =
+      typeof raw?.loginStreak === 'number' && Number.isFinite(raw.loginStreak)
+        ? Math.max(0, Math.floor(raw.loginStreak))
+        : input.fallbackStreak
+    const serverGold =
+      typeof raw?.goldCoins === 'number' && Number.isFinite(raw.goldCoins)
+        ? Math.max(0, Math.floor(raw.goldCoins))
+        : Math.max(0, Math.floor(input.fallbackGold))
+
+    if (serverDate === input.today) {
+      return {
+        claimed: false,
+        coins: 0,
+        streak: serverStreak,
+        goldCoins: serverGold,
+        lastDailyClaimDate: serverDate,
+      }
+    }
+
+    const nextStreak = serverDate === input.yesterday ? serverStreak + 1 : 1
+    const coins: 10 | 50 = nextStreak % 7 === 0 ? 50 : 10
+    const nextGold = Math.min(1_000_000, serverGold + coins)
+    const email = input.email.trim().toLowerCase()
+    const nickname = input.nickname.trim().slice(0, 40) || email.split('@')[0]
+
+    if (!snap.exists()) {
+      tx.set(userRef, {
+        uid: safeUid,
+        email,
+        nickname,
+        plan: 'member',
+        goldExpiresAt: null,
+        goldCoins: nextGold,
+        loginStreak: nextStreak,
+        lastDailyClaimDate: input.today,
+        blocked: false,
+        lastSeen: Date.now(),
+        updatedAt: serverTimestamp(),
+      })
+    } else {
+      tx.update(userRef, {
+        goldCoins: nextGold,
+        loginStreak: nextStreak,
+        lastDailyClaimDate: input.today,
+        updatedAt: serverTimestamp(),
+      })
+    }
+    return {
+      claimed: true,
+      coins,
+      streak: nextStreak,
+      goldCoins: nextGold,
+      lastDailyClaimDate: input.today,
+    }
+  })
+}
+
+/**
+ * Atomically deducts Gold coins from the user's authoritative `workhard_users/{uid}`
+ * record when purchasing wardrobe items or room furniture.
+ */
+export async function spendOwnGoldAtomic(
+  uid: string,
+  amount: number,
+): Promise<{ spent: boolean; goldCoins: number }> {
+  const safeUid = assertSafeId(uid)
+  const cost = Math.max(0, Math.floor(amount))
+  if (cost <= 0) return { spent: true, goldCoins: 0 }
+  const db = getWorkhardFirestore()
+  const userRef = doc(db, 'workhard_users', safeUid)
+  return runTransaction(db, async (tx) => {
+    const snap = await tx.get(userRef)
+    if (!snap.exists()) return { spent: false, goldCoins: 0 }
+    const raw = snap.data()
+    const current =
+      typeof raw.goldCoins === 'number' && Number.isFinite(raw.goldCoins)
+        ? Math.max(0, Math.floor(raw.goldCoins))
+        : 0
+    if (current < cost) {
+      return { spent: false, goldCoins: current }
+    }
+    const nextGold = current - cost
+    tx.update(userRef, {
+      goldCoins: nextGold,
+      updatedAt: serverTimestamp(),
+    })
+    return { spent: true, goldCoins: nextGold }
+  })
+}
+
 export async function listAllUsers(): Promise<AdminUserRecord[]> {
   const db = getWorkhardFirestore()
-  const snapshot = await getDocsFromServer(
-    query(collection(db, 'workhard_users'), orderBy('lastSeen', 'desc'), limit(500)),
-  )
-  return snapshot.docs.map((entry) => parseRecord(entry.id, entry.data()))
+  const snapshot = await getDocsFromServer(collection(db, 'workhard_users'))
+  return snapshot.docs
+    .map((entry) => parseRecord(entry.id, entry.data()))
+    .sort((a, b) => b.lastSeen - a.lastSeen)
 }
 
 export async function listUsersPage(
-  pageSize = 50,
+  pageSize = 200,
   cursor?: QueryDocumentSnapshot,
 ): Promise<{
   items: AdminUserRecord[]
@@ -174,15 +295,18 @@ export async function listUsersPage(
   hasMore: boolean
 }> {
   const db = getWorkhardFirestore()
+  // Do NOT use orderBy('lastSeen') in the Firestore query because Firestore omits
+  // documents missing that field. Fetch all docs and sort client-side instead.
   const q = query(
     collection(db, 'workhard_users'),
-    orderBy('lastSeen', 'desc'),
     ...(cursor ? [startAfter(cursor)] : []),
     limit(pageSize),
   )
   const snapshot = await getDocsFromServer(q)
   return {
-    items: snapshot.docs.map((entry) => parseRecord(entry.id, entry.data())),
+    items: snapshot.docs
+      .map((entry) => parseRecord(entry.id, entry.data()))
+      .sort((a, b) => b.lastSeen - a.lastSeen),
     cursor: snapshot.docs.at(-1),
     hasMore: snapshot.docs.length === pageSize,
   }
@@ -237,36 +361,60 @@ export async function grantGoldDays(
   targetEmail = '',
 ) {
   const safeUid = assertSafeId(uid)
+  const db = getWorkhardFirestore()
   const now = Date.now()
   const base =
     currentExpiry !== null && currentExpiry > now ? currentExpiry : now
   const nextExpiry = base + days * 86400000
-  await updateDoc(doc(getWorkhardFirestore(), 'workhard_users', safeUid), {
+  await updateDoc(doc(db, 'workhard_users', safeUid), {
     plan: 'gold',
     goldExpiresAt: nextExpiry,
     updatedAt: serverTimestamp(),
   })
+  const normEmail = targetEmail.trim().toLowerCase()
+  if (normEmail) {
+    try {
+      await updateDoc(doc(db, 'workhard_user_emails', normEmail), {
+        plan: 'gold',
+        updatedAt: serverTimestamp(),
+      })
+    } catch {
+      // Directory doc may not exist yet if user never published profile.
+    }
+  }
   void logAuditEvent({
     actorUid: ADMIN_UID,
-    actorEmail: targetEmail || safeUid,
+    actorEmail: normEmail || safeUid,
     action: 'gold_member_granted',
-    detail: `Admin granted +${days} days Gold Member to ${targetEmail || safeUid}`,
+    detail: `Admin granted +${days} days Gold Member to ${normEmail || safeUid}`,
   })
   return nextExpiry
 }
 
 export async function revokeGold(uid: string, targetEmail = '') {
   const safeUid = assertSafeId(uid)
-  await updateDoc(doc(getWorkhardFirestore(), 'workhard_users', safeUid), {
+  const db = getWorkhardFirestore()
+  await updateDoc(doc(db, 'workhard_users', safeUid), {
     plan: 'member',
     goldExpiresAt: null,
     updatedAt: serverTimestamp(),
   })
+  const normEmail = targetEmail.trim().toLowerCase()
+  if (normEmail) {
+    try {
+      await updateDoc(doc(db, 'workhard_user_emails', normEmail), {
+        plan: 'member',
+        updatedAt: serverTimestamp(),
+      })
+    } catch {
+      // Directory doc may not exist yet.
+    }
+  }
   void logAuditEvent({
     actorUid: ADMIN_UID,
-    actorEmail: targetEmail || safeUid,
+    actorEmail: normEmail || safeUid,
     action: 'gold_member_revoked',
-    detail: `Admin revoked Gold Member from ${targetEmail || safeUid}`,
+    detail: `Admin revoked Gold Member from ${normEmail || safeUid}`,
   })
 }
 

@@ -51,6 +51,7 @@ const RoomPage = lazy(() => import('./RoomPage'))
 const TrackingPage = lazy(() => import('./tracking/TrackingPage'))
 const AssignedTasksPage = lazy(() => import('./tracking/AssignedTasksPage'))
 const AdminPage = lazy(() => import('./AdminPage'))
+const GoldStoreModal = lazy(() => import('./GoldStoreModal'))
 const navigation = [
   {
     label: 'dashboard',
@@ -120,9 +121,24 @@ function WorkspaceShellWrap({
 export default function App() {
   const [menuOpen, setMenuOpen] = useState(false)
   const [resizing, setResizing] = useState(false)
+  const [isMobile, setIsMobile] = useState(
+    () =>
+      typeof window !== 'undefined' &&
+      (window.matchMedia
+        ? window.matchMedia('(max-width: 768px)').matches
+        : window.innerWidth <= 768),
+  )
   const [teamOpen, setTeamOpen] = useState(() => window.innerWidth >= 1200)
   const [roomsOpen, setRoomsOpen] = useState(false)
-  const [calendarOpen, setCalendarOpen] = useState(false)
+  const [calendarPath, setCalendarPath] = useState<string | null>(null)
+  const [goldStoreOpen, setGoldStoreOpen] = useState(false)
+  useEffect(() => {
+    if (typeof window === 'undefined' || !window.matchMedia) return
+    const mq = window.matchMedia('(max-width: 768px)')
+    const onChange = (e: MediaQueryListEvent) => setIsMobile(e.matches)
+    mq.addEventListener('change', onChange)
+    return () => mq.removeEventListener('change', onChange)
+  }, [])
   const { data } = useLocalWorkspace()
   const { user, loading: authLoading, configured, signOut } = useAuth()
   const location = useLocation()
@@ -131,6 +147,9 @@ export default function App() {
   usePointerLight()
   const sidebar = useSidebarWidth()
   const { locale, setLocale, t } = useLocale()
+  const calendarOpen = calendarPath === location.pathname
+  const setCalendarOpen = (open: boolean) =>
+    setCalendarPath(open ? location.pathname : null)
   if (location.pathname === '/privacy') return <LegalPage kind="privacy" />
   if (location.pathname === '/terms') return <LegalPage kind="terms" />
   if (location.pathname === '/' || location.pathname === '/welcome')
@@ -378,9 +397,20 @@ export default function App() {
             </button>
             <span className="topbar-title">{t('workspace')}</span>
             <div className="topbar-actions">
-              <span
+              <button
+                type="button"
                 className="topbar-gold-pill"
-                title={locale === 'th' ? 'Gold ของฉัน' : 'My Gold'}
+                onClick={() => setGoldStoreOpen(true)}
+                aria-label={
+                  locale === 'th'
+                    ? 'เติม Gold และซื้อ Gold Member'
+                    : 'Top up Gold & Gold Member'
+                }
+                title={
+                  locale === 'th'
+                    ? 'คลิกเพื่อเติม Gold หรือซื้อ Gold Member'
+                    : 'Click to top up Gold or buy Gold Member'
+                }
               >
                 <svg
                   className="gold-coin-3d"
@@ -446,7 +476,10 @@ export default function App() {
                 </svg>
                 <strong>{data.goldCoins.toLocaleString()}</strong>
                 <span>Gold</span>
-              </span>
+                <span className="topbar-gold-plus" aria-hidden="true">
+                  +
+                </span>
+              </button>
               <NotificationBell onOpenFriends={() => setTeamOpen(true)} />
               {location.pathname !== '/dashboard' && (
                 <div className="topbar-calendar-wrap">
@@ -572,6 +605,14 @@ export default function App() {
             </Suspense>
           </div>
         </main>
+        {isMobile && teamOpen && (
+          <button
+            type="button"
+            className="mobile-team-backdrop"
+            aria-label={t('hideTeam')}
+            onClick={() => setTeamOpen(false)}
+          />
+        )}
         <div
           className={`team-drawer ${teamOpen ? 'visible' : ''}`}
           aria-hidden={!teamOpen}
@@ -579,6 +620,96 @@ export default function App() {
         >
           <TeamPanel onClose={() => setTeamOpen(false)} />
         </div>
+        {isMobile && (
+          <nav
+            className="mobile-bottom-nav"
+            aria-label={locale === 'th' ? 'เมนูหลักมือถือ' : 'Mobile navigation'}
+          >
+            <NavLink
+              to="/dashboard"
+              end
+              className={({ isActive }) =>
+                `mobile-tab ${isActive && !teamOpen ? 'is-active' : ''}`
+              }
+              onClick={() => {
+                setTeamOpen(false)
+                setMenuOpen(false)
+              }}
+            >
+              <LayoutDashboard size={20} aria-hidden="true" />
+              <span>Dashboard</span>
+            </NavLink>
+            <NavLink
+              to="/tasks/personal"
+              className={({ isActive }) =>
+                `mobile-tab ${
+                  (isActive ||
+                    location.pathname === '/tasks' ||
+                    (location.pathname.startsWith('/tasks/') &&
+                      !location.pathname.startsWith('/tasks/assigned'))) &&
+                  !teamOpen
+                    ? 'is-active'
+                    : ''
+                }`
+              }
+              onClick={() => {
+                setTeamOpen(false)
+                setMenuOpen(false)
+              }}
+            >
+              <UserRound size={20} aria-hidden="true" />
+              <span>{locale === 'th' ? 'ส่วนตัว' : 'Personal'}</span>
+            </NavLink>
+            <NavLink
+              to="/tasks/assigned"
+              className={({ isActive }) =>
+                `mobile-tab ${isActive && !teamOpen ? 'is-active' : ''}`
+              }
+              onClick={() => {
+                setTeamOpen(false)
+                setMenuOpen(false)
+              }}
+            >
+              <ListChecks size={20} aria-hidden="true" />
+              <span>{locale === 'th' ? 'รับงาน' : 'Assigned'}</span>
+            </NavLink>
+            <NavLink
+              to="/rooms"
+              className={({ isActive }) =>
+                `mobile-tab ${
+                  (isActive || location.pathname.startsWith('/rooms/')) &&
+                  !teamOpen
+                    ? 'is-active'
+                    : ''
+                }`
+              }
+              onClick={() => {
+                setTeamOpen(false)
+                setMenuOpen(false)
+              }}
+            >
+              <DoorOpen size={20} aria-hidden="true" />
+              <span>Work zone</span>
+            </NavLink>
+            <button
+              type="button"
+              className={`mobile-tab ${teamOpen ? 'is-active' : ''}`}
+              aria-expanded={teamOpen}
+              onClick={() => {
+                setMenuOpen(false)
+                setTeamOpen((prev) => !prev)
+              }}
+            >
+              <Users size={20} aria-hidden="true" />
+              <span>{t('friends')}</span>
+            </button>
+          </nav>
+        )}
+        {goldStoreOpen && (
+          <Suspense fallback={null}>
+            <GoldStoreModal onClose={() => setGoldStoreOpen(false)} />
+          </Suspense>
+        )}
       </WorkspaceShellWrap>
   )
 }

@@ -8,17 +8,21 @@ import {
 import { RotateCcw } from 'lucide-react'
 import {
   bottomStyles,
+  earringStyles,
   faceStyles,
   glassesStyles,
   hairColors,
   hairStyles,
   hatStyles,
   heldStyles,
+  necklaceStyles,
   rarityMeta,
   rarityOrder,
   shoeStyles,
   skinTones,
   topStyles,
+  wingsStyles,
+  wristStyles,
   type CharacterGender,
   type Outfit,
   type Rarity,
@@ -183,6 +187,14 @@ function Character3DInner({
   const glasses =
     outfit.glasses >= 0 ? glassesStyles[outfit.glasses] : undefined
   const held = outfit.held >= 0 ? heldStyles[outfit.held] : undefined
+  const necklace =
+    (outfit.necklace ?? -1) >= 0 ? necklaceStyles[outfit.necklace ?? -1] : undefined
+  const earring =
+    (outfit.earring ?? -1) >= 0 ? earringStyles[outfit.earring ?? -1] : undefined
+  const wrist =
+    (outfit.wrist ?? -1) >= 0 ? wristStyles[outfit.wrist ?? -1] : undefined
+  const wings =
+    (outfit.wings ?? -1) >= 0 ? wingsStyles[outfit.wings ?? -1] : undefined
   const skin = skinTones[outfit.skin ?? 1] ?? skinTones[1]
   const hairStyle = hairStyles[outfit.hairStyle ?? 0]?.key ?? 'short'
   const hair = hairColors[outfit.hairColor ?? 0] ?? hairColors[0]
@@ -201,6 +213,10 @@ function Character3DInner({
       shoes?.rarity ?? 'gray',
       glasses?.rarity ?? 'gray',
       held?.rarity ?? 'gray',
+      necklace?.rarity ?? 'gray',
+      earring?.rarity ?? 'gray',
+      wrist?.rarity ?? 'gray',
+      wings?.rarity ?? 'gray',
     ] as Rarity[]
   ).reduce(
     (best, r) =>
@@ -418,11 +434,64 @@ function Character3DInner({
               <VoxelBox w={8} h={18} d={8} x={30} y={-118} z={4} rz={22} front={hat.accent} side="#b45309" />
             </>
           )}
+          {hat?.shape === 'bucket' && (
+            <>
+              <VoxelBox w={52} h={15} d={52} y={-108} front={hat.color} side={hat.side} top={hat.color} />
+              <VoxelBox w={66} h={4} d={66} y={-100} front={hat.side} side={hat.side} top={hat.color} />
+              <VoxelBox w={54} h={4} d={54} y={-103} front={hat.accent} side={hat.accent} />
+            </>
+          )}
+          {hat?.shape === 'beret' && (
+            <>
+              <VoxelBox w={58} h={11} d={58} x={4} y={-107} rz={8} front={hat.color} side={hat.side} top={hat.color} />
+              <VoxelBox w={50} h={5} d={50} y={-101} front={hat.side} side={hat.side} />
+              <VoxelBox w={6} h={6} d={6} x={4} y={-114} front={hat.accent} side={hat.side} />
+            </>
+          )}
+          {hat?.shape === 'visor' && (
+            <>
+              <VoxelBox w={54} h={12} d={54} y={-104} front={hat.color} side={hat.side} top={hat.color} />
+              <VoxelBox w={56} h={8} d={12} y={-101} z={26} front={hat.accent} side={hat.color} />
+            </>
+          )}
+          {hat?.shape === 'tiara' && (
+            <>
+              <VoxelBox w={52} h={6} d={52} y={-104} front={hat.side} side={hat.side} top={hat.color} />
+              <VoxelBox w={12} h={14} d={6} x={0} y={-113} z={24} front={hat.accent} side={hat.color} />
+              <VoxelBox w={8} h={9} d={6} x={-14} y={-110} z={23} front={hat.color} side={hat.side} />
+              <VoxelBox w={8} h={9} d={6} x={14} y={-110} z={23} front={hat.color} side={hat.side} />
+            </>
+          )}
+
+          {/* 3D Earrings on Both Ears */}
+          {earring && (
+            <>
+              <VoxelBox w={5} h={8} d={5} x={-29} y={-68} z={0} front={earring.color} side={earring.accent} top={earring.accent} />
+              <VoxelBox w={5} h={8} d={5} x={29} y={-68} z={0} front={earring.color} side={earring.accent} top={earring.accent} />
+            </>
+          )}
 
           </div>
 
+          {/* ==================== 3.5. 3D BACK WINGS ==================== */}
+          {wings && (
+            <>
+              <VoxelBox w={34} h={28} d={5} x={-32} y={-24} z={-18} ry={22} rz={-14} front={wings.color} back={wings.color} side={wings.accent} top={wings.accent} />
+              <VoxelBox w={34} h={28} d={5} x={32} y={-24} z={-18} ry={-22} rz={14} front={wings.color} back={wings.color} side={wings.accent} top={wings.accent} />
+              <VoxelBox w={24} h={18} d={4} x={-40} y={-6} z={-20} ry={28} rz={-24} front={wings.accent} back={wings.accent} side={wings.color} />
+              <VoxelBox w={24} h={18} d={4} x={40} y={-6} z={-20} ry={-28} rz={24} front={wings.accent} back={wings.accent} side={wings.color} />
+            </>
+          )}
+
           {/* ==================== 4. SHORT NECK + INNER BODY + 3D OUTER JACKET/SHIRT SHELL ==================== */}
           <VoxelBox w={20} h={6} d={18} y={-45} front={skin.main} side={skin.side} top={skin.side} />
+          {/* 3D Necklace & Pendant */}
+          {necklace && (
+            <>
+              <VoxelBox w={24} h={4} d={22} y={-42} front={necklace.color} side={necklace.color} top={necklace.accent} />
+              <VoxelBox w={8} h={9} d={5} y={-35} z={15} front={necklace.accent} side={necklace.color} />
+            </>
+          )}
 
           {/* Inner Torso / Undershirt */}
           <VoxelBox
@@ -508,6 +577,14 @@ function Character3DInner({
           <VoxelBox w={17} h={5} d={18} x={-31} y={-5} front={top.accent} side={top.side} />
           <VoxelBox w={17} h={5} d={18} x={31} y={-5} front={top.accent} side={top.side} />
 
+          {/* 3D Wrist Watch / Bracelet */}
+          {wrist && (
+            <>
+              <VoxelBox w={16} h={5} d={17} x={-30} y={1} front={wrist.color} side={wrist.color} top={wrist.accent} />
+              <VoxelBox w={7} h={7} d={4} x={-30} y={1} z={10} front={wrist.accent} side={wrist.color} />
+            </>
+          )}
+
           {/* ==================== 6. 3D MULTI-BLOCK HELD ITEM ==================== */}
           {held?.shape === 'sword' && (
             <>
@@ -530,9 +607,20 @@ function Character3DInner({
               <VoxelBox w={16} h={14} d={14} x={36} y={-12} z={12} front="#facc15" side="#eab308" top="#fef08a" />
             </>
           )}
+          {held?.shape === 'orb' && (
+            <VoxelBox w={18} h={18} d={18} x={38} y={-6} z={14} ry={45} rx={20} front={held.color} side={held.accent ?? '#fde047'} top={held.accent ?? '#fde047'} />
+          )}
+          {held?.shape === 'skateboard' && (
+            <VoxelBox w={10} h={34} d={6} x={37} y={-4} z={12} front={held.color} side={held.accent ?? '#38bdf8'} top={held.accent ?? '#38bdf8'} />
+          )}
           {(held?.shape === 'coffee' ||
             held?.shape === 'book' ||
-            held?.shape === 'tablet') && (
+            held?.shape === 'tablet' ||
+            held?.shape === 'phone' ||
+            held?.shape === 'icedDrink' ||
+            held?.shape === 'briefcase' ||
+            held?.shape === 'bag' ||
+            held?.shape === 'mirror') && (
             <VoxelBox
               w={14}
               h={18}
@@ -541,7 +629,7 @@ function Character3DInner({
               y={-2}
               z={12}
               front={held.color}
-              side={held.color}
+              side={held.accent ?? held.color}
               frontContent={<span className="v3d-held-emoji">{held.icon}</span>}
             />
           )}
