@@ -1,5 +1,5 @@
-import { FieldValue } from 'firebase-admin/firestore'
-import { getAdminFirestore } from './_firebaseAdmin.js'
+import { randomUUID } from 'node:crypto'
+import { getGoogleAccessToken } from './_firebaseAdmin.js'
 import { STORE_CATALOG } from './_catalog.js'
 
 export type FulfillResult = {
@@ -9,8 +9,41 @@ export type FulfillResult = {
   goldExpiresAt?: number | null
 }
 
+type FsValue =
+  | { stringValue: string }
+  | { integerValue: string }
+  | { doubleValue: number }
+  | { booleanValue: boolean }
+  | { nullValue: null }
+
+type FsDoc = {
+  name?: string
+  fields?: Record<string, FsValue>
+}
+
+function readStr(fields: Record<string, FsValue> | undefined, key: string): string {
+  const v = fields?.[key]
+  return v && 'stringValue' in v ? v.stringValue : ''
+}
+
+function readNum(
+  fields: Record<string, FsValue> | undefined,
+  key: string,
+): number | null {
+  const v = fields?.[key]
+  if (!v) return null
+  if ('integerValue' in v) {
+    const n = Number(v.integerValue)
+    return Number.isFinite(n) ? n : null
+  }
+  if ('doubleValue' in v) {
+    return Number.isFinite(v.doubleValue) ? v.doubleValue : null
+  }
+  return null
+}
+
 /**
- * Idempotent, atomic fulfillment via Firestore Transaction.
+ * Idempotent, atomic fulfillment via Cloud Firestore REST API Transactions.
  * Guarantees each Stripe PaymentIntent can credit a user AT MOST ONCE.
  */
 export async function fulfillPromptPayOrder(input: {
@@ -25,39 +58,70 @@ export async function fulfillPromptPayOrder(input: {
     throw new Error(`Unknown product: ${input.productId}`)
   }
 
-  const db = getAdminFirestore()
-  const paymentRef = db.collection('workhard_payments').doc(input.paymentIntentId)
-  const userRef = db.collection('workhard_users').doc(input.uid)
-  const normEmail = input.email.trim().toLowerCase()
-  const dirRef = normEmail
-    ? db.collection('workhard_user_emails').doc(normEmail)
-    : null
+  const { token, projectId } = await getGoogleAccessToken()
+  const dbBase = `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(projectId)}/databases/(default)/documents`
+  const docRoot = `projects/${projectId}/databases/(default)/documents`
+  const authHeaders = {
+    Authorization: `Bearer ${token}`,
+    'Content-Type': 'application/json',
+  }
 
-  const result = await db.runTransaction(async (tx) => {
-    const paySnap = await tx.get(paymentRef)
-    if (paySnap.exists && paySnap.data()?.status === 'fulfilled') {
-      return {
-        alreadyFulfilled: true,
-        productId: input.productId,
-      } satisfies FulfillResult
+  // 1. Begin Firestore read-write transaction
+  const beginResp = await fetch(`${dbBase}:beginTransaction`, {
+    method: 'POST',
+    headers: authHeaders,
+    body: JSON.stringify({ options: { readWrite: {} } }),
+  })
+  if (!beginResp.ok) {
+    throw new Error(`Firestore beginTransaction failed (${beginResp.status})`)
+  }
+  const { transaction } = (await beginResp.json()) as { transaction: string }
+
+  const getDocInTx = async (relPath: string): Promise<FsDoc | null> => {
+    const resp = await fetch(
+      `${dbBase}/${relPath}?transaction=${encodeURIComponent(transaction)}`,
+      { headers: { Authorization: `Bearer ${token}` } },
+    )
+    if (resp.status === 404) return null
+    if (!resp.ok) {
+      throw new Error(`Firestore get failed (${resp.status}) for ${relPath}`)
+    }
+    return (await resp.json()) as FsDoc
+  }
+
+  const rollback = async () => {
+    await fetch(`${dbBase}:rollback`, {
+      method: 'POST',
+      headers: authHeaders,
+      body: JSON.stringify({ transaction }),
+    }).catch(() => {})
+  }
+
+  const payPath = `workhard_payments/${encodeURIComponent(input.paymentIntentId)}`
+  const userPath = `workhard_users/${encodeURIComponent(input.uid)}`
+  const normEmail = input.email.trim().toLowerCase()
+
+  try {
+    // 2. Check idempotency inside transaction
+    const payDoc = await getDocInTx(payPath)
+    if (payDoc && readStr(payDoc.fields, 'status') === 'fulfilled') {
+      await rollback()
+      return { alreadyFulfilled: true, productId: input.productId }
     }
 
-    const userSnap = await tx.get(userRef)
-    const rawUser = userSnap.exists ? userSnap.data() ?? {} : {}
-    const currentGold =
-      typeof rawUser.goldCoins === 'number' && Number.isFinite(rawUser.goldCoins)
-        ? Math.max(0, Math.floor(rawUser.goldCoins))
-        : 0
-    const currentExpiry =
-      typeof rawUser.goldExpiresAt === 'number' &&
-      Number.isFinite(rawUser.goldExpiresAt)
-        ? rawUser.goldExpiresAt
-        : null
+    // 3. Read current user record inside transaction
+    const userDoc = await getDocInTx(userPath)
+    const uFields = userDoc?.fields
+    const currentGold = Math.max(0, Math.floor(readNum(uFields, 'goldCoins') ?? 0))
+    const currentExpiry = readNum(uFields, 'goldExpiresAt')
+    const currentPlan = readStr(uFields, 'plan')
+    const currentNickname =
+      readStr(uFields, 'nickname') || normEmail.split('@')[0] || 'User'
 
     let nextGold = currentGold
     let nextExpiry = currentExpiry
     let nextPlan: 'member' | 'gold' =
-      rawUser.plan === 'gold' && currentExpiry !== null && currentExpiry > Date.now()
+      currentPlan === 'gold' && currentExpiry !== null && currentExpiry > Date.now()
         ? 'gold'
         : 'member'
 
@@ -71,70 +135,110 @@ export async function fulfillPromptPayOrder(input: {
       nextPlan = 'gold'
     }
 
-    const userUpdate: Record<string, unknown> = {
-      uid: input.uid,
-      email: normEmail,
-      goldCoins: nextGold,
-      plan: nextPlan,
-      goldExpiresAt: nextExpiry,
-      updatedAt: FieldValue.serverTimestamp(),
+    const userName = `${docRoot}/workhard_users/${input.uid}`
+    const payName = `${docRoot}/workhard_payments/${input.paymentIntentId}`
+    const auditName = `${docRoot}/workhard_audit_logs/${randomUUID()}`
+
+    const userFields: Record<string, FsValue> = {
+      uid: { stringValue: input.uid },
+      email: { stringValue: normEmail },
+      goldCoins: { integerValue: String(nextGold) },
+      plan: { stringValue: nextPlan },
+      goldExpiresAt:
+        nextExpiry !== null
+          ? { integerValue: String(Math.floor(nextExpiry)) }
+          : { nullValue: null },
+    }
+    if (!userDoc) {
+      userFields.nickname = { stringValue: currentNickname }
+      userFields.blocked = { booleanValue: false }
+      userFields.lastSeen = { integerValue: String(Date.now()) }
     }
 
-    if (userSnap.exists) {
-      tx.update(userRef, userUpdate)
-    } else {
-      tx.set(userRef, {
-        ...userUpdate,
-        nickname: normEmail.split('@')[0] || 'User',
-        blocked: false,
-        lastSeen: Date.now(),
-      })
+    const writes: unknown[] = [
+      {
+        update: { name: userName, fields: userFields },
+        ...(userDoc
+          ? {
+              updateMask: {
+                fieldPaths: ['uid', 'email', 'goldCoins', 'plan', 'goldExpiresAt'],
+              },
+            }
+          : {}),
+        updateTransforms: [
+          { fieldPath: 'updatedAt', setToServerValue: 'REQUEST_TIME' },
+        ],
+      },
+      {
+        update: {
+          name: payName,
+          fields: {
+            paymentIntentId: { stringValue: input.paymentIntentId },
+            uid: { stringValue: input.uid },
+            email: { stringValue: normEmail },
+            productId: { stringValue: product.id },
+            kind: { stringValue: product.kind },
+            amountThb: { integerValue: String(Math.round(input.amountThb)) },
+            status: { stringValue: 'fulfilled' },
+          },
+        },
+        updateTransforms: [
+          { fieldPath: 'fulfilledAt', setToServerValue: 'REQUEST_TIME' },
+        ],
+      },
+      {
+        update: {
+          name: auditName,
+          fields: {
+            actorUid: { stringValue: input.uid },
+            actorEmail: { stringValue: normEmail },
+            actorNickname: { stringValue: currentNickname },
+            action: {
+              stringValue:
+                product.kind === 'gold' ? 'gold_adjusted' : 'gold_member_granted',
+            },
+            detail: {
+              stringValue: `PromptPay auto-fulfilled ${product.labelEn} (฿${input.amountThb}, PI: ${input.paymentIntentId})`,
+            },
+          },
+        },
+        updateTransforms: [
+          { fieldPath: 'createdAt', setToServerValue: 'REQUEST_TIME' },
+        ],
+      },
+    ]
+
+    // 4. Commit atomically
+    const commitResp = await fetch(`${dbBase}:commit`, {
+      method: 'POST',
+      headers: authHeaders,
+      body: JSON.stringify({ transaction, writes }),
+    })
+    if (!commitResp.ok) {
+      const errText = await commitResp.text().catch(() => '')
+      throw new Error(`Firestore commit failed (${commitResp.status}): ${errText}`)
     }
 
-    tx.set(paymentRef, {
-      paymentIntentId: input.paymentIntentId,
-      uid: input.uid,
-      email: normEmail,
-      productId: product.id,
-      kind: product.kind,
-      amountThb: input.amountThb,
-      status: 'fulfilled',
-      fulfilledAt: FieldValue.serverTimestamp(),
-    })
-
-    const auditRef = db.collection('workhard_audit_logs').doc()
-    tx.set(auditRef, {
-      actorUid: input.uid,
-      actorEmail: normEmail,
-      actorNickname:
-        typeof rawUser.nickname === 'string' && rawUser.nickname
-          ? rawUser.nickname
-          : normEmail.split('@')[0] || 'User',
-      action:
-        product.kind === 'gold' ? 'gold_adjusted' : 'gold_member_granted',
-      detail: `PromptPay auto-fulfilled ${product.labelEn} (฿${input.amountThb}, PI: ${input.paymentIntentId})`,
-      createdAt: FieldValue.serverTimestamp(),
-    })
+    // 5. Sync Gold Member badge to public email directory so friends see GOLD immediately
+    if (product.kind === 'member' && normEmail) {
+      const dirUrl = `${dbBase}/workhard_user_emails/${encodeURIComponent(normEmail)}?updateMask.fieldPaths=plan&currentDocument.exists=true`
+      await fetch(dirUrl, {
+        method: 'PATCH',
+        headers: authHeaders,
+        body: JSON.stringify({
+          fields: { plan: { stringValue: 'gold' } },
+        }),
+      }).catch(() => {})
+    }
 
     return {
       alreadyFulfilled: false,
       productId: product.id,
       goldCoins: nextGold,
       goldExpiresAt: nextExpiry,
-    } satisfies FulfillResult
-  })
-
-  // Sync Gold Member badge to public email directory so friends see GOLD immediately
-  if (!result.alreadyFulfilled && product.kind === 'member' && dirRef) {
-    try {
-      await dirRef.update({
-        plan: 'gold',
-        updatedAt: FieldValue.serverTimestamp(),
-      })
-    } catch {
-      // Directory doc may not exist yet if user hasn't published profile.
     }
+  } catch (err) {
+    await rollback()
+    throw err
   }
-
-  return result
 }
