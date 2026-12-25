@@ -1,6 +1,6 @@
 import { FieldValue } from 'firebase-admin/firestore'
-import { getAdminFirestore } from './_firebaseAdmin'
-import { STORE_CATALOG } from './_catalog'
+import { getAdminFirestore } from './_firebaseAdmin.js'
+import { STORE_CATALOG } from './_catalog.js'
 
 export type FulfillResult = {
   alreadyFulfilled: boolean

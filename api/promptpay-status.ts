@@ -1,7 +1,7 @@
 import Stripe from 'stripe'
 import type { VercelRequest, VercelResponse } from '@vercel/node'
-import { verifyBearerUser } from './_firebaseAdmin'
-import { fulfillPromptPayOrder } from './_fulfill'
+import { verifyBearerUser } from './_firebaseAdmin.js'
+import { fulfillPromptPayOrder } from './_fulfill.js'
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
   if (req.method !== 'GET') {

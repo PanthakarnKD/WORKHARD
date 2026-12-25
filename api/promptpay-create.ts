@@ -1,7 +1,7 @@
 import Stripe from 'stripe'
 import type { VercelRequest, VercelResponse } from '@vercel/node'
-import { STORE_CATALOG } from './_catalog'
-import { verifyBearerUser } from './_firebaseAdmin'
+import { STORE_CATALOG } from './_catalog.js'
+import { verifyBearerUser } from './_firebaseAdmin.js'
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
   if (req.method !== 'POST') {
