@@ -261,7 +261,7 @@ function RoomInterior({ room }: { room: Room }) {
                                 ? l('เจ้าของห้อง', 'Owner')
                                 : isManager
                                   ? l('จัดการโปรเจค', 'Project Manager')
-                                  : l('พนักงาน', 'Staff')}
+                                  : l('ผู้ใช้งาน', 'User')}
                             </small>
                           </div>
                         </div>

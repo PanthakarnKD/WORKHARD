@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useState, type ReactNode } from 'react'
+import { lazy, Suspense, useEffect, useRef, useState, type ReactNode, type TouchEvent } from 'react'
 import {
   Link,
   NavLink,
@@ -28,6 +28,8 @@ import {
   ListChecks,
   CalendarDays,
   ShieldCheck,
+  Download,
+  Share,
 } from 'lucide-react'
 import { useLocale, type MessageKey } from './locale'
 import { useSidebarWidth } from './useSidebarWidth'
@@ -42,7 +44,59 @@ import { useAuth } from './authContext'
 import MiniCalendar from './MiniCalendar'
 import NotificationBell from './NotificationBell'
 import LegalPage from './LegalPage'
+import Modal from './Modal'
+import { usePwaInstall } from './usePwaInstall'
 import { isAdminUid } from './lib/firebase/admin'
+
+const MOBILE_TAB_PATHS = [
+  '/dashboard',
+  '/tasks/personal',
+  '/rooms',
+  '/tasks/assigned',
+] as const
+
+function getMobileTabIndex(pathname: string, teamOpen: boolean): number {
+  if (teamOpen) return 4
+  if (pathname === '/dashboard') return 0
+  if (
+    pathname === '/tasks/personal' ||
+    pathname === '/tasks' ||
+    (pathname.startsWith('/tasks/') && !pathname.startsWith('/tasks/assigned'))
+  ) {
+    return 1
+  }
+  if (pathname === '/rooms' || pathname.startsWith('/rooms/')) return 2
+  if (pathname.startsWith('/tasks/assigned')) return 3
+  return -1
+}
+
+function isInsideHorizontalScroller(
+  target: EventTarget | null,
+  stopAt: EventTarget | null,
+): boolean {
+  let node = target instanceof HTMLElement ? target : null
+  while (node && node !== stopAt) {
+    const tag = node.tagName
+    if (
+      tag === 'INPUT' ||
+      tag === 'TEXTAREA' ||
+      tag === 'SELECT' ||
+      node.dataset.noSwipe !== undefined ||
+      node.classList.contains('v3d-viewport')
+    ) {
+      return true
+    }
+    const style = window.getComputedStyle(node)
+    if (
+      (style.overflowX === 'auto' || style.overflowX === 'scroll') &&
+      node.scrollWidth > node.clientWidth + 8
+    ) {
+      return true
+    }
+    node = node.parentElement
+  }
+  return false
+}
 
 const WorkspacePage = lazy(() => import('./WorkspacePage'))
 const FirebasePage = lazy(() => import('./FirebasePage'))
@@ -133,6 +187,14 @@ export default function App() {
   const [roomsOpen, setRoomsOpen] = useState(() => data.rooms.length > 0)
   const [calendarPath, setCalendarPath] = useState<string | null>(null)
   const [goldStoreOpen, setGoldStoreOpen] = useState(false)
+  const [signOutConfirmOpen, setSignOutConfirmOpen] = useState(false)
+  const [signingOut, setSigningOut] = useState(false)
+  const [iosInstallOpen, setIosInstallOpen] = useState(false)
+  const [swipeDir, setSwipeDir] = useState<'left' | 'right' | null>(null)
+  const touchStartRef = useRef<{ x: number; y: number; time: number } | null>(
+    null,
+  )
+  const pwa = usePwaInstall()
   useEffect(() => {
     if (typeof window === 'undefined' || !window.matchMedia) return
     const mq = window.matchMedia('(max-width: 768px)')
@@ -150,6 +212,50 @@ export default function App() {
   const calendarOpen = calendarPath === location.pathname
   const setCalendarOpen = (open: boolean) =>
     setCalendarPath(open ? location.pathname : null)
+
+  const handleSwipeStart = (event: TouchEvent<HTMLElement>) => {
+    if (!isMobile || menuOpen || event.touches.length !== 1) return
+    if (document.querySelector('.modal-overlay')) return
+    if (isInsideHorizontalScroller(event.target, event.currentTarget)) return
+    const touch = event.touches[0]
+    touchStartRef.current = {
+      x: touch.clientX,
+      y: touch.clientY,
+      time: Date.now(),
+    }
+  }
+
+  const handleSwipeEnd = (event: TouchEvent<HTMLElement>) => {
+    const start = touchStartRef.current
+    touchStartRef.current = null
+    if (!start || !isMobile || menuOpen || event.changedTouches.length !== 1)
+      return
+    const touch = event.changedTouches[0]
+    const dx = touch.clientX - start.x
+    const dy = touch.clientY - start.y
+    const dt = Date.now() - start.time
+    if (dt > 600 || Math.abs(dx) < 64 || Math.abs(dx) < Math.abs(dy) * 1.45) {
+      return
+    }
+    if (teamOpen) {
+      if (dx > 0) setTeamOpen(false)
+      return
+    }
+    const idx = getMobileTabIndex(location.pathname, false)
+    if (idx < 0) return
+    if (dx < 0 && idx < 4) {
+      const nextIdx = idx + 1
+      if (nextIdx === 4) {
+        setTeamOpen(true)
+      } else {
+        setSwipeDir('left')
+        navigate(MOBILE_TAB_PATHS[nextIdx])
+      }
+    } else if (dx > 0 && idx > 0) {
+      setSwipeDir('right')
+      navigate(MOBILE_TAB_PATHS[idx - 1])
+    }
+  }
   if (location.pathname === '/privacy') return <LegalPage kind="privacy" />
   if (location.pathname === '/terms') return <LegalPage kind="terms" />
   if (location.pathname === '/' || location.pathname === '/welcome')
@@ -391,7 +497,11 @@ export default function App() {
             onDoubleClick={sidebar.toggle}
           />
         </aside>
-        <main className="main-area">
+        <main
+          className="main-area"
+          onTouchStart={handleSwipeStart}
+          onTouchEnd={handleSwipeEnd}
+        >
           <header className="topbar">
             <button
               className="menu-button"
@@ -485,6 +595,27 @@ export default function App() {
                   +
                 </span>
               </button>
+              {(pwa.canPrompt || pwa.iosGuideAvailable) && (
+                <button
+                  type="button"
+                  className="icon-button pwa-install-btn"
+                  onClick={() => {
+                    if (pwa.canPrompt) {
+                      void pwa.promptInstall()
+                    } else {
+                      setIosInstallOpen(true)
+                    }
+                  }}
+                  aria-label={locale === 'th' ? 'ติดตั้งแอป' : 'Install App'}
+                  title={
+                    locale === 'th'
+                      ? 'ติดตั้งแอปลงหน้าจอโฮม'
+                      : 'Install app to home screen'
+                  }
+                >
+                  <Download size={18} />
+                </button>
+              )}
               <NotificationBell onOpenFriends={() => setTeamOpen(true)} />
               {location.pathname !== '/dashboard' && (
                 <div className="topbar-calendar-wrap">
@@ -509,25 +640,24 @@ export default function App() {
               )}
               {user ? (
                 <button
+                  type="button"
                   className="icon-button"
-                  onClick={async () => {
-                    await signOut()
-                    navigate('/welcome')
-                  }}
+                  onClick={() => setSignOutConfirmOpen(true)}
                   aria-label={t('signOut')}
                   title={t('signOut')}
                 >
                   <LogOut size={18} />
                 </button>
               ) : (
-                <NavLink
+                <button
+                  type="button"
                   className="icon-button"
-                  to="/welcome"
+                  onClick={() => setSignOutConfirmOpen(true)}
                   aria-label={t('exitDemo')}
                   title={t('exitDemo')}
                 >
                   <LogOut size={18} />
-                </NavLink>
+                </button>
               )}
               <div
                 className="language-switch"
@@ -563,7 +693,7 @@ export default function App() {
           </header>
           <div
             key={location.pathname + location.search}
-            className="route-motion"
+            className={`route-motion ${swipeDir ? `swipe-${swipeDir}` : ''}`}
           >
             <Suspense
               fallback={
@@ -622,6 +752,8 @@ export default function App() {
           className={`team-drawer ${teamOpen ? 'visible' : ''}`}
           aria-hidden={!teamOpen}
           inert={!teamOpen}
+          onTouchStart={handleSwipeStart}
+          onTouchEnd={handleSwipeEnd}
         >
           <TeamPanel onClose={() => setTeamOpen(false)} />
         </div>
@@ -637,6 +769,7 @@ export default function App() {
                 `mobile-tab ${isActive && !teamOpen ? 'is-active' : ''}`
               }
               onClick={() => {
+                setSwipeDir(null)
                 setTeamOpen(false)
                 setMenuOpen(false)
               }}
@@ -658,6 +791,7 @@ export default function App() {
                 }`
               }
               onClick={() => {
+                setSwipeDir(null)
                 setTeamOpen(false)
                 setMenuOpen(false)
               }}
@@ -666,22 +800,9 @@ export default function App() {
               <span>{locale === 'th' ? 'ส่วนตัว' : 'Personal'}</span>
             </NavLink>
             <NavLink
-              to="/tasks/assigned"
-              className={({ isActive }) =>
-                `mobile-tab ${isActive && !teamOpen ? 'is-active' : ''}`
-              }
-              onClick={() => {
-                setTeamOpen(false)
-                setMenuOpen(false)
-              }}
-            >
-              <ListChecks size={20} aria-hidden="true" />
-              <span>{locale === 'th' ? 'รับงาน' : 'Assigned'}</span>
-            </NavLink>
-            <NavLink
               to="/rooms"
               className={({ isActive }) =>
-                `mobile-tab ${
+                `mobile-tab mobile-tab-center ${
                   (isActive || location.pathname.startsWith('/rooms/')) &&
                   !teamOpen
                     ? 'is-active'
@@ -689,18 +810,34 @@ export default function App() {
                 }`
               }
               onClick={() => {
+                setSwipeDir(null)
                 setTeamOpen(false)
                 setMenuOpen(false)
               }}
             >
-              <DoorOpen size={20} aria-hidden="true" />
+              <DoorOpen size={24} aria-hidden="true" />
               <span>Work zone</span>
+            </NavLink>
+            <NavLink
+              to="/tasks/assigned"
+              className={({ isActive }) =>
+                `mobile-tab ${isActive && !teamOpen ? 'is-active' : ''}`
+              }
+              onClick={() => {
+                setSwipeDir(null)
+                setTeamOpen(false)
+                setMenuOpen(false)
+              }}
+            >
+              <ListChecks size={20} aria-hidden="true" />
+              <span>{locale === 'th' ? 'รับงาน' : 'Assigned'}</span>
             </NavLink>
             <button
               type="button"
               className={`mobile-tab ${teamOpen ? 'is-active' : ''}`}
               aria-expanded={teamOpen}
               onClick={() => {
+                setSwipeDir(null)
                 setMenuOpen(false)
                 setTeamOpen((prev) => !prev)
               }}
@@ -714,6 +851,131 @@ export default function App() {
           <Suspense fallback={null}>
             <GoldStoreModal onClose={() => setGoldStoreOpen(false)} />
           </Suspense>
+        )}
+        {iosInstallOpen && (
+          <Modal
+            title={
+              locale === 'th'
+                ? 'ติดตั้งแอป WORKHARD บน iPhone / iPad'
+                : 'Install WORKHARD on iPhone / iPad'
+            }
+            onClose={() => setIosInstallOpen(false)}
+          >
+            <div style={{ display: 'grid', gap: 14, color: '#334155', lineHeight: 1.6 }}>
+              <p style={{ margin: 0 }}>
+                {locale === 'th'
+                  ? 'ติดตั้งเป็นแอปเต็มหน้าจอเหมือนแอปจาก App Store ได้ใน 2 ขั้นตอน:'
+                  : 'Install as a full-screen native-like app in 2 quick steps:'}
+              </p>
+              <ol style={{ margin: 0, paddingLeft: 20, display: 'grid', gap: 8 }}>
+                <li>
+                  {locale === 'th' ? (
+                    <>
+                      แตะปุ่มแชร์ <Share size={15} style={{ verticalAlign: 'middle' }} /> ด้านล่างของ Safari
+                    </>
+                  ) : (
+                    <>
+                      Tap the Share icon <Share size={15} style={{ verticalAlign: 'middle' }} /> at the bottom of Safari
+                    </>
+                  )}
+                </li>
+                <li>
+                  {locale === 'th'
+                    ? 'เลื่อนลงแล้วเลือก "เพิ่มไปยังหน้าจอโฮม" (Add to Home Screen)'
+                    : 'Scroll down and tap "Add to Home Screen"'}
+                </li>
+              </ol>
+              <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
+                <button
+                  type="button"
+                  className="primary-action"
+                  onClick={() => setIosInstallOpen(false)}
+                >
+                  {locale === 'th' ? 'เข้าใจแล้ว' : 'Got it'}
+                </button>
+              </div>
+            </div>
+          </Modal>
+        )}
+        {signOutConfirmOpen && (
+          <Modal
+            title={
+              locale === 'th' ? 'ยืนยันการออกจากระบบ' : 'Confirm Sign Out'
+            }
+            onClose={() => {
+              if (!signingOut) setSignOutConfirmOpen(false)
+            }}
+          >
+            <div style={{ display: 'grid', gap: 16 }}>
+              <p style={{ margin: 0, color: '#475569', lineHeight: 1.6 }}>
+                {locale === 'th'
+                  ? 'คุณต้องการออกจากระบบใช่หรือไม่?'
+                  : 'Are you sure you want to sign out of your account?'}
+                {user?.email ? (
+                  <span
+                    style={{
+                      display: 'block',
+                      marginTop: 6,
+                      fontWeight: 600,
+                      color: '#1e293b',
+                      wordBreak: 'break-all',
+                    }}
+                  >
+                    {user.email}
+                  </span>
+                ) : null}
+              </p>
+              <div
+                style={{
+                  display: 'flex',
+                  justifyContent: 'flex-end',
+                  gap: 10,
+                  marginTop: 4,
+                }}
+              >
+                <button
+                  type="button"
+                  className="secondary-button"
+                  disabled={signingOut}
+                  onClick={() => setSignOutConfirmOpen(false)}
+                >
+                  {t('cancel')}
+                </button>
+                <button
+                  type="button"
+                  className="primary-action"
+                  disabled={signingOut}
+                  style={{
+                    background: '#dc2626',
+                    borderColor: '#dc2626',
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: 6,
+                  }}
+                  onClick={async () => {
+                    if (signingOut) return
+                    setSigningOut(true)
+                    try {
+                      if (user) await signOut()
+                      setSignOutConfirmOpen(false)
+                      navigate('/welcome')
+                    } finally {
+                      setSigningOut(false)
+                    }
+                  }}
+                >
+                  <LogOut size={16} aria-hidden="true" />
+                  {signingOut
+                    ? locale === 'th'
+                      ? 'กำลังออกจากระบบ...'
+                      : 'Signing out...'
+                    : user
+                      ? t('signOut')
+                      : t('exitDemo')}
+                </button>
+              </div>
+            </div>
+          </Modal>
         )}
       </WorkspaceShellWrap>
   )

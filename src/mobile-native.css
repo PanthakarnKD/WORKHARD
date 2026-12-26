@@ -110,14 +110,15 @@ label {
     bottom: 0;
     z-index: 45;
     display: grid;
-    grid-template-columns: repeat(5, minmax(0, 1fr));
-    align-items: center;
+    grid-template-columns: 1fr 1fr 1.24fr 1fr 1fr;
+    align-items: end;
     gap: 2px;
+    overflow: visible;
     padding: 6px max(6px, env(safe-area-inset-right)) max(8px, env(safe-area-inset-bottom)) max(6px, env(safe-area-inset-left));
-    background: rgba(255, 255, 255, 0.94);
+    background: rgba(255, 255, 255, 0.96);
     backdrop-filter: blur(20px) saturate(180%);
     -webkit-backdrop-filter: blur(20px) saturate(180%);
-    border-top: 1px solid rgba(203, 213, 225, 0.78);
+    border-top: 1px solid rgba(203, 213, 225, 0.82);
     box-shadow: 0 -6px 24px rgba(15, 23, 42, 0.08);
   }
 
@@ -141,7 +142,8 @@ label {
     transition:
       color 150ms ease,
       background 150ms ease,
-      transform 120ms cubic-bezier(0.22, 1, 0.36, 1);
+      transform 140ms cubic-bezier(0.22, 1, 0.36, 1),
+      box-shadow 180ms ease;
   }
 
   .mobile-tab:active {
@@ -151,6 +153,78 @@ label {
   .mobile-tab.is-active {
     color: #1d4ed8;
     background: rgba(219, 234, 254, 0.65);
+  }
+
+  /* Prominent Center Work zone Navy Button */
+  .mobile-tab.mobile-tab-center {
+    position: relative;
+    margin: -18px 2px 2px;
+    min-height: 62px;
+    padding: 8px 4px;
+    border-radius: 18px;
+    background: linear-gradient(145deg, #21375c 0%, #152542 100%);
+    color: #ffffff;
+    font-size: 11px;
+    font-weight: 800;
+    border: 2.5px solid #ffffff;
+    box-shadow:
+      0 8px 20px rgba(21, 37, 66, 0.34),
+      0 2px 6px rgba(15, 23, 42, 0.18),
+      inset 0 1px 0 rgba(255, 255, 255, 0.22);
+  }
+
+  .mobile-tab.mobile-tab-center svg {
+    color: #ffffff;
+  }
+
+  .mobile-tab.mobile-tab-center.is-active {
+    background: linear-gradient(145deg, #264270 0%, #101e38 100%);
+    color: #ffffff;
+    box-shadow:
+      0 10px 24px rgba(16, 30, 56, 0.46),
+      0 0 0 3px rgba(37, 99, 235, 0.28),
+      inset 0 1px 0 rgba(255, 255, 255, 0.28);
+  }
+
+  .mobile-tab.mobile-tab-center:active {
+    transform: scale(0.93) translateY(1px);
+  }
+
+  /* Directional Swipe Transitions on Mobile */
+  .route-motion.swipe-left {
+    animation: mobile-swipe-from-right 220ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  }
+
+  .route-motion.swipe-right {
+    animation: mobile-swipe-from-left 220ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  }
+
+  @keyframes mobile-swipe-from-right {
+    from {
+      opacity: 0.72;
+      transform: translateX(28px);
+    }
+    to {
+      opacity: 1;
+      transform: translateX(0);
+    }
+  }
+
+  @keyframes mobile-swipe-from-left {
+    from {
+      opacity: 0.72;
+      transform: translateX(-28px);
+    }
+    to {
+      opacity: 1;
+      transform: translateX(0);
+    }
+  }
+
+  .pwa-install-btn {
+    color: #192842;
+    background: #eaf1fb;
+    border-color: #c7d9f5;
   }
 
   .mobile-tab span {

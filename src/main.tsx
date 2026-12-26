@@ -51,3 +51,11 @@ createRoot(document.getElementById('root')!).render(
     </LocaleProvider>
   </React.StrictMode>,
 )
+
+if (import.meta.env.PROD && 'serviceWorker' in navigator) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('/sw.js', { scope: '/' }).catch(() => {
+      // Ignore SW registration errors in restricted browsers
+    })
+  })
+}
