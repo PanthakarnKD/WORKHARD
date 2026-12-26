@@ -69,6 +69,20 @@ export function getRoomInactivityWarning(room: {
     daysLeft: Math.max(0, INACTIVE_DELETE_DAYS - daysInactive),
   }
 }
+
+export const ROOM_DELETE_MS = 7 * 24 * 60 * 60 * 1000
+
+export function getRoomDeleteCountdown(
+  room: { deletedAt?: number | null },
+  now = Date.now(),
+): { days: number; hours: number; remainingMs: number } | null {
+  if (!room.deletedAt || !Number.isFinite(room.deletedAt)) return null
+  const remainingMs = Math.max(0, room.deletedAt + ROOM_DELETE_MS - now)
+  const totalHours = Math.ceil(remainingMs / 3_600_000)
+  const days = Math.floor(totalHours / 24)
+  const hours = totalHours % 24
+  return { days, hours, remainingMs }
+}
 const friendSchema = z.object({
   id: z.string(),
   nickname: z.string(),
@@ -83,6 +97,7 @@ const roomSchema = z.object({
   tier: roomTierSchema.optional(),
   createdAt: z.string(),
   lastActivityAt: z.string().optional(),
+  deletedAt: z.number().nullable().optional(),
   memberIds: z.array(z.string()).default([]),
   scene: roomSceneSchema.default(initialRoomScene),
 })
@@ -165,7 +180,19 @@ function loadWorkspace(
     const stored = localStorage.getItem(storageKey)
     if (stored) {
       const parsed = workspaceSchema.safeParse(JSON.parse(stored))
-      if (parsed.success) return { data: parsed.data, persistent: true }
+      if (parsed.success) {
+        const now = Date.now()
+        const cleanedRooms = parsed.data.rooms.filter(
+          (room) => !room.deletedAt || now - room.deletedAt < ROOM_DELETE_MS,
+        )
+        return {
+          data:
+            cleanedRooms.length === parsed.data.rooms.length
+              ? parsed.data
+              : { ...parsed.data, rooms: cleanedRooms },
+          persistent: true,
+        }
+      }
       return { data: fresh, persistent: false }
     }
     localStorage.setItem(storageKey, JSON.stringify(fresh))
@@ -214,6 +241,8 @@ type WorkspaceContextValue = {
   updateRoomScene: (roomId: string, scene: RoomScene) => void
   updateRoomInfo: (roomId: string, name: string, description: string) => void
   touchRoomActivity: (roomId: string) => void
+  scheduleRoomDelete: (roomId: string) => void
+  cancelRoomDelete: (roomId: string) => void
   purchaseFurniture: (roomId: string, itemId: string) => boolean
   collectGift: (coins: 1 | 2) => { awarded: number; capped: boolean }
   addCalendarNote: (date: string, text: string) => void
@@ -622,11 +651,19 @@ function LocalWorkspaceSession({
             changed = true
           }
 
+          const nowMs = Date.now()
+          const activeMergedRooms = mergedRooms.filter(
+            (r) => !r.deletedAt || nowMs - r.deletedAt < ROOM_DELETE_MS,
+          )
+          if (activeMergedRooms.length !== mergedRooms.length) {
+            changed = true
+          }
+
           if (changed) {
             const nextData: Workspace = {
               ...current,
               friends: nextFriends,
-              rooms: mergedRooms,
+              rooms: activeMergedRooms,
             }
             try {
               localStorage.setItem(storageKey, JSON.stringify(nextData))
@@ -1143,6 +1180,38 @@ function LocalWorkspaceSession({
         ...data,
         rooms: data.rooms.map((room) =>
           room.id === roomId ? { ...room, lastActivityAt: nowIso } : room,
+        ),
+      })
+    },
+    scheduleRoomDelete: (roomId) => {
+      const target = data.rooms.find((r) => r.id === roomId)
+      if (!target || target.deletedAt) return
+      const now = Date.now()
+      save({
+        ...data,
+        rooms: data.rooms.map((room) =>
+          room.id === roomId ? { ...room, deletedAt: now } : room,
+        ),
+      })
+      if (uid && configured) {
+        import('./lib/firebase/auditLogs')
+          .then(({ logAuditEvent }) =>
+            logAuditEvent({
+              actorUid: uid,
+              actorEmail: email || '',
+              actorNickname: data.nickname || displayName,
+              action: 'room_deleted',
+              detail: `Scheduled 7-day deletion for room: ${target.name}`,
+            }),
+          )
+          .catch(() => {})
+      }
+    },
+    cancelRoomDelete: (roomId) => {
+      save({
+        ...data,
+        rooms: data.rooms.map((room) =>
+          room.id === roomId ? { ...room, deletedAt: null } : room,
         ),
       })
     },

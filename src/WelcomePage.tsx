@@ -67,7 +67,6 @@ export default function WelcomePage() {
   const l = (th: string, en: string) => (locale === 'th' ? th : en)
   const navigate = useNavigate()
   const [register, setRegister] = useState(false)
-  const [modeChange, setModeChange] = useState(0)
   const [selecting, setSelecting] = useState(false)
   const [chosenPlan, setChosenPlan] = useState<DemoPlan | null>(null)
   const [gender, setGender] = useState<CharacterGender>(data.gender)
@@ -131,7 +130,6 @@ export default function WelcomePage() {
   }
   const changeMode = (next: boolean) => {
     setRegister(next)
-    setModeChange((count) => count + 1)
     setError(null)
   }
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
@@ -242,6 +240,175 @@ export default function WelcomePage() {
       setBusy(false)
     }
   }
+  const renderAuthFace = (isRegFace: boolean) => {
+    const isHidden = register !== isRegFace
+    return (
+      <section
+        className={`auth-card auth-face ${isRegFace ? 'auth-face-back' : 'auth-face-front'}`}
+        data-mode={isRegFace ? 'register' : 'login'}
+        inert={isHidden}
+        aria-hidden={isHidden}
+      >
+        <div className="auth-tabs">
+          <button
+            type="button"
+            aria-pressed={!isRegFace}
+            onClick={() => changeMode(false)}
+          >
+            <LogIn size={17} />
+            {t('login')}
+          </button>
+          <button
+            type="button"
+            aria-pressed={isRegFace}
+            onClick={() => changeMode(true)}
+          >
+            <UserRoundPlus size={17} />
+            {t('register')}
+          </button>
+        </div>
+        <div className="auth-panel">
+          <div className="auth-panel-head">
+            <span className="auth-icon">
+              {isRegFace ? <UserRoundPlus size={21} /> : <LogIn size={21} />}
+            </span>
+            <h2>{t(isRegFace ? 'register' : 'login')}</h2>
+          </div>
+          {user && !isHidden && (
+            <p className="auth-notice" role="status">
+              {t('authSignedInAs')}: {user.displayName || user.email}{' '}
+              <button type="button" onClick={() => finishAuth()}>
+                {t('continue')}
+              </button>
+            </p>
+          )}
+          {!configured && !isHidden && (
+            <p className="auth-notice" role="status">
+              {t('authNotConfigured')}
+            </p>
+          )}
+          <button
+            type="button"
+            className="google-button"
+            disabled={busy || !configured}
+            onClick={handleGoogle}
+          >
+            <svg
+              viewBox="0 0 24 24"
+              width="20"
+              height="20"
+              aria-hidden="true"
+            >
+              <path
+                fill="#4285F4"
+                d="M21.6 12.23c0-.71-.06-1.39-.18-2.05H12v3.88h5.38a4.6 4.6 0 0 1-2 3.02v2.52h3.24c1.9-1.75 2.98-4.33 2.98-7.37Z"
+              />
+              <path
+                fill="#34A853"
+                d="M12 22c2.7 0 4.97-.9 6.62-2.4l-3.24-2.52a6.02 6.02 0 0 1-9.02-3.16H3.02v2.6A10 10 0 0 0 12 22Z"
+              />
+              <path
+                fill="#FBBC05"
+                d="M6.36 13.92a6 6 0 0 1 0-3.84v-2.6H3.02a10 10 0 0 0 0 9.04l3.34-2.6Z"
+              />
+              <path
+                fill="#EA4335"
+                d="M12 6.12c1.47 0 2.78.5 3.82 1.49l2.87-2.87A9.6 9.6 0 0 0 12 2a10 10 0 0 0-8.98 5.48l3.34 2.6A6 6 0 0 1 12 6.12Z"
+              />
+            </svg>
+            {t('continueGoogle')}
+          </button>
+          <div className="auth-divider" aria-hidden="true">
+            <span>{l('หรือ', 'or')}</span>
+          </div>
+          <form className="auth-form" onSubmit={handleSubmit}>
+            <label>
+              {t('email')}
+              <input
+                type="email"
+                autoComplete="email"
+                required
+                disabled={busy || !configured}
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                placeholder="name@example.com"
+              />
+            </label>
+            {isRegFace && (
+              <label>
+                {t('nickname')}
+                <input
+                  autoComplete="nickname"
+                  maxLength={40}
+                  disabled={busy || !configured}
+                  value={nickname}
+                  onChange={(e) => setNickname(e.target.value)}
+                  placeholder={t('nickname')}
+                />
+              </label>
+            )}
+            <label>
+              {t('password')}
+              <input
+                type="password"
+                autoComplete={isRegFace ? 'new-password' : 'current-password'}
+                required
+                minLength={isRegFace ? 6 : undefined}
+                disabled={busy || !configured}
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                placeholder="••••••••"
+              />
+            </label>
+            {!isRegFace && configured && (
+              <div className="forgot-password-row">
+                <button
+                  type="button"
+                  className="forgot-password-link"
+                  onClick={() => {
+                    setResetEmail(email)
+                    setResetMessage('')
+                    setResetError('')
+                    setResetOpen(true)
+                  }}
+                >
+                  {l('ลืมรหัสผ่าน?', 'Forgot password?')}
+                </button>
+              </div>
+            )}
+            {error && !isHidden && (
+              <p className="form-error" role="alert">
+                {t(error)}
+              </p>
+            )}
+            <button
+              className="primary-action auth-submit-btn"
+              type="submit"
+              disabled={busy || !configured}
+            >
+              {t(busy ? 'signingIn' : isRegFace ? 'register' : 'login')}
+            </button>
+          </form>
+        </div>
+        {!configured && (
+          <div className="test-entry">
+            <button type="button" onClick={() => setSelecting(true)}>
+              <FlaskConical size={18} />
+              {t('testApp')}
+            </button>
+          </div>
+        )}
+        <div className="auth-legal-links">
+          <Link to="/privacy">
+            {l('นโยบายความเป็นส่วนตัว', 'Privacy Policy')}
+          </Link>
+          <span aria-hidden="true">·</span>
+          <Link to="/terms">{l('เงื่อนไขการใช้งาน', 'Terms of Service')}</Link>
+        </div>
+      </section>
+    )
+  }
+
   return (
     <div className={`welcome-screen ${exiting ? 'is-exiting' : ''}`}>
       <header className="welcome-header">
@@ -284,11 +451,8 @@ export default function WelcomePage() {
           <h1>{t('welcomeTitle')}</h1>
           <p>{t('welcomeIntro')}</p>
         </section>
-        <section
-          className="auth-card"
-          data-mode={register ? 'register' : 'login'}
-        >
-          {user && !user.emailVerified ? (
+        {user && !user.emailVerified ? (
+          <section className="auth-card" data-mode="login">
             <div className="auth-panel">
               <span className="auth-icon">
                 <MailCheck size={23} />
@@ -351,162 +515,24 @@ export default function WelcomePage() {
                 {l('ออกจากระบบ / ใช้อีเมลอื่น', 'Sign out / use another email')}
               </button>
             </div>
-          ) : (
-            <>
-              <div className="auth-tabs">
-            <button aria-pressed={!register} onClick={() => changeMode(false)}>
-              <LogIn size={17} />
-              {t('login')}
-            </button>
-            <button aria-pressed={register} onClick={() => changeMode(true)}>
-              <UserRoundPlus size={17} />
-              {t('register')}
-            </button>
-          </div>
-          <div className="auth-panel" key={modeChange}>
-            <div className="auth-panel-head">
-              <span className="auth-icon">
-                {register ? <UserRoundPlus size={21} /> : <LogIn size={21} />}
-              </span>
-              <h2>{t(register ? 'register' : 'login')}</h2>
+            <div className="auth-legal-links">
+              <Link to="/privacy">
+                {l('นโยบายความเป็นส่วนตัว', 'Privacy Policy')}
+              </Link>
+              <span aria-hidden="true">·</span>
+              <Link to="/terms">
+                {l('เงื่อนไขการใช้งาน', 'Terms of Service')}
+              </Link>
             </div>
-            {user && (
-              <p className="auth-notice" role="status">
-                {t('authSignedInAs')}: {user.displayName || user.email}{' '}
-                <button
-                  type="button"
-                  onClick={() => finishAuth()}
-                >
-                  {t('continue')}
-                </button>
-              </p>
-            )}
-            {!configured && (
-              <p className="auth-notice" role="status">
-                {t('authNotConfigured')}
-              </p>
-            )}
-            <button
-              type="button"
-              className="google-button"
-              disabled={busy || !configured}
-              onClick={handleGoogle}
-            >
-              <svg
-                viewBox="0 0 24 24"
-                width="20"
-                height="20"
-                aria-hidden="true"
-              >
-                <path
-                  fill="#4285F4"
-                  d="M21.6 12.23c0-.71-.06-1.39-.18-2.05H12v3.88h5.38a4.6 4.6 0 0 1-2 3.02v2.52h3.24c1.9-1.75 2.98-4.33 2.98-7.37Z"
-                />
-                <path
-                  fill="#34A853"
-                  d="M12 22c2.7 0 4.97-.9 6.62-2.4l-3.24-2.52a6.02 6.02 0 0 1-9.02-3.16H3.02v2.6A10 10 0 0 0 12 22Z"
-                />
-                <path
-                  fill="#FBBC05"
-                  d="M6.36 13.92a6 6 0 0 1 0-3.84v-2.6H3.02a10 10 0 0 0 0 9.04l3.34-2.6Z"
-                />
-                <path
-                  fill="#EA4335"
-                  d="M12 6.12c1.47 0 2.78.5 3.82 1.49l2.87-2.87A9.6 9.6 0 0 0 12 2a10 10 0 0 0-8.98 5.48l3.34 2.6A6 6 0 0 1 12 6.12Z"
-                />
-              </svg>
-              {t('continueGoogle')}
-            </button>
-            <div className="auth-divider" aria-hidden="true">
-              <span>{l('หรือ', 'or')}</span>
+          </section>
+        ) : (
+          <div className="auth-flip-scene">
+            <div className={`auth-flip-inner ${register ? 'is-flipped' : ''}`}>
+              {renderAuthFace(false)}
+              {renderAuthFace(true)}
             </div>
-            <form className="auth-form" onSubmit={handleSubmit}>
-              <label>
-                {t('email')}
-                <input
-                  type="email"
-                  autoComplete="email"
-                  required
-                  disabled={busy || !configured}
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                  placeholder="name@example.com"
-                />
-              </label>
-              {register && (
-                <label>
-                  {t('nickname')}
-                  <input
-                    autoComplete="nickname"
-                    maxLength={40}
-                    disabled={busy || !configured}
-                    value={nickname}
-                    onChange={(e) => setNickname(e.target.value)}
-                    placeholder={t('nickname')}
-                  />
-                </label>
-              )}
-              <label>
-                {t('password')}
-                <input
-                  type="password"
-                  autoComplete={register ? 'new-password' : 'current-password'}
-                  required
-                  minLength={register ? 6 : undefined}
-                  disabled={busy || !configured}
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  placeholder="••••••••"
-                />
-              </label>
-              {!register && configured && (
-                <div className="forgot-password-row">
-                  <button
-                    type="button"
-                    className="forgot-password-link"
-                    onClick={() => {
-                      setResetEmail(email)
-                      setResetMessage('')
-                      setResetError('')
-                      setResetOpen(true)
-                    }}
-                  >
-                    {l('ลืมรหัสผ่าน?', 'Forgot password?')}
-                  </button>
-                </div>
-              )}
-              {error && (
-                <p className="form-error" role="alert">
-                  {t(error)}
-                </p>
-              )}
-              <button
-                className="primary-action auth-submit-btn"
-                type="submit"
-                disabled={busy || !configured}
-              >
-                {t(busy ? 'signingIn' : register ? 'register' : 'login')}
-              </button>
-            </form>
           </div>
-            </>
-          )}
-          {!configured && (
-            <div className="test-entry">
-              <button onClick={() => setSelecting(true)}>
-                <FlaskConical size={18} />
-                {t('testApp')}
-              </button>
-            </div>
-          )}
-          <div className="auth-legal-links">
-            <Link to="/privacy">
-              {l('นโยบายความเป็นส่วนตัว', 'Privacy Policy')}
-            </Link>
-            <span aria-hidden="true">·</span>
-            <Link to="/terms">{l('เงื่อนไขการใช้งาน', 'Terms of Service')}</Link>
-          </div>
-        </section>
+        )}
       </main>
       {resetOpen && (
         <Modal

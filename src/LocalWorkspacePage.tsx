@@ -19,6 +19,7 @@ import {
 import { useLocale } from './locale'
 import {
   demoLimits,
+  getRoomDeleteCountdown,
   getRoomInactivityWarning,
   getRoomPeopleLimit,
   useLocalWorkspace,
@@ -177,6 +178,7 @@ export default function LocalWorkspacePage({
     persistent,
     createRoom,
     joinInvitedRoom,
+    cancelRoomDelete,
     addFriend,
     renameFriend,
     removeFriend,
@@ -380,9 +382,10 @@ export default function LocalWorkspacePage({
                   (p) => !p.archivedAt && !p.deletedAt,
                 ).length
                 const inactivity = getRoomInactivityWarning(room)
+                const deleteCountdown = getRoomDeleteCountdown(room)
                 return (
                   <article
-                    className={`office-card ${isPremium ? 'is-premium' : 'is-standard'}`}
+                    className={`office-card ${isPremium ? 'is-premium' : 'is-standard'} ${deleteCountdown ? 'is-pending-delete' : ''}`}
                     key={room.id}
                   >
                     <div
@@ -405,6 +408,14 @@ export default function LocalWorkspacePage({
                             'Office'
                           )}
                         </span>
+                        {deleteCountdown && (
+                          <span className="office-delete-countdown" role="status">
+                            {l(
+                              `ลบห้องใน ${deleteCountdown.days} วัน ${deleteCountdown.hours} ชม.`,
+                              `Deletes in ${deleteCountdown.days}d ${deleteCountdown.hours}h`,
+                            )}
+                          </span>
+                        )}
                       </div>
 
                       <h2 className="office-card-title">{room.name}</h2>
@@ -425,7 +436,7 @@ export default function LocalWorkspacePage({
                           <FolderKanban size={14} aria-hidden="true" />
                           {l('จำนวนโปรเจค', 'Projects')}: <b>{activeProjects}</b>
                         </span>
-                        {inactivity && (
+                        {inactivity && !deleteCountdown && (
                           <span className="office-stat-chip is-warn">
                             {l(
                               `จะลบในอีก ${inactivity.daysLeft} วัน`,
@@ -437,6 +448,15 @@ export default function LocalWorkspacePage({
                     </div>
 
                     <div className="office-card-cta">
+                      {deleteCountdown && (
+                        <button
+                          type="button"
+                          className="office-restore-btn"
+                          onClick={() => cancelRoomDelete(room.id)}
+                        >
+                          {l('ยกเลิกการลบ', 'Cancel delete')}
+                        </button>
+                      )}
                       <Link
                         className="enter-office-btn"
                         to={`/rooms/${room.id}`}
@@ -665,7 +685,7 @@ export default function LocalWorkspacePage({
                   maxLength={80}
                   placeholder={
                     action.type === 'room'
-                      ? l('เช่น QC Office', 'e.g. QC Office')
+                      ? l('ระบุชื่อห้องทำงานของคุณ...', 'Enter office name...')
                       : undefined
                   }
                   defaultValue={action.type === 'rename' ? action.nickname : ''}
@@ -679,8 +699,8 @@ export default function LocalWorkspacePage({
                     maxLength={240}
                     rows={3}
                     placeholder={l(
-                      'เช่น this QC Office for trial new product',
-                      'e.g. this QC Office for trial new product',
+                      'ระบุรายละเอียดสั้นๆ ของห้องทำงานนี้...',
+                      'Brief description of this office...',
                     )}
                   />
                 </label>

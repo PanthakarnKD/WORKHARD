@@ -362,7 +362,7 @@ export function PersonalTaskCreator({
                 maxLength={120}
                 value={name}
                 onChange={(e) => setName(e.target.value)}
-                placeholder={l('เช่น งานตรวจสอบ เครน', 'e.g. Crane inspection')}
+                placeholder={l('ระบุชื่องานของคุณ...', 'Enter your task title...')}
               />
             </label>
             <label>
@@ -458,8 +458,8 @@ export function PersonalTaskCreator({
                         updateStep(step.id, { name: e.target.value })
                       }
                       placeholder={l(
-                        'เช่น ตรวจสอบสลิง / ทดสอบโหลด',
-                        'e.g. Check wire / Load test',
+                        'ระบุชื่อขั้นตอนงาน...',
+                        'Enter step name...',
                       )}
                     />
                   </label>

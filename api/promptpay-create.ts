@@ -28,7 +28,9 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   const body =
     typeof req.body === 'string' ? JSON.parse(req.body || '{}') : (req.body ?? {})
   const productId = typeof body.productId === 'string' ? body.productId : ''
-  const product = STORE_CATALOG[productId]
+  const product = Object.prototype.hasOwnProperty.call(STORE_CATALOG, productId)
+    ? STORE_CATALOG[productId]
+    : undefined
   if (!product) {
     res.status(400).json({ error: 'Invalid productId.' })
     return

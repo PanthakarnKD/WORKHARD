@@ -86,14 +86,15 @@ export async function upsertOwnUserRecord(input: {
       typeof err === 'object' && err !== null && 'code' in err
         ? String((err as { code?: unknown }).code)
         : ''
-    if (code !== 'not-found') throw err
+    if (code !== 'not-found' && code !== 'permission-denied') throw err
     await setDoc(ref, {
       uid: safeUid,
       email,
       nickname,
       plan: 'member',
       goldExpiresAt: null,
-      goldCoins: typeof input.goldCoins === 'number' ? input.goldCoins : 0,
+      goldCoins: 0,
+      loginStreak: 0,
       blocked: false,
       lastSeen: Date.now(),
       updatedAt: serverTimestamp(),
@@ -220,18 +221,25 @@ export async function claimDailyLoginAtomic(input: {
         nickname,
         plan: 'member',
         goldExpiresAt: null,
-        goldCoins: nextGold,
-        loginStreak: nextStreak,
-        lastDailyClaimDate: input.today,
+        goldCoins: 0,
+        loginStreak: 0,
         blocked: false,
         lastSeen: Date.now(),
         updatedAt: serverTimestamp(),
       })
+      return {
+        claimed: false,
+        coins: 0,
+        streak: 0,
+        goldCoins: 0,
+        lastDailyClaimDate: '',
+      }
     } else {
       tx.update(userRef, {
         goldCoins: nextGold,
         loginStreak: nextStreak,
         lastDailyClaimDate: input.today,
+        lastDailyClaimAt: serverTimestamp(),
         updatedAt: serverTimestamp(),
       })
     }
@@ -284,6 +292,55 @@ export async function listAllUsers(): Promise<AdminUserRecord[]> {
   return snapshot.docs
     .map((entry) => parseRecord(entry.id, entry.data()))
     .sort((a, b) => b.lastSeen - a.lastSeen)
+}
+
+/**
+ * Admin-only backfill: ensures every user in `workhard_user_emails` also has
+ * a corresponding `workhard_users/{uid}` document so no user is ever missing from Admin.
+ */
+export async function syncMissingUsersFromDirectory(): Promise<number> {
+  const db = getWorkhardFirestore()
+  const [usersSnap, dirSnap] = await Promise.all([
+    getDocsFromServer(collection(db, 'workhard_users')),
+    getDocsFromServer(collection(db, 'workhard_user_emails')),
+  ])
+  const existingUids = new Set(usersSnap.docs.map((d) => d.id))
+  const batch = writeBatch(db)
+  let created = 0
+  for (const entry of dirSnap.docs) {
+    const raw = entry.data()
+    const uid = typeof raw.uid === 'string' ? raw.uid.trim() : ''
+    const email =
+      typeof raw.email === 'string' ? raw.email.trim().toLowerCase() : entry.id
+    if (!uid || existingUids.has(uid)) continue
+    existingUids.add(uid)
+    const nickname =
+      typeof raw.nickname === 'string' && raw.nickname.trim()
+        ? raw.nickname.trim().slice(0, 40)
+        : email.split('@')[0] || 'User'
+    const lastSeen =
+      typeof raw.lastSeen === 'number' && Number.isFinite(raw.lastSeen)
+        ? raw.lastSeen
+        : Date.now()
+    batch.set(doc(db, 'workhard_users', uid), {
+      uid,
+      email,
+      nickname,
+      plan: 'member',
+      goldExpiresAt: null,
+      goldCoins: 0,
+      loginStreak: 0,
+      blocked: false,
+      lastSeen,
+      updatedAt: serverTimestamp(),
+    })
+    created += 1
+    if (created >= 400) break
+  }
+  if (created > 0) {
+    await batch.commit()
+  }
+  return created
 }
 
 export async function listUsersPage(
@@ -356,26 +413,56 @@ export async function setUserBlocked(
 
 export async function grantGoldDays(
   uid: string,
-  days: 30 | 60 | 90 | 365,
+  days: number,
   currentExpiry: number | null,
   targetEmail = '',
 ) {
+  return adjustGoldDays(uid, 'add', days, currentExpiry, targetEmail)
+}
+
+export async function adjustGoldDays(
+  uid: string,
+  mode: 'add' | 'subtract',
+  days: number,
+  currentExpiry: number | null,
+  targetEmail = '',
+): Promise<{ plan: 'member' | 'gold'; goldExpiresAt: number | null }> {
   const safeUid = assertSafeId(uid)
+  const cleanDays = Math.max(1, Math.min(3650, Math.floor(days)))
   const db = getWorkhardFirestore()
   const now = Date.now()
-  const base =
-    currentExpiry !== null && currentExpiry > now ? currentExpiry : now
-  const nextExpiry = base + days * 86400000
+  const normEmail = targetEmail.trim().toLowerCase()
+
+  let nextPlan: 'member' | 'gold'
+  let nextExpiry: number | null
+
+  if (mode === 'add') {
+    const base =
+      currentExpiry !== null && currentExpiry > now ? currentExpiry : now
+    nextExpiry = base + cleanDays * 86_400_000
+    nextPlan = 'gold'
+  } else {
+    const base =
+      currentExpiry !== null && currentExpiry > now ? currentExpiry : now
+    const reduced = base - cleanDays * 86_400_000
+    if (reduced <= now) {
+      nextPlan = 'member'
+      nextExpiry = null
+    } else {
+      nextPlan = 'gold'
+      nextExpiry = reduced
+    }
+  }
+
   await updateDoc(doc(db, 'workhard_users', safeUid), {
-    plan: 'gold',
+    plan: nextPlan,
     goldExpiresAt: nextExpiry,
     updatedAt: serverTimestamp(),
   })
-  const normEmail = targetEmail.trim().toLowerCase()
   if (normEmail) {
     try {
       await updateDoc(doc(db, 'workhard_user_emails', normEmail), {
-        plan: 'gold',
+        plan: nextPlan,
         updatedAt: serverTimestamp(),
       })
     } catch {
@@ -385,10 +472,13 @@ export async function grantGoldDays(
   void logAuditEvent({
     actorUid: ADMIN_UID,
     actorEmail: normEmail || safeUid,
-    action: 'gold_member_granted',
-    detail: `Admin granted +${days} days Gold Member to ${normEmail || safeUid}`,
+    action: nextPlan === 'gold' ? 'gold_member_granted' : 'gold_member_revoked',
+    detail:
+      mode === 'add'
+        ? `Admin added +${cleanDays} days Gold Member to ${normEmail || safeUid}`
+        : `Admin subtracted -${cleanDays} days Gold Member from ${normEmail || safeUid}`,
   })
-  return nextExpiry
+  return { plan: nextPlan, goldExpiresAt: nextExpiry }
 }
 
 export async function revokeGold(uid: string, targetEmail = '') {

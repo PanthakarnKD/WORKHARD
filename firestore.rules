@@ -34,6 +34,14 @@ service cloud.firestore {
       return isVerified() && isNotBlocked();
     }
 
+    function isGoldUser() {
+      return isSignedIn()
+        && exists(/databases/$(database)/documents/workhard_users/$(request.auth.uid))
+        && get(/databases/$(database)/documents/workhard_users/$(request.auth.uid)).data.plan == 'gold'
+        && get(/databases/$(database)/documents/workhard_users/$(request.auth.uid)).data.goldExpiresAt is number
+        && get(/databases/$(database)/documents/workhard_users/$(request.auth.uid)).data.goldExpiresAt > request.time.toMillis();
+    }
+
     function validStr(val, maxLen) {
       return val is string && val.size() <= maxLen;
     }
@@ -69,6 +77,8 @@ service cloud.firestore {
         && request.resource.data.plan == 'member'
         && request.resource.data.blocked == false
         && (!('goldExpiresAt' in request.resource.data) || request.resource.data.goldExpiresAt == null)
+        && (!('goldCoins' in request.resource.data) || request.resource.data.goldCoins == 0)
+        && (!('loginStreak' in request.resource.data) || request.resource.data.loginStreak == 0)
         && request.resource.data.updatedAt == request.time
       );
       allow update: if isAdmin() || (
@@ -77,19 +87,35 @@ service cloud.firestore {
           .hasAny(['uid', 'plan', 'blocked', 'goldExpiresAt'])
         && validStr(request.resource.data.email, 160)
         && validStr(request.resource.data.nickname, 60)
-        && (!('goldCoins' in request.resource.data) || (request.resource.data.goldCoins is number && request.resource.data.goldCoins >= 0 && request.resource.data.goldCoins <= 1000000))
         && request.resource.data.updatedAt == request.time
         && (
-          !('updatedAt' in resource.data)
-          || request.time >= resource.data.updatedAt + duration.value(30, 's')
-          || (
-            'lastDailyClaimDate' in request.resource.data
-            && (!('lastDailyClaimDate' in resource.data) || request.resource.data.lastDailyClaimDate != resource.data.lastDailyClaimDate)
+          // Case 1: goldCoins unchanged (heartbeat / nickname update)
+          !request.resource.data.diff(resource.data).affectedKeys().hasAny(['goldCoins', 'loginStreak', 'lastDailyClaimDate', 'lastDailyClaimAt'])
+          && (
+            !('updatedAt' in resource.data)
+            || request.time >= resource.data.updatedAt + duration.value(30, 's')
           )
+          // Case 2: spending Gold (strictly decreasing, never negative)
           || (
             'goldCoins' in request.resource.data
             && 'goldCoins' in resource.data
+            && request.resource.data.goldCoins is number
+            && request.resource.data.goldCoins >= 0
             && request.resource.data.goldCoins < resource.data.goldCoins
+            && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['loginStreak', 'lastDailyClaimDate', 'lastDailyClaimAt'])
+          )
+          // Case 3: Daily login claim (exact 10 Gold/day, 50 Gold every 7th day, 20h server-time lock)
+          || (
+            'lastDailyClaimDate' in request.resource.data
+            && (!('lastDailyClaimDate' in resource.data) || request.resource.data.lastDailyClaimDate != resource.data.lastDailyClaimDate)
+            && request.resource.data.lastDailyClaimAt == request.time
+            && (!('lastDailyClaimAt' in resource.data) || request.time >= resource.data.lastDailyClaimAt + duration.value(20, 'h'))
+            && request.resource.data.loginStreak is int
+            && request.resource.data.loginStreak >= 1
+            && request.resource.data.loginStreak <= (('loginStreak' in resource.data && resource.data.loginStreak is int) ? resource.data.loginStreak : 0) + 1
+            && request.resource.data.goldCoins is number
+            && request.resource.data.goldCoins >= 0
+            && request.resource.data.goldCoins <= (('goldCoins' in resource.data && resource.data.goldCoins is number) ? resource.data.goldCoins : 0) + (request.resource.data.loginStreak % 7 == 0 ? 50 : 10)
           )
         )
       );
@@ -105,6 +131,7 @@ service cloud.firestore {
         && request.resource.data.email == email
         && validStr(email, 160)
         && validStr(request.resource.data.nickname, 60)
+        && (!('plan' in request.resource.data) || request.resource.data.plan == 'member' || (request.resource.data.plan == 'gold' && isGoldUser()))
         && request.resource.data.updatedAt == request.time;
       allow update: if isAdmin() || (
         isVerifiedActive()
@@ -112,10 +139,11 @@ service cloud.firestore {
         && request.resource.data.uid == request.auth.uid
         && request.resource.data.email == email
         && validStr(request.resource.data.nickname, 60)
+        && (!('plan' in request.resource.data) || request.resource.data.plan == 'member' || (request.resource.data.plan == 'gold' && isGoldUser()))
         && request.resource.data.updatedAt == request.time
       );
       allow delete: if isAdmin();
-      allow list: if false;
+      allow list: if isAdmin();
     }
 
     // Friend requests (requires verified email; sender creates pending; receiver accepts/rejects)
@@ -189,6 +217,7 @@ service cloud.firestore {
       allow create: if isVerifiedActive()
         && request.resource.data.ownerUid == request.auth.uid
         && request.auth.uid in request.resource.data.memberUids
+        && (request.resource.data.tier != 'premium' || isGoldUser())
         && request.resource.data.memberUids.size() <= (request.resource.data.tier == 'premium' ? 35 : 7)
         && validStr(request.resource.data.name, 100)
         && validStr(request.resource.data.description, 260)
@@ -203,11 +232,22 @@ service cloud.firestore {
         && validStr(request.resource.data.description, 260)
         && request.resource.data.updatedAt == request.time
         && (
-          request.auth.uid in resource.data.memberUids
+          // Room owner can manage members, roles, name, description
+          resource.data.ownerUid == request.auth.uid
+          // Existing non-owner members cannot modify memberRoles, name, description, or kick/add memberUids
           || (
-            exists(/databases/$(database)/documents/workhard_room_invites/$(roomId + '__' + request.auth.uid))
+            request.auth.uid in resource.data.memberUids
+            && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['memberRoles', 'name', 'description', 'memberUids'])
+          )
+          // Invited user accepting invite can ONLY add their own UID to memberUids
+          || (
+            !(request.auth.uid in resource.data.memberUids)
+            && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['memberRoles', 'name', 'description'])
+            && exists(/databases/$(database)/documents/workhard_room_invites/$(roomId + '__' + request.auth.uid))
             && get(/databases/$(database)/documents/workhard_room_invites/$(roomId + '__' + request.auth.uid)).data.toUid == request.auth.uid
             && request.auth.uid in request.resource.data.memberUids
+            && request.resource.data.memberUids.size() == resource.data.memberUids.size() + 1
+            && request.resource.data.memberUids.hasAll(resource.data.memberUids)
           )
         )
       );
@@ -218,32 +258,50 @@ service cloud.firestore {
 
       // Subcollection: individual project documents (prevents 1MB limit & write contention at 10K+ scale)
       match /projects/{projectId} {
+        function roomDoc() {
+          return get(/databases/$(database)/documents/workhard_rooms/$(roomId)).data;
+        }
+        function isRoomManager() {
+          return roomDoc().ownerUid == request.auth.uid
+            || ('memberRoles' in roomDoc() && roomDoc().memberRoles[request.auth.uid] == 'manager');
+        }
         allow get, list: if isAdmin() || (
           isNotBlocked()
-          && request.auth.uid in get(/databases/$(database)/documents/workhard_rooms/$(roomId)).data.memberUids
+          && request.auth.uid in roomDoc().memberUids
         );
-        allow create, update: if isAdmin() || (
+        allow create: if isAdmin() || (
           isVerifiedActive()
-          && request.auth.uid in get(/databases/$(database)/documents/workhard_rooms/$(roomId)).data.memberUids
+          && isRoomManager()
           && validStr(request.resource.data.name, 140)
           && validStr(request.resource.data.description, 1000)
           && request.resource.data.updatedAt == request.time
         );
+        allow update: if isAdmin() || (
+          isVerifiedActive()
+          && request.auth.uid in roomDoc().memberUids
+          && validStr(request.resource.data.name, 140)
+          && validStr(request.resource.data.description, 1000)
+          && request.resource.data.updatedAt == request.time
+          && (
+            isRoomManager()
+            || !request.resource.data.diff(resource.data).affectedKeys().hasAny(['deletedAt', 'archivedAt', 'name', 'description'])
+          )
+        );
         allow delete: if isAdmin() || (
           isVerifiedActive()
-          && get(/databases/$(database)/documents/workhard_rooms/$(roomId)).data.ownerUid == request.auth.uid
+          && roomDoc().ownerUid == request.auth.uid
         );
       }
     }
 
-    // Full user workspace with anti-bloat bounds (prevents payload-bombing DoS)
+    // Full user workspace with anti-bloat & anti-stuffing bounds
     match /workhard_workspaces/{uid} {
       allow get: if (isOwner(uid) && isNotBlocked()) || isAdmin();
       allow create: if isOwner(uid)
         && isNotBlocked()
         && request.resource.data.rooms.size() <= 40
         && request.resource.data.friends.size() <= 200
-        && request.resource.data.ownedItems.size() <= 150
+        && request.resource.data.ownedItems.size() == 0
         && request.resource.data.goldCoins >= 0
         && request.resource.data.goldCoins <= 1000000
         && request.resource.data.updatedAt == request.time;
@@ -252,7 +310,8 @@ service cloud.firestore {
         && isNotBlocked()
         && request.resource.data.rooms.size() <= 40
         && request.resource.data.friends.size() <= 200
-        && request.resource.data.ownedItems.size() <= 150
+        && request.resource.data.ownedItems.size() <= 200
+        && request.resource.data.ownedItems.size() <= resource.data.ownedItems.size() + 1
         && request.resource.data.goldCoins >= 0
         && request.resource.data.goldCoins <= 1000000
         && request.resource.data.updatedAt == request.time
@@ -267,7 +326,7 @@ service cloud.firestore {
       allow create: if isAdmin() || (
         isNotBlocked()
         && request.resource.data.actorUid == request.auth.uid
-        && validStr(request.resource.data.action, 40)
+        && request.resource.data.action in ['account_created', 'room_created', 'room_deleted', 'wardrobe_purchased']
         && validStr(request.resource.data.detail, 240)
         && validStr(request.resource.data.actorEmail, 160)
         && request.resource.data.createdAt == request.time

@@ -5,7 +5,6 @@ import {
   cleanup,
   fireEvent,
   within,
-  waitFor,
 } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, expect, test, vi } from 'vitest'
@@ -347,7 +346,7 @@ test('limits the Member test workspace to three rooms', () => {
   ).toBe(true)
 })
 
-test('opens a room and saves layout, tasks and positions', async () => {
+test('opens a room and saves projects, updates, deadlines, and history', async () => {
   localStorage.setItem(
     'workhard-local-workspace-v1',
     JSON.stringify({
@@ -373,15 +372,7 @@ test('opens a room and saves layout, tasks and positions', async () => {
   fireEvent.click(screen.getByRole('button', { name: 'Save' }))
   fireEvent.click(screen.getByRole('link', { name: 'Open room Studio' }))
   expect(await screen.findByRole('heading', { name: 'Studio' })).toBeTruthy()
-  fireEvent.click(screen.getByRole('button', { name: 'Manage room' }))
-  expect(screen.getByText('10,000 Gold coins')).toBeTruthy()
-  const classic = screen.getByText('Classic desk').closest('article')!
-  fireEvent.click(within(classic).getByRole('button', { name: 'Buy & place' }))
-  expect(screen.getByText('9,900 Gold coins')).toBeTruthy()
-  const flowers = screen.getByText('Flower pot').closest('article')!
-  fireEvent.click(within(flowers).getByRole('button', { name: 'Buy & place' }))
-  const coffee = screen.getByText('Coffee table').closest('article')!
-  fireEvent.click(within(coffee).getByRole('button', { name: 'Buy & place' }))
+  expect(screen.queryByRole('button', { name: 'Manage room' })).toBeNull()
   fireEvent.click(screen.getByRole('button', { name: 'Create project' }))
   const projectDialog = screen.getByRole('dialog', { name: 'Create project' })
   fireEvent.change(within(projectDialog).getByLabelText('Project name'), {
@@ -431,21 +422,9 @@ test('opens a room and saves layout, tasks and positions', async () => {
   })
   fireEvent.click(within(dialog).getByRole('button', { name: 'Save' }))
   expect(within(designCard).getByText(/Original due: 2020-01-01/)).toBeTruthy()
-  fireEvent.click(screen.getByRole('button', { name: 'Add position' }))
-  fireEvent.change(screen.getByLabelText('Position name'), {
-    target: { value: 'Coordinator' },
-  })
-  fireEvent.click(screen.getByRole('checkbox', { name: 'Create tasks' }))
-  fireEvent.click(
-    within(screen.getByRole('dialog')).getByRole('button', { name: 'Save' }),
-  )
-  expect(screen.getByText('Coordinator')).toBeTruthy()
   const saved = JSON.parse(
     localStorage.getItem('workhard-local-workspace-v1') ?? '{}',
   )
-  expect(saved.rooms[0].scene.desks).toHaveLength(2)
-  expect(saved.rooms[0].scene.decor[0].kind).toBe('flowers')
-  expect(saved.goldCoins).toBe(9540)
   expect(saved.rooms[0].scene.projects[0].processes).toHaveLength(2)
   expect(saved.rooms[0].scene.projects[0].processes[0].assigneeName).toBe(
     'Somchai',
@@ -456,26 +435,8 @@ test('opens a room and saves layout, tasks and positions', async () => {
   expect(
     saved.rooms[0].scene.projects[0].processes[0].deadlineChanges[0].next,
   ).toBe('2021-01-01')
-  expect(saved.rooms[0].scene.roles).toHaveLength(2)
-  fireEvent.click(screen.getByRole('button', { name: 'Done managing' }))
-  fireEvent.click(screen.getAllByRole('button', { name: 'Sitting at desk' })[0])
-  await waitFor(
-    () =>
-      expect(document.querySelector('.owner-worker.sitAtDesk')).toBeTruthy(),
-    { timeout: 1500 },
-  )
-  fireEvent.click(screen.getByRole('button', { name: 'Drinking coffee' }))
-  await waitFor(
-    () =>
-      expect(
-        document.querySelector('.owner-worker.drinkingCoffee'),
-      ).toBeTruthy(),
-    { timeout: 1500 },
-  )
   expect(screen.queryByRole('button', { name: 'Project complete' })).toBeNull()
-  const projectCard = screen
-    .getByText('New Product')
-    .closest('article')!
+  const projectCard = screen.getByText('New Product').closest('article')!
   const completed = within(projectCard).getAllByRole('checkbox', {
     name: 'Completed',
   })
@@ -498,19 +459,15 @@ test('opens a room and saves layout, tasks and positions', async () => {
   expect(archived.rooms[0].scene.projects[0].archivedAt).toBeTruthy()
 })
 
-test('enforces the Member room capacity in test mode', () => {
-  const friends = Array.from({ length: 8 }, (_, index) => ({
-    id: `WH-${index.toString(16).padStart(16, '0')}`,
-    nickname: `Friend ${index}`,
-    plan: 'member',
-  }))
+test('schedules 7-day room deletion with countdown and supports canceling', async () => {
+  const confirmSpy = vi.spyOn(window, 'confirm').mockReturnValue(true)
   localStorage.setItem(
     'workhard-local-workspace-v1',
     JSON.stringify({
       id: 'WH-FFFFFFFFFFFFFFFF',
       nickname: '',
       plan: 'member',
-      friends,
+      friends: [],
       rooms: [
         {
           id: 'ROOM-1',
@@ -531,19 +488,15 @@ test('enforces the Member room capacity in test mode', () => {
   )
   fireEvent.click(screen.getByRole('button', { name: 'EN' }))
   fireEvent.click(screen.getByRole('link', { name: 'Open room Team' }))
-  fireEvent.click(screen.getByRole('button', { name: 'Manage room' }))
-  fireEvent.click(screen.getByRole('button', { name: 'Manage room members' }))
-  for (const friend of friends)
-    fireEvent.click(screen.getByRole('checkbox', { name: friend.nickname }))
-  fireEvent.click(screen.getAllByRole('button', { name: 'Save' }).at(-1)!)
+  fireEvent.click(
+    await screen.findByRole('button', { name: 'Delete room' }),
+  )
   expect(
-    screen
-      .getAllByRole('alert')
-      .some((el) => el.textContent?.includes('Room capacity reached')),
-  ).toBe(true)
-  fireEvent.click(screen.getByRole('checkbox', { name: friends[0].nickname }))
-  fireEvent.click(screen.getByRole('checkbox', { name: friends[1].nickname }))
-  fireEvent.click(screen.getAllByRole('button', { name: 'Save' }).at(-1)!)
+    screen.getByText(/This room will be permanently deleted in 7d 0h/i),
+  ).toBeTruthy()
   fireEvent.click(screen.getByRole('link', { name: 'Work rooms' }))
-  expect(screen.getByText('7 / 7')).toBeTruthy()
+  expect(screen.getByText(/Deletes in 7d 0h/i)).toBeTruthy()
+  fireEvent.click(screen.getByRole('button', { name: 'Cancel delete' }))
+  expect(screen.queryByText(/Deletes in 7d 0h/i)).toBeNull()
+  confirmSpy.mockRestore()
 })

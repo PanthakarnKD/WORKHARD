@@ -797,7 +797,7 @@ function ProjectEditor({
                 maxLength={120}
                 value={name}
                 onChange={(e) => setName(e.target.value)}
-                placeholder="New Product"
+                placeholder={l('ระบุชื่อโปรเจกต์ของคุณ...', 'Enter project name...')}
               />
             </label>
             <label>
@@ -899,7 +899,7 @@ function ProjectEditor({
                     onChange={(e) =>
                       update(process.id, { name: e.target.value })
                     }
-                    placeholder="Design / Casting / CNC"
+                    placeholder={l('ระบุชื่อขั้นตอนงาน...', 'Enter step name...')}
                   />
                 </label>
 

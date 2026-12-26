@@ -250,7 +250,7 @@ export default function ProfileCard() {
                     <input
                       value={draftPos}
                       maxLength={60}
-                      placeholder="Engineer / QC"
+                      placeholder={l('ระบุตำแหน่งงานของคุณ...', 'Enter your job title...')}
                       aria-label={l('ตำแหน่ง', 'Position')}
                       onChange={(e) => setDraftPos(e.target.value)}
                     />

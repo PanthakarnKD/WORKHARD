@@ -144,7 +144,9 @@ export default function GoldStoreModal({
           setQrOrder(null)
         } else if (body.status === 'canceled' && active) {
           setNotice(
-            l('รายการชำระเงินหมดเวลาแล้ว กรุณาสร้าง QR ใหม่', 'Payment expired. Please generate a new QR.'),
+            locale === 'th'
+              ? 'รายการชำระเงินหมดเวลาแล้ว กรุณาสร้าง QR ใหม่'
+              : 'Payment expired. Please generate a new QR.',
           )
           setQrOrder(null)
         }
@@ -235,7 +237,10 @@ export default function GoldStoreModal({
         amountThb: priceThb,
         qrImage,
         hostedUrl: body.hostedUrl ?? null,
-        expiresAt: body.expiresAt ?? Date.now() + 15 * 60 * 1000,
+        expiresAt:
+          typeof body.expiresAt === 'number'
+            ? body.expiresAt
+            : new Date().getTime() + 15 * 60 * 1000,
       })
     } catch {
       setNotice(

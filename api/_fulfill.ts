@@ -53,7 +53,12 @@ export async function fulfillPromptPayOrder(input: {
   productId: string
   amountThb: number
 }): Promise<FulfillResult> {
-  const product = STORE_CATALOG[input.productId]
+  const product = Object.prototype.hasOwnProperty.call(
+    STORE_CATALOG,
+    input.productId,
+  )
+    ? STORE_CATALOG[input.productId]
+    : undefined
   if (!product) {
     throw new Error(`Unknown product: ${input.productId}`)
   }

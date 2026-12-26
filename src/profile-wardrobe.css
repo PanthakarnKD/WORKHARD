@@ -2387,3 +2387,30 @@ button.topbar-gold-pill:active {
   color: #78350f;
   font-size: 16px;
 }
+
+/* Sidebar top-left ProfileCard — truncate long email/name cleanly with ellipsis */
+.profile-card {
+  overflow: hidden;
+}
+.profile-edit {
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+}
+.profile-identity {
+  min-width: 0;
+  flex: 1 1 auto;
+  overflow: hidden;
+}
+.profile-identity strong,
+.profile-identity small {
+  display: block;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  overflow-wrap: normal;
+}
+.profile-pencil {
+  flex-shrink: 0;
+}

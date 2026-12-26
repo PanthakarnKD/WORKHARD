@@ -73,10 +73,10 @@ export default function NotificationBell({
       list.push({
         id: `fr:${req.id}`,
         kind: 'friend',
-        title: l(
-          `${req.fromNickname} ส่งคำขอเป็นเพื่อน`,
-          `${req.fromNickname} sent a friend request`,
-        ),
+        title:
+          locale === 'th'
+            ? `${req.fromNickname} ส่งคำขอเป็นเพื่อน`
+            : `${req.fromNickname} sent a friend request`,
         subtitle: req.fromEmail,
         to: '__friends__',
       })
@@ -85,15 +85,16 @@ export default function NotificationBell({
       list.push({
         id: `ri:${inv.id}`,
         kind: 'invite',
-        title: l(
-          `เชิญเข้า Office: ${inv.roomName}`,
-          `Office invite: ${inv.roomName}`,
-        ),
-        subtitle: `${l('โดย', 'From')} ${inv.fromNickname}`,
+        title:
+          locale === 'th'
+            ? `เชิญเข้า Office: ${inv.roomName}`
+            : `Office invite: ${inv.roomName}`,
+        subtitle: `${locale === 'th' ? 'โดย' : 'From'} ${inv.fromNickname}`,
         to: '/rooms',
       })
     }
     for (const room of data.rooms) {
+      if (room.deletedAt) continue
       for (const proj of room.scene.projects) {
         if (proj.archivedAt || proj.deletedAt) continue
         for (const proc of proj.processes) {

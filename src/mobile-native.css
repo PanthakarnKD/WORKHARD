@@ -390,15 +390,15 @@ label {
     position: fixed !important;
     left: 12px !important;
     right: 12px !important;
-    top: auto !important;
-    bottom: calc(74px + env(safe-area-inset-bottom)) !important;
+    top: calc(64px + env(safe-area-inset-top)) !important;
+    bottom: auto !important;
     width: auto !important;
     max-width: none !important;
-    max-height: 58dvh;
+    max-height: 62dvh;
     overflow-y: auto;
     -webkit-overflow-scrolling: touch;
     z-index: 58 !important;
-    box-shadow: 0 -8px 32px rgba(15, 23, 42, 0.22);
+    box-shadow: 0 12px 32px rgba(15, 23, 42, 0.22);
   }
 
   .proj-accordion-head {

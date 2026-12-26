@@ -129,7 +129,8 @@ export default function App() {
         : window.innerWidth <= 768),
   )
   const [teamOpen, setTeamOpen] = useState(() => window.innerWidth >= 1200)
-  const [roomsOpen, setRoomsOpen] = useState(false)
+  const { data } = useLocalWorkspace()
+  const [roomsOpen, setRoomsOpen] = useState(() => data.rooms.length > 0)
   const [calendarPath, setCalendarPath] = useState<string | null>(null)
   const [goldStoreOpen, setGoldStoreOpen] = useState(false)
   useEffect(() => {
@@ -139,7 +140,6 @@ export default function App() {
     mq.addEventListener('change', onChange)
     return () => mq.removeEventListener('change', onChange)
   }, [])
-  const { data } = useLocalWorkspace()
   const { user, loading: authLoading, configured, signOut } = useAuth()
   const location = useLocation()
   const navigate = useNavigate()
@@ -285,16 +285,21 @@ export default function App() {
                   >
                     <div>
                       {data.rooms.map((room) => (
-                        <Link
+                        <NavLink
                           key={room.id}
                           to={'/rooms/' + room.id}
+                          className={({ isActive }) =>
+                            `zone-room-link ${isActive ? 'active' : ''} ${room.deletedAt ? 'is-pending-delete' : ''}`
+                          }
                           onClick={() => setMenuOpen(false)}
                         >
-                          <DoorOpen size={15} /> {room.name}
-                        </Link>
+                          <DoorOpen size={15} />
+                          <span>{room.name}</span>
+                        </NavLink>
                       ))}
                       <Link
                         to="/rooms?create=1"
+                        className="zone-create-link"
                         onClick={() => setMenuOpen(false)}
                       >
                         ＋ {t('createRoom')}

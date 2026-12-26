@@ -25,17 +25,18 @@ import { useAuth } from './authContext'
 import { useLocale } from './locale'
 import {
   ADMIN_UID,
+  adjustGoldDays,
   adjustUserGold,
   deleteUserFromDatabase,
   effectivePlan,
   getTotalUsersCount,
-  grantGoldDays,
   isAdminUid,
   isUserOnline,
   listUsersPage,
   revokeGold,
   searchUsersByEmailServer,
   setUserBlocked,
+  syncMissingUsersFromDirectory,
   type AdminUserRecord,
 } from './lib/firebase/admin'
 import {
@@ -51,9 +52,8 @@ export default function AdminPage() {
   const l = (th: string, en: string) => (locale === 'th' ? th : en)
   const queryClient = useQueryClient()
   const allowed = isAdminUid(user?.uid)
-  const [tab, setTab] = useState<'users' | 'logs'>('users')
+  const [tab, setTab] = useState<'users' | 'gold' | 'member' | 'logs'>('users')
   const [logFilter, setLogFilter] = useState<AuditAction | 'all'>('all')
-  const [goldInputs, setGoldInputs] = useState<Record<string, string>>({})
   const [search, setSearch] = useState('')
   const [serverHits, setServerHits] = useState<AdminUserRecord[] | null>(null)
   const [serverSearching, setServerSearching] = useState(false)
@@ -62,6 +62,16 @@ export default function AdminPage() {
   const [message, setMessage] = useState('')
   const [error, setError] = useState('')
   const [now, setNow] = useState(Date.now)
+
+  // Dedicated Gold & Gold Member adjustment panel state
+  const [toolEmail, setToolEmail] = useState('')
+  const [toolSearching, setToolSearching] = useState(false)
+  const [toolTarget, setToolTarget] = useState<AdminUserRecord | null>(null)
+  const [toolNotFound, setToolNotFound] = useState(false)
+  const [goldMode, setGoldMode] = useState<'add' | 'subtract' | 'set'>('add')
+  const [goldAmount, setGoldAmount] = useState('')
+  const [daysMode, setDaysMode] = useState<'add' | 'subtract'>('add')
+  const [daysAmount, setDaysAmount] = useState('30')
 
   useEffect(() => {
     const timer = window.setInterval(() => setNow(Date.now()), 30000)
@@ -152,6 +162,40 @@ export default function AdminPage() {
       .includes(needle)
   })
 
+  const handleToolSearch = async () => {
+    const q = toolEmail.trim().toLowerCase()
+    setError('')
+    setMessage('')
+    setToolNotFound(false)
+    if (!q) {
+      setToolTarget(null)
+      return
+    }
+    const localMatch = loadedUsers.find(
+      (u) => u.email.trim().toLowerCase() === q,
+    )
+    if (localMatch) {
+      setToolTarget(localMatch)
+      return
+    }
+    setToolSearching(true)
+    try {
+      const hits = await searchUsersByEmailServer(q)
+      const exact =
+        hits.find((u) => u.email.trim().toLowerCase() === q) ?? hits[0] ?? null
+      if (exact) {
+        setToolTarget(exact)
+      } else {
+        setToolTarget(null)
+        setToolNotFound(true)
+      }
+    } catch {
+      setError(l('ค้นหาผู้ใช้ไม่สำเร็จ', 'User lookup failed'))
+    } finally {
+      setToolSearching(false)
+    }
+  }
+
   const runAction = async (
     uid: string,
     action: () => Promise<void>,
@@ -219,8 +263,29 @@ export default function AdminPage() {
           className="primary-action"
           disabled={usersQuery.isFetching || logsQuery.isFetching}
           onClick={() => {
-            if (tab === 'logs') void logsQuery.refetch()
-            else void usersQuery.refetch()
+            if (tab === 'logs') {
+              void logsQuery.refetch()
+              return
+            }
+            void (async () => {
+              try {
+                const recovered = await syncMissingUsersFromDirectory()
+                if (recovered > 0) {
+                  setMessage(
+                    l(
+                      `ซิงก์รายชื่อผู้ใช้ที่ตกหล่นเพิ่ม ${recovered} คนเข้าหน้า Admin แล้ว`,
+                      `Synced ${recovered} missing user(s) into Admin`,
+                    ),
+                  )
+                }
+              } catch {
+                // ignore transient directory sync error
+              }
+              await Promise.all([
+                queryClient.invalidateQueries({ queryKey: ['admin-users'] }),
+                queryClient.invalidateQueries({ queryKey: ['admin-total-count'] }),
+              ])
+            })()
           }}
         >
           <RefreshCw size={16} aria-hidden="true" />
@@ -242,6 +307,34 @@ export default function AdminPage() {
         <button
           type="button"
           role="tab"
+          aria-selected={tab === 'gold'}
+          className={tab === 'gold' ? 'is-active' : ''}
+          onClick={() => {
+            setTab('gold')
+            setMessage('')
+            setError('')
+          }}
+        >
+          <Coins size={15} aria-hidden="true" />
+          {l('เพิ่ม/ลด Gold', 'Adjust Gold')}
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={tab === 'member'}
+          className={tab === 'member' ? 'is-active' : ''}
+          onClick={() => {
+            setTab('member')
+            setMessage('')
+            setError('')
+          }}
+        >
+          <Crown size={15} aria-hidden="true" />
+          {l('เพิ่ม/ลด วัน Gold', 'Gold Days')}
+        </button>
+        <button
+          type="button"
+          role="tab"
           aria-selected={tab === 'logs'}
           className={tab === 'logs' ? 'is-active' : ''}
           onClick={() => setTab('logs')}
@@ -251,7 +344,313 @@ export default function AdminPage() {
         </button>
       </div>
 
-      {tab === 'logs' ? (
+      {tab === 'gold' || tab === 'member' ? (
+        <section className="admin-tool-card">
+          <div className="admin-tool-head">
+            {tab === 'gold' ? (
+              <Coins size={20} aria-hidden="true" />
+            ) : (
+              <Crown size={20} aria-hidden="true" />
+            )}
+            <div>
+              <h2>
+                {tab === 'gold'
+                  ? l('เพิ่ม / ลด Gold ผู้ใช้งาน', 'Add / Subtract User Gold')
+                  : l(
+                      'เพิ่ม / ลด วันสมาชิก Gold Member',
+                      'Add / Subtract Gold Member Days',
+                    )}
+              </h2>
+              <p>
+                {l(
+                  'กรอก Email ผู้ใช้แล้วกดค้นหา ตรวจสอบข้อมูลให้ถูกต้องก่อนกดยืนยัน',
+                  'Enter user email, search, verify profile, and confirm.',
+                )}
+              </p>
+            </div>
+          </div>
+
+          <form
+            className="admin-tool-search"
+            onSubmit={(e) => {
+              e.preventDefault()
+              void handleToolSearch()
+            }}
+          >
+            <Search size={16} aria-hidden="true" />
+            <input
+              type="email"
+              placeholder={l('กรอก Email ผู้ใช้งาน...', 'Enter user email...')}
+              value={toolEmail}
+              onChange={(e) => setToolEmail(e.target.value)}
+            />
+            <button
+              type="submit"
+              className="primary-action"
+              disabled={toolSearching || !toolEmail.trim()}
+            >
+              {toolSearching
+                ? l('กำลังค้นหา...', 'Searching...')
+                : l('ค้นหา', 'Search')}
+            </button>
+          </form>
+
+          {toolNotFound && (
+            <div className="admin-alert is-error" role="alert">
+              {l(
+                `ไม่พบผู้ใช้งานอีเมล "${toolEmail}" ในระบบ`,
+                `No user found for "${toolEmail}"`,
+              )}
+            </div>
+          )}
+
+          {message && (
+            <div className="admin-alert is-ok" role="status">
+              <CheckCircle2 size={16} aria-hidden="true" />
+              {message}
+            </div>
+          )}
+          {error && (
+            <div className="admin-alert is-error" role="alert">
+              {error}
+            </div>
+          )}
+
+          {toolTarget && (
+            <div className="admin-tool-body">
+              <div className="admin-target-preview">
+                <div className="admin-target-info">
+                  <strong>{toolTarget.nickname}</strong>
+                  <span>{toolTarget.email}</span>
+                </div>
+                <div className="admin-target-badges">
+                  <span className="admin-pill gold-coin-pill">
+                    <Coins size={13} aria-hidden="true" />
+                    {toolTarget.goldCoins.toLocaleString()} Gold
+                  </span>
+                  <span
+                    className={`admin-pill ${effectivePlan(toolTarget, now) === 'gold' ? 'gold' : 'member'}`}
+                  >
+                    {effectivePlan(toolTarget, now) === 'gold'
+                      ? 'Gold Member'
+                      : 'Member'}
+                  </span>
+                </div>
+                {toolTarget.goldExpiresAt && (
+                  <small className="admin-target-exp">
+                    {l(
+                      `วันหมดอายุ Gold: ${formatDate(toolTarget.goldExpiresAt)}`,
+                      `Gold expires: ${formatDate(toolTarget.goldExpiresAt)}`,
+                    )}
+                  </small>
+                )}
+              </div>
+
+              {tab === 'gold' ? (
+                <div className="admin-tool-controls">
+                  <div className="admin-mode-pills">
+                    {(
+                      [
+                        ['add', l('เพิ่ม Gold (+)', 'Add (+)'), Plus],
+                        ['subtract', l('ลด Gold (-)', 'Subtract (-)'), Minus],
+                        [
+                          'set',
+                          l('ตั้งค่ายอด (=)', 'Set (=)'),
+                          SlidersHorizontal,
+                        ],
+                      ] as const
+                    ).map(([m, label, Icon]) => (
+                      <button
+                        key={m}
+                        type="button"
+                        aria-pressed={goldMode === m}
+                        className={`admin-mode-btn is-${m}`}
+                        onClick={() => setGoldMode(m)}
+                      >
+                        <Icon size={14} aria-hidden="true" /> {label}
+                      </button>
+                    ))}
+                  </div>
+
+                  <label className="admin-tool-field">
+                    <span>{l('จำนวน Gold', 'Gold Amount')}</span>
+                    <input
+                      type="number"
+                      min={0}
+                      max={1000000}
+                      placeholder={l('เช่น 500', 'e.g. 500')}
+                      value={goldAmount}
+                      onChange={(e) => setGoldAmount(e.target.value)}
+                    />
+                  </label>
+
+                  <button
+                    type="button"
+                    className="admin-tool-confirm"
+                    disabled={
+                      busyUid === toolTarget.uid || !goldAmount.trim()
+                    }
+                    onClick={() => {
+                      const val = Number(goldAmount)
+                      if (!Number.isFinite(val) || val < 0) return
+                      const target = toolTarget
+                      void runAction(
+                        target.uid,
+                        async () => {
+                          const nextGold = await adjustUserGold({
+                            uid: target.uid,
+                            targetEmail: target.email,
+                            currentGold: target.goldCoins,
+                            mode: goldMode,
+                            amount: val,
+                          })
+                          setToolTarget({ ...target, goldCoins: nextGold })
+                          setGoldAmount('')
+                        },
+                        l(
+                          `ยืนยันปรับ Gold (${goldMode === 'add' ? '+' : goldMode === 'subtract' ? '-' : '='}${val.toLocaleString()}) ให้ ${target.email} เรียบร้อยแล้ว`,
+                          `Updated Gold (${goldMode} ${val.toLocaleString()}) for ${target.email}`,
+                        ),
+                      )
+                    }}
+                  >
+                    <CheckCircle2 size={16} aria-hidden="true" />
+                    {l('ยืนยันการปรับ Gold', 'Confirm Gold Update')}
+                  </button>
+                </div>
+              ) : (
+                <div className="admin-tool-controls">
+                  <div className="admin-mode-pills">
+                    <button
+                      type="button"
+                      aria-pressed={daysMode === 'add'}
+                      className="admin-mode-btn is-add"
+                      onClick={() => setDaysMode('add')}
+                    >
+                      <Plus size={14} aria-hidden="true" />{' '}
+                      {l('เพิ่มวัน (+)', 'Add Days (+)')}
+                    </button>
+                    <button
+                      type="button"
+                      aria-pressed={daysMode === 'subtract'}
+                      className="admin-mode-btn is-subtract"
+                      onClick={() => setDaysMode('subtract')}
+                    >
+                      <Minus size={14} aria-hidden="true" />{' '}
+                      {l('ลดวัน (-)', 'Subtract Days (-)')}
+                    </button>
+                  </div>
+
+                  <label className="admin-tool-field">
+                    <span>{l('จำนวนวัน', 'Number of Days')}</span>
+                    <input
+                      type="number"
+                      min={1}
+                      max={3650}
+                      placeholder={l('เช่น 30', 'e.g. 30')}
+                      value={daysAmount}
+                      onChange={(e) => setDaysAmount(e.target.value)}
+                    />
+                  </label>
+
+                  <div className="admin-day-presets">
+                    {[7, 30, 60, 90, 365].map((d) => (
+                      <button
+                        key={d}
+                        type="button"
+                        onClick={() => setDaysAmount(String(d))}
+                      >
+                        {d === 365 ? l('1 ปี (365 วัน)', '1 Year (365d)') : `${d} ${l('วัน', 'd')}`}
+                      </button>
+                    ))}
+                  </div>
+
+                  <div className="admin-tool-confirm-row">
+                    <button
+                      type="button"
+                      className="admin-tool-confirm"
+                      disabled={
+                        busyUid === toolTarget.uid ||
+                        !daysAmount.trim() ||
+                        Number(daysAmount) <= 0
+                      }
+                      onClick={() => {
+                        const d = Number(daysAmount)
+                        if (!Number.isFinite(d) || d <= 0) return
+                        const target = toolTarget
+                        void runAction(
+                          target.uid,
+                          async () => {
+                            const updated = await adjustGoldDays(
+                              target.uid,
+                              daysMode,
+                              d,
+                              target.goldExpiresAt,
+                              target.email,
+                            )
+                            setToolTarget({
+                              ...target,
+                              plan: updated.plan,
+                              goldExpiresAt: updated.goldExpiresAt,
+                            })
+                            void queryClient.invalidateQueries({
+                              queryKey: [
+                                'user-email-profile',
+                                target.email.trim().toLowerCase(),
+                              ],
+                            })
+                          },
+                          l(
+                            `ยืนยัน${daysMode === 'add' ? 'เพิ่ม' : 'ลด'} Gold Member ${d} วันให้ ${target.email} เรียบร้อยแล้ว`,
+                            `${daysMode === 'add' ? 'Added' : 'Subtracted'} ${d} Gold day(s) for ${target.email}`,
+                          ),
+                        )
+                      }}
+                    >
+                      <CheckCircle2 size={16} aria-hidden="true" />
+                      {l('ยืนยันการปรับวัน Gold', 'Confirm Gold Days')}
+                    </button>
+
+                    {effectivePlan(toolTarget, now) === 'gold' && (
+                      <button
+                        type="button"
+                        className="btn-neutral"
+                        disabled={busyUid === toolTarget.uid}
+                        onClick={() => {
+                          const target = toolTarget
+                          void runAction(
+                            target.uid,
+                            async () => {
+                              await revokeGold(target.uid, target.email)
+                              setToolTarget({
+                                ...target,
+                                plan: 'member',
+                                goldExpiresAt: null,
+                              })
+                              void queryClient.invalidateQueries({
+                                queryKey: [
+                                  'user-email-profile',
+                                  target.email.trim().toLowerCase(),
+                                ],
+                              })
+                            },
+                            l(
+                              `ถอดสิทธิ์ Gold Member ของ ${target.email} แล้ว`,
+                              `Revoked Gold Member for ${target.email}`,
+                            ),
+                          )
+                        }}
+                      >
+                        {l('ถอด Gold ทั้งหมด', 'Revoke Gold')}
+                      </button>
+                    )}
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
+        </section>
+      ) : tab === 'logs' ? (
         <section className="admin-logs-section">
           <div className="admin-filters">
             {(
@@ -523,211 +922,7 @@ export default function AdminPage() {
                 </div>
               )}
 
-              <div className="admin-gold-coins-bar">
-                <span className="admin-gold-coins-label">
-                  <Coins size={14} aria-hidden="true" />
-                  {l('จัดการ Gold:', 'Gold Coins:')}
-                </span>
-                <button
-                  type="button"
-                  disabled={busy}
-                  className="btn-gold-quick"
-                  onClick={() =>
-                    void runAction(
-                      entry.uid,
-                      () =>
-                        adjustUserGold({
-                          uid: entry.uid,
-                          targetEmail: entry.email,
-                          currentGold: entry.goldCoins,
-                          mode: 'add',
-                          amount: 100,
-                        }).then(() => {}),
-                      l(
-                        `เพิ่ม +100 Gold ให้ ${entry.email} แล้ว`,
-                        `Added +100 Gold to ${entry.email}`,
-                      ),
-                    )
-                  }
-                >
-                  +100
-                </button>
-                <button
-                  type="button"
-                  disabled={busy}
-                  className="btn-gold-quick"
-                  onClick={() =>
-                    void runAction(
-                      entry.uid,
-                      () =>
-                        adjustUserGold({
-                          uid: entry.uid,
-                          targetEmail: entry.email,
-                          currentGold: entry.goldCoins,
-                          mode: 'add',
-                          amount: 500,
-                        }).then(() => {}),
-                      l(
-                        `เพิ่ม +500 Gold ให้ ${entry.email} แล้ว`,
-                        `Added +500 Gold to ${entry.email}`,
-                      ),
-                    )
-                  }
-                >
-                  +500
-                </button>
-                <button
-                  type="button"
-                  disabled={busy}
-                  className="btn-gold-quick is-sub"
-                  onClick={() =>
-                    void runAction(
-                      entry.uid,
-                      () =>
-                        adjustUserGold({
-                          uid: entry.uid,
-                          targetEmail: entry.email,
-                          currentGold: entry.goldCoins,
-                          mode: 'subtract',
-                          amount: 100,
-                        }).then(() => {}),
-                      l(
-                        `ลด -100 Gold จาก ${entry.email} แล้ว`,
-                        `Subtracted -100 Gold from ${entry.email}`,
-                      ),
-                    )
-                  }
-                >
-                  -100
-                </button>
-                <input
-                  type="number"
-                  min={0}
-                  max={1000000}
-                  className="admin-gold-input"
-                  placeholder={l('ระบุจำนวน', 'Amount')}
-                  value={goldInputs[entry.uid] ?? ''}
-                  onChange={(e) =>
-                    setGoldInputs((prev) => ({
-                      ...prev,
-                      [entry.uid]: e.target.value,
-                    }))
-                  }
-                />
-                {(
-                  [
-                    ['add', l('เพิ่ม', 'Add'), Plus],
-                    ['subtract', l('ลด', 'Sub'), Minus],
-                    ['set', l('ตั้งค่า', 'Set'), SlidersHorizontal],
-                  ] as const
-                ).map(([mode, label, Icon]) => (
-                  <button
-                    key={mode}
-                    type="button"
-                    disabled={busy || !goldInputs[entry.uid]?.trim()}
-                    className={`btn-gold-op is-${mode}`}
-                    onClick={() => {
-                      const val = Number(goldInputs[entry.uid])
-                      if (!Number.isFinite(val) || val < 0) return
-                      void runAction(
-                        entry.uid,
-                        () =>
-                          adjustUserGold({
-                            uid: entry.uid,
-                            targetEmail: entry.email,
-                            currentGold: entry.goldCoins,
-                            mode,
-                            amount: val,
-                          }).then(() => {
-                            setGoldInputs((prev) => ({
-                              ...prev,
-                              [entry.uid]: '',
-                            }))
-                          }),
-                        l(
-                          `ปรับ Gold (${label} ${val}) ให้ ${entry.email} แล้ว`,
-                          `Updated Gold (${label} ${val}) for ${entry.email}`,
-                        ),
-                      )
-                    }}
-                  >
-                    <Icon size={12} aria-hidden="true" />
-                    {label}
-                  </button>
-                ))}
-              </div>
-
               <div className="admin-actions">
-                <div className="admin-gold-group">
-                  {(
-                    [
-                      [30, l('+30 วัน', '+30d')],
-                      [60, l('+60 วัน', '+60d')],
-                      [90, l('+90 วัน', '+90d')],
-                      [365, l('+1 ปี', '+1y')],
-                    ] as const
-                  ).map(([days, label]) => (
-                    <button
-                      key={days}
-                      type="button"
-                      disabled={busy}
-                      className="btn-gold"
-                      onClick={() =>
-                        void runAction(
-                          entry.uid,
-                          () =>
-                            grantGoldDays(
-                              entry.uid,
-                              days,
-                              entry.goldExpiresAt,
-                              entry.email,
-                            ).then(() => {
-                              void queryClient.invalidateQueries({
-                                queryKey: [
-                                  'user-email-profile',
-                                  entry.email.trim().toLowerCase(),
-                                ],
-                              })
-                            }),
-                          l(
-                            `เพิ่ม Gold Member ${days} วันให้ ${entry.email} แล้ว`,
-                            `Added ${days} Gold days to ${entry.email}`,
-                          ),
-                        )
-                      }
-                    >
-                      <Crown size={13} aria-hidden="true" /> {label}
-                    </button>
-                  ))}
-                  {plan === 'gold' && (
-                    <button
-                      type="button"
-                      disabled={busy}
-                      className="btn-neutral"
-                      onClick={() =>
-                        void runAction(
-                          entry.uid,
-                          () =>
-                            revokeGold(entry.uid, entry.email).then(() => {
-                              void queryClient.invalidateQueries({
-                                queryKey: [
-                                  'user-email-profile',
-                                  entry.email.trim().toLowerCase(),
-                                ],
-                              })
-                            }),
-                          l(
-                            `ยกเลิก Gold ของ ${entry.email} แล้ว`,
-                            `Revoked Gold for ${entry.email}`,
-                          ),
-                        )
-                      }
-                    >
-                      {l('ถอด Gold', 'Revoke')}
-                    </button>
-                  )}
-                </div>
-
                 {!isSelf && (
                   <div className="admin-danger-group">
                     <button
