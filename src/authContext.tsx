@@ -6,6 +6,7 @@ import {
   type ReactNode,
 } from 'react'
 import { firebaseConfig } from './lib/firebase/config'
+import { saveRecentAccount } from './lib/recentAccounts'
 
 export type AuthUser = {
   uid: string
@@ -26,7 +27,7 @@ type AuthContextValue = {
     nickname: string,
     locale?: string,
   ) => Promise<AuthUser>
-  loginGoogle: () => Promise<AuthUser>
+  loginGoogle: (loginHint?: string) => Promise<AuthUser>
   resendVerification: (locale?: string) => Promise<void>
   resetPassword: (email: string, locale?: string) => Promise<void>
   refreshUser: () => Promise<AuthUser | null>
@@ -88,6 +89,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         if (!active) return
         unsubscribe = observeAuth((next) => {
           if (!active) return
+          if (next?.email) {
+            const isGoogle = next.providerData.some(
+              (p) => p.providerId === 'google.com',
+            )
+            saveRecentAccount({
+              email: next.email,
+              displayName: next.displayName || '',
+              provider: isGoogle ? 'google' : 'password',
+            })
+          }
           setUser(next ? toAuthUser(next) : null)
           setLoading(false)
         })
@@ -108,6 +119,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     login: async (email, password) => {
       const { loginWithEmail } = await import('./lib/firebase/auth')
       const signed = toAuthUser(await loginWithEmail(email, password))
+      if (signed.email) {
+        saveRecentAccount({
+          email: signed.email,
+          displayName: signed.displayName || '',
+          provider: 'password',
+        })
+      }
       setUser(signed)
       setLoading(false)
       return signed
@@ -121,9 +139,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setLoading(false)
       return created
     },
-    loginGoogle: async () => {
+    loginGoogle: async (loginHint) => {
       const { loginWithGoogle } = await import('./lib/firebase/auth')
-      const signed = toAuthUser(await loginWithGoogle())
+      const signed = toAuthUser(await loginWithGoogle(loginHint))
+      if (signed.email) {
+        saveRecentAccount({
+          email: signed.email,
+          displayName: signed.displayName || '',
+          provider: 'google',
+        })
+      }
       setUser(signed)
       setLoading(false)
       return signed

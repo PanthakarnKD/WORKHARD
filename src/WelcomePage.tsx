@@ -9,11 +9,17 @@ import {
   RefreshCw,
   UserRound,
   UserRoundPlus,
+  X,
 } from 'lucide-react'
 import { useLocale, type MessageKey } from './locale'
 import { demoLimits, useLocalWorkspace, type DemoPlan } from './localWorkspace'
 import { useAuth } from './authContext'
 import { checkActionRateLimit, sanitizeEmailInput } from './lib/security'
+import {
+  loadRecentAccounts,
+  removeRecentAccount,
+  type RecentAccount,
+} from './lib/recentAccounts'
 import Modal from './Modal'
 import Character from './Character'
 import type { CharacterGender } from './characterStyle'
@@ -70,9 +76,13 @@ export default function WelcomePage() {
   const [selecting, setSelecting] = useState(false)
   const [chosenPlan, setChosenPlan] = useState<DemoPlan | null>(null)
   const [gender, setGender] = useState<CharacterGender>(data.gender)
-  const [email, setEmail] = useState('')
+  const [recentAccounts, setRecentAccounts] = useState<RecentAccount[]>(() =>
+    loadRecentAccounts(),
+  )
+  const [email, setEmail] = useState(() => loadRecentAccounts()[0]?.email ?? '')
   const [password, setPassword] = useState('')
   const [nickname, setNickname] = useState('')
+  const passwordInputRef = useRef<HTMLInputElement>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<MessageKey | null>(null)
   const [verifyNotice, setVerifyNotice] = useState('')
@@ -96,6 +106,7 @@ export default function WelcomePage() {
     exitingRef.current = true
     try {
       sessionStorage.setItem('workhard-enter-anim', '1')
+      sessionStorage.setItem('workhard-splash-done', '1')
     } catch {
       // ignore storage errors
     }
@@ -224,7 +235,7 @@ export default function WelcomePage() {
       setBusy(false)
     }
   }
-  const handleGoogle = async () => {
+  const handleGoogle = async (loginHint?: string) => {
     if (!configured) {
       setError('authNotConfigured')
       return
@@ -232,13 +243,29 @@ export default function WelcomePage() {
     setBusy(true)
     setError(null)
     try {
-      await loginGoogle()
+      await loginGoogle(loginHint)
       finishAuth()
     } catch (err) {
       setError(authMessageKey(err))
     } finally {
       setBusy(false)
     }
+  }
+  const handleSelectRecent = (account: RecentAccount) => {
+    if (busy || !configured) return
+    setEmail(account.email)
+    setError(null)
+    if (account.provider === 'google') {
+      void handleGoogle(account.email)
+    } else {
+      window.setTimeout(() => {
+        passwordInputRef.current?.focus()
+      }, 20)
+    }
+  }
+  const handleRemoveRecent = (accountEmail: string) => {
+    const next = removeRecentAccount(accountEmail)
+    setRecentAccounts(next)
   }
   const renderAuthFace = (isRegFace: boolean) => {
     const isHidden = register !== isRegFace
@@ -287,40 +314,49 @@ export default function WelcomePage() {
               {t('authNotConfigured')}
             </p>
           )}
-          <button
-            type="button"
-            className="google-button"
-            disabled={busy || !configured}
-            onClick={handleGoogle}
-          >
-            <svg
-              viewBox="0 0 24 24"
-              width="20"
-              height="20"
-              aria-hidden="true"
-            >
-              <path
-                fill="#4285F4"
-                d="M21.6 12.23c0-.71-.06-1.39-.18-2.05H12v3.88h5.38a4.6 4.6 0 0 1-2 3.02v2.52h3.24c1.9-1.75 2.98-4.33 2.98-7.37Z"
-              />
-              <path
-                fill="#34A853"
-                d="M12 22c2.7 0 4.97-.9 6.62-2.4l-3.24-2.52a6.02 6.02 0 0 1-9.02-3.16H3.02v2.6A10 10 0 0 0 12 22Z"
-              />
-              <path
-                fill="#FBBC05"
-                d="M6.36 13.92a6 6 0 0 1 0-3.84v-2.6H3.02a10 10 0 0 0 0 9.04l3.34-2.6Z"
-              />
-              <path
-                fill="#EA4335"
-                d="M12 6.12c1.47 0 2.78.5 3.82 1.49l2.87-2.87A9.6 9.6 0 0 0 12 2a10 10 0 0 0-8.98 5.48l3.34 2.6A6 6 0 0 1 12 6.12Z"
-              />
-            </svg>
-            {t('continueGoogle')}
-          </button>
-          <div className="auth-divider" aria-hidden="true">
-            <span>{l('หรือ', 'or')}</span>
-          </div>
+          {!isRegFace && configured && recentAccounts.length > 0 && (
+            <div className="recent-accounts-box">
+              <span className="recent-accounts-label">
+                {l('บัญชีที่เข้าสู่ระบบล่าสุด', 'Recent accounts')}
+              </span>
+              <div className="recent-accounts-list">
+                {recentAccounts.map((acc) => (
+                  <div className="recent-account-row" key={acc.email}>
+                    <button
+                      type="button"
+                      className="recent-account-btn"
+                      disabled={busy}
+                      onClick={() => handleSelectRecent(acc)}
+                    >
+                      <span
+                        className={`recent-account-badge ${acc.provider === 'google' ? 'is-google' : ''}`}
+                        aria-hidden="true"
+                      >
+                        {acc.provider === 'google' ? 'G' : acc.displayName.slice(0, 1).toUpperCase()}
+                      </span>
+                      <span className="recent-account-meta">
+                        <strong>{acc.displayName}</strong>
+                        <small>{acc.email}</small>
+                      </span>
+                      <span className="recent-account-connect">
+                        {acc.provider === 'google'
+                          ? l('เชื่อมต่อ', 'Connect')
+                          : l('เลือก', 'Use')}
+                      </span>
+                    </button>
+                    <button
+                      type="button"
+                      className="recent-account-remove"
+                      aria-label={l('ลบบัญชีที่จำไว้', 'Remove saved account')}
+                      onClick={() => handleRemoveRecent(acc.email)}
+                    >
+                      <X size={13} />
+                    </button>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
           <form className="auth-form" onSubmit={handleSubmit}>
             <label>
               {t('email')}
@@ -350,6 +386,7 @@ export default function WelcomePage() {
             <label>
               {t('password')}
               <input
+                ref={!isRegFace ? passwordInputRef : undefined}
                 type="password"
                 autoComplete={isRegFace ? 'new-password' : 'current-password'}
                 required
@@ -389,6 +426,40 @@ export default function WelcomePage() {
               {t(busy ? 'signingIn' : isRegFace ? 'register' : 'login')}
             </button>
           </form>
+          <div className="auth-divider" aria-hidden="true">
+            <span>{l('หรือ', 'or')}</span>
+          </div>
+          <button
+            type="button"
+            className="google-button"
+            disabled={busy || !configured}
+            onClick={() => void handleGoogle()}
+          >
+            <svg
+              viewBox="0 0 24 24"
+              width="20"
+              height="20"
+              aria-hidden="true"
+            >
+              <path
+                fill="#4285F4"
+                d="M21.6 12.23c0-.71-.06-1.39-.18-2.05H12v3.88h5.38a4.6 4.6 0 0 1-2 3.02v2.52h3.24c1.9-1.75 2.98-4.33 2.98-7.37Z"
+              />
+              <path
+                fill="#34A853"
+                d="M12 22c2.7 0 4.97-.9 6.62-2.4l-3.24-2.52a6.02 6.02 0 0 1-9.02-3.16H3.02v2.6A10 10 0 0 0 12 22Z"
+              />
+              <path
+                fill="#FBBC05"
+                d="M6.36 13.92a6 6 0 0 1 0-3.84v-2.6H3.02a10 10 0 0 0 0 9.04l3.34-2.6Z"
+              />
+              <path
+                fill="#EA4335"
+                d="M12 6.12c1.47 0 2.78.5 3.82 1.49l2.87-2.87A9.6 9.6 0 0 0 12 2a10 10 0 0 0-8.98 5.48l3.34 2.6A6 6 0 0 1 12 6.12Z"
+              />
+            </svg>
+            {t('continueGoogle')}
+          </button>
         </div>
         {!configured && (
           <div className="test-entry">

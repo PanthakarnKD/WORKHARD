@@ -45,8 +45,18 @@ import MiniCalendar from './MiniCalendar'
 import NotificationBell from './NotificationBell'
 import LegalPage from './LegalPage'
 import Modal from './Modal'
+import AppSplashScreen from './AppSplashScreen'
 import { usePwaInstall } from './usePwaInstall'
 import { isAdminUid } from './lib/firebase/admin'
+
+function hasSplashCompleted(): boolean {
+  if (typeof window === 'undefined') return true
+  try {
+    return sessionStorage.getItem('workhard-splash-done') === '1'
+  } catch {
+    return true
+  }
+}
 
 const MOBILE_TAB_PATHS = [
   '/dashboard',
@@ -190,6 +200,7 @@ export default function App() {
   const [signOutConfirmOpen, setSignOutConfirmOpen] = useState(false)
   const [signingOut, setSigningOut] = useState(false)
   const [iosInstallOpen, setIosInstallOpen] = useState(false)
+  const [splashDone, setSplashDone] = useState(hasSplashCompleted)
   const [swipeDir, setSwipeDir] = useState<'left' | 'right' | null>(null)
   const touchStartRef = useRef<{ x: number; y: number; time: number } | null>(
     null,
@@ -258,8 +269,6 @@ export default function App() {
   }
   if (location.pathname === '/privacy') return <LegalPage kind="privacy" />
   if (location.pathname === '/terms') return <LegalPage kind="terms" />
-  if (location.pathname === '/' || location.pathname === '/welcome')
-    return <WelcomePage />
   if (configured && authLoading)
     return (
       <div
@@ -276,6 +285,26 @@ export default function App() {
         {t('loading')}
       </div>
     )
+  if (configured && user && user.emailVerified && !splashDone) {
+    return (
+      <AppSplashScreen
+        user={user}
+        onComplete={() => {
+          try {
+            sessionStorage.setItem('workhard-splash-done', '1')
+          } catch {
+            // ignore storage errors
+          }
+          setSplashDone(true)
+          if (location.pathname === '/' || location.pathname === '/welcome') {
+            navigate('/dashboard', { replace: true })
+          }
+        }}
+      />
+    )
+  }
+  if (location.pathname === '/' || location.pathname === '/welcome')
+    return <WelcomePage />
   if (configured && (!user || !user.emailVerified))
     return <Navigate to="/welcome" replace />
   return (
@@ -956,6 +985,12 @@ export default function App() {
                     if (signingOut) return
                     setSigningOut(true)
                     try {
+                      try {
+                        sessionStorage.removeItem('workhard-splash-done')
+                      } catch {
+                        // ignore
+                      }
+                      setSplashDone(false)
                       if (user) await signOut()
                       setSignOutConfirmOpen(false)
                       navigate('/welcome')

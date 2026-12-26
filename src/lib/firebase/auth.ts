@@ -1,11 +1,13 @@
 import {
   GoogleAuthProvider,
+  browserLocalPersistence,
   createUserWithEmailAndPassword,
   getAuth,
   onAuthStateChanged,
   reload,
   sendEmailVerification,
   sendPasswordResetEmail,
+  setPersistence,
   signInWithEmailAndPassword,
   signInWithPopup,
   signOut as firebaseSignOut,
@@ -14,9 +16,15 @@ import {
 } from 'firebase/auth'
 import { getWorkhardFirestore } from './firestore'
 
+let persistenceReady = false
+
 function getWorkhardAuth(locale?: string) {
   const app = getWorkhardFirestore().app
   const auth = getAuth(app)
+  if (!persistenceReady) {
+    persistenceReady = true
+    void setPersistence(auth, browserLocalPersistence).catch(() => {})
+  }
   if (locale === 'th' || locale === 'en') {
     auth.languageCode = locale
   }
@@ -35,8 +43,10 @@ export function observeAuth(callback: (user: User | null) => void) {
 }
 
 export async function loginWithEmail(email: string, password: string) {
+  const auth = getWorkhardAuth()
+  await setPersistence(auth, browserLocalPersistence).catch(() => {})
   const credential = await signInWithEmailAndPassword(
-    getWorkhardAuth(),
+    auth,
     email.trim(),
     password,
   )
@@ -83,10 +93,14 @@ export async function reloadCurrentUser() {
   return auth.currentUser
 }
 
-export async function loginWithGoogle() {
+export async function loginWithGoogle(loginHint?: string) {
+  const auth = getWorkhardAuth()
+  await setPersistence(auth, browserLocalPersistence).catch(() => {})
   const provider = new GoogleAuthProvider()
-  provider.setCustomParameters({ prompt: 'select_account' })
-  const credential = await signInWithPopup(getWorkhardAuth(), provider)
+  if (loginHint && loginHint.includes('@')) {
+    provider.setCustomParameters({ login_hint: loginHint.trim().toLowerCase() })
+  }
+  const credential = await signInWithPopup(auth, provider)
   return credential.user
 }
 

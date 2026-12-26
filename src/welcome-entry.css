@@ -197,3 +197,298 @@
     transition: none;
   }
 }
+
+/* ---- Recent Accounts Quick-Connect on Login ---- */
+.recent-accounts-box {
+  display: grid;
+  gap: 6px;
+  padding: 10px;
+  border-radius: 14px;
+  background: #f4f8fd;
+  border: 1px solid #d7e5f5;
+}
+.recent-accounts-label {
+  font-size: 11.5px;
+  font-weight: 700;
+  color: #4f6785;
+  padding-left: 2px;
+}
+.recent-accounts-list {
+  display: grid;
+  gap: 6px;
+}
+.recent-account-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.recent-account-btn {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 7px 10px;
+  border-radius: 11px;
+  border: 1px solid #d5e2f2;
+  background: #ffffff;
+  text-align: left;
+  cursor: pointer;
+  transition:
+    border-color 160ms ease,
+    box-shadow 160ms ease,
+    transform 120ms ease;
+}
+.recent-account-btn:hover:not(:disabled) {
+  border-color: #397ab3;
+  box-shadow: 0 4px 12px rgba(57, 122, 179, 0.12);
+  transform: translateY(-1px);
+}
+.recent-account-badge {
+  flex: 0 0 30px;
+  width: 30px;
+  height: 30px;
+  border-radius: 999px;
+  display: grid;
+  place-items: center;
+  font-size: 13px;
+  font-weight: 800;
+  color: #ffffff;
+  background: linear-gradient(135deg, #21375c, #397ab3);
+}
+.recent-account-badge.is-google {
+  background: linear-gradient(135deg, #4285f4, #34a853);
+}
+.recent-account-meta {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  line-height: 1.25;
+}
+.recent-account-meta strong {
+  font-size: 13px;
+  color: #192842;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.recent-account-meta small {
+  font-size: 11.5px;
+  color: #60758f;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.recent-account-connect {
+  flex: 0 0 auto;
+  font-size: 11.5px;
+  font-weight: 700;
+  color: #1d4ed8;
+  background: #eaf2ff;
+  padding: 4px 9px;
+  border-radius: 999px;
+}
+.recent-account-remove {
+  flex: 0 0 28px;
+  width: 28px;
+  height: 28px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: #94a3b8;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+}
+.recent-account-remove:hover {
+  background: #fee2e2;
+  color: #dc2626;
+}
+
+/* ---- 3-Second Returning-User Avatar Splash Screen ---- */
+.app-splash-screen {
+  position: fixed;
+  inset: 0;
+  z-index: 999;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  background:
+    radial-gradient(circle at 50% 24%, rgba(219, 234, 254, 0.85), transparent 56%),
+    linear-gradient(180deg, #f8fbff 0%, #eef4fc 100%);
+  transition: opacity 360ms ease, transform 360ms ease;
+}
+.app-splash-screen.is-fading {
+  opacity: 0;
+  transform: scale(1.03);
+}
+.app-splash-card {
+  width: min(380px, 100%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 20px;
+  text-align: center;
+  animation: splash-pop-in 480ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+.app-splash-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 20px;
+  color: #192842;
+  letter-spacing: -0.02em;
+}
+.app-splash-stage {
+  position: relative;
+  width: 220px;
+  height: 230px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+}
+.app-splash-spotlight {
+  position: absolute;
+  inset: 8px;
+  border-radius: 999px;
+  background: radial-gradient(
+    circle,
+    rgba(59, 130, 246, 0.18) 0%,
+    rgba(59, 130, 246, 0.04) 55%,
+    transparent 74%
+  );
+}
+.app-splash-stage.is-gold .app-splash-spotlight {
+  background: radial-gradient(
+    circle,
+    rgba(245, 158, 11, 0.24) 0%,
+    rgba(250, 204, 21, 0.07) 55%,
+    transparent 74%
+  );
+}
+.app-splash-avatar-wrap {
+  position: relative;
+  z-index: 2;
+  transform: scale(1.68);
+  transform-origin: center center;
+  animation: splash-avatar-float 2.4s ease-in-out infinite;
+}
+.app-splash-pedestal {
+  position: absolute;
+  bottom: 14px;
+  width: 132px;
+  height: 18px;
+  border-radius: 999px;
+  background: radial-gradient(
+    ellipse at center,
+    rgba(25, 40, 66, 0.22) 0%,
+    rgba(25, 40, 66, 0.04) 70%,
+    transparent 100%
+  );
+}
+.app-splash-identity {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+}
+.app-splash-gold-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 12px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 800;
+  color: #92400e;
+  background: linear-gradient(135deg, #fef3c7, #fde68a);
+  border: 1px solid #f59e0b;
+  box-shadow: 0 4px 12px rgba(245, 158, 11, 0.22);
+}
+.app-splash-identity h2 {
+  margin: 0;
+  font-size: 24px;
+  font-weight: 800;
+  color: #152542;
+  letter-spacing: -0.02em;
+}
+.app-splash-email {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 500;
+  color: #526b87;
+  word-break: break-all;
+}
+.app-splash-loader {
+  width: 100%;
+  max-width: 280px;
+  display: grid;
+  gap: 10px;
+  margin-top: 4px;
+}
+.app-splash-bar-track {
+  width: 100%;
+  height: 8px;
+  border-radius: 999px;
+  background: #dbe6f5;
+  overflow: hidden;
+  box-shadow: inset 0 1px 2px rgba(15, 23, 42, 0.08);
+}
+.app-splash-bar-fill {
+  height: 100%;
+  width: 0%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #192842 0%, #2563eb 55%, #f59e0b 100%);
+  background-size: 200% 100%;
+  animation:
+    splash-progress 2.85s cubic-bezier(0.22, 0.65, 0.28, 1) forwards,
+    splash-shimmer 1.4s linear infinite;
+}
+.app-splash-hint {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: #64748b;
+}
+
+@keyframes splash-pop-in {
+  from {
+    opacity: 0;
+    transform: translateY(14px) scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+@keyframes splash-avatar-float {
+  0%,
+  100% {
+    transform: scale(1.68) translateY(0);
+  }
+  50% {
+    transform: scale(1.68) translateY(-6px);
+  }
+}
+@keyframes splash-progress {
+  0% {
+    width: 0%;
+  }
+  25% {
+    width: 34%;
+  }
+  65% {
+    width: 78%;
+  }
+  100% {
+    width: 100%;
+  }
+}
+@keyframes splash-shimmer {
+  0% {
+    background-position: 0% 50%;
+  }
+  100% {
+    background-position: 200% 50%;
+  }
+}

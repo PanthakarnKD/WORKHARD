@@ -1,8 +1,8 @@
 {
   "id": "/",
-  "name": "WORKHARD by pasework",
+  "name": "WORKHARD",
   "short_name": "WORKHARD",
-  "description": "Smart Team Office & Task Workspace",
+  "description": "WORKHARD — Smart Team Office & Task Workspace",
   "start_url": "/dashboard?source=pwa",
   "scope": "/",
   "display": "standalone",
