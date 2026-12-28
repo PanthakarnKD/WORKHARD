@@ -24,6 +24,7 @@ export type RoomInvite = {
   toUid: string
   toEmail: string
   toNickname: string
+  acceptedByUid?: string
   status: 'pending' | 'accepted' | 'rejected'
 }
 
@@ -61,6 +62,8 @@ function parseInvite(
     toEmail: raw.toEmail,
     toNickname:
       typeof raw.toNickname === 'string' ? raw.toNickname : raw.toEmail,
+    acceptedByUid:
+      typeof raw.acceptedByUid === 'string' ? raw.acceptedByUid : undefined,
     status,
   }
 }
@@ -73,15 +76,17 @@ export async function sendRoomInvite(input: {
   fromUid: string
   fromEmail: string
   fromNickname: string
-  toUid: string
+  toUid?: string
   toEmail: string
-  toNickname: string
-}) {
+  toNickname?: string
+}): Promise<string> {
   const fromUid = assertSafeId(input.fromUid)
-  const toUid = assertSafeId(input.toUid)
   const roomId = assertSafeId(input.roomId)
+  const cleanEmail = input.toEmail.trim().toLowerCase()
+  const isExternal = !input.toUid
+  const toUid = isExternal ? `ext:${cleanEmail}` : assertSafeId(input.toUid!)
   if (fromUid === toUid) throw new Error('SELF_INVITE')
-  const id = `${roomId}__${toUid}`
+  const id = isExternal ? `${roomId}__${cleanEmail}` : `${roomId}__${toUid}`
   await setDoc(doc(getWorkhardFirestore(), 'workhard_room_invites', id), {
     roomId,
     roomName: input.roomName.trim().slice(0, 80),
@@ -91,35 +96,80 @@ export async function sendRoomInvite(input: {
     fromEmail: input.fromEmail.trim().toLowerCase(),
     fromNickname: input.fromNickname.trim().slice(0, 40) || input.fromEmail,
     toUid,
-    toEmail: input.toEmail.trim().toLowerCase(),
-    toNickname: input.toNickname.trim().slice(0, 40) || input.toEmail,
+    toEmail: cleanEmail,
+    toNickname: (input.toNickname || cleanEmail).trim().slice(0, 40) || cleanEmail,
+    external: isExternal,
     status: 'pending',
     createdAt: serverTimestamp(),
     updatedAt: serverTimestamp(),
   })
+  return id
 }
 
 export function subscribeIncomingRoomInvites(
   uid: string,
   onChange: (invites: RoomInvite[]) => void,
+  email?: string | null,
 ): Unsubscribe {
   const safeUid = assertSafeId(uid)
-  const q = query(
+  const cleanEmail = email?.trim().toLowerCase() || ''
+  let byUid: RoomInvite[] = []
+  let byEmail: RoomInvite[] = []
+
+  const emit = () => {
+    const map = new Map<string, RoomInvite>()
+    for (const inv of byUid) map.set(inv.id, inv)
+    for (const inv of byEmail) map.set(inv.id, inv)
+    onChange(Array.from(map.values()))
+  }
+
+  const qUid = query(
     collection(getWorkhardFirestore(), 'workhard_room_invites'),
     where('toUid', '==', safeUid),
     where('status', '==', 'pending'),
   )
-  return onSnapshot(
-    q,
+  const unsubUid = onSnapshot(
+    qUid,
     (snapshot) => {
-      const list = snapshot.docs.flatMap((d) => {
+      byUid = snapshot.docs.flatMap((d) => {
         const parsed = parseInvite(d.id, d.data())
         return parsed ? [parsed] : []
       })
-      onChange(list)
+      emit()
     },
-    () => onChange([]),
+    () => {
+      byUid = []
+      emit()
+    },
   )
+
+  let unsubEmail: Unsubscribe | null = null
+  if (cleanEmail) {
+    const qEmail = query(
+      collection(getWorkhardFirestore(), 'workhard_room_invites'),
+      where('toEmail', '==', cleanEmail),
+      where('status', '==', 'pending'),
+    )
+    unsubEmail = onSnapshot(
+      qEmail,
+      (snapshot) => {
+        byEmail = snapshot.docs.flatMap((d) => {
+          const parsed = parseInvite(d.id, d.data())
+          return parsed ? [parsed] : []
+        })
+        emit()
+      },
+      () => {
+        byEmail = []
+        emit()
+      },
+    )
+  }
+
+  return () => {
+    unsubUid()
+    unsubEmail?.()
+  }
 }
 
 export function subscribeOutgoingRoomInvites(
@@ -147,12 +197,17 @@ export function subscribeOutgoingRoomInvites(
 export async function respondRoomInvite(
   inviteId: string,
   status: 'accepted' | 'rejected',
+  acceptorUid?: string,
 ) {
+  const payload: Record<string, unknown> = {
+    status,
+    updatedAt: serverTimestamp(),
+  }
+  if (status === 'accepted' && acceptorUid) {
+    payload.acceptedByUid = assertSafeId(acceptorUid)
+  }
   await updateDoc(
     doc(getWorkhardFirestore(), 'workhard_room_invites', inviteId),
-    {
-      status,
-      updatedAt: serverTimestamp(),
-    },
+    payload,
   )
 }

@@ -2,13 +2,16 @@ import { useState } from 'react'
 import {
   CalendarDays,
   CalendarClock,
+  CheckCircle2,
+  Clock3,
+  Eye,
   History,
   MessageSquareText,
   Pencil,
   UserRound,
 } from 'lucide-react'
 import Modal from './Modal'
-import { sceneId } from './roomScene'
+import { sceneId, type ProcessStatus } from './roomScene'
 import {
   changeProcessDue,
   overdueDays,
@@ -38,6 +41,26 @@ export default function RoomProcessCard({
   const [text, setText] = useState('')
   const [date, setDate] = useState('')
   const [error, setError] = useState('')
+  const savedStatus: ProcessStatus =
+    process.status ?? (process.completed ? 'completed' : 'acknowledged')
+  const [pendingStatus, setPendingStatus] = useState<ProcessStatus | null>(null)
+  const draftStatus: ProcessStatus = pendingStatus ?? savedStatus
+
+  const statusMeta = {
+    acknowledged: {
+      label: l('รับทราบงาน', 'Acknowledged'),
+      icon: <Eye size={13} aria-hidden="true" />,
+    },
+    in_progress: {
+      label: l('กำลังดำเนินการ', 'In progress'),
+      icon: <Clock3 size={13} aria-hidden="true" />,
+    },
+    completed: {
+      label: l('งานสำเร็จ', 'Completed'),
+      icon: <CheckCircle2 size={13} aria-hidden="true" />,
+    },
+  } as const
+
   const late = process.completed ? 0 : overdueDays(process.dueDate)
   const postponed = process.deadlineChanges.some((change) =>
     Boolean(change.previous),
@@ -49,13 +72,16 @@ export default function RoomProcessCard({
     setError('')
     setDialog(kind)
   }
-  const toneClass = process.completed
-    ? 'is-done'
-    : late > 0
-      ? 'is-overdue'
-      : postponed
-        ? 'is-postponed'
-        : `is-step-${index % 5}`
+  const toneClass =
+    savedStatus === 'completed' || process.completed
+      ? 'is-done'
+      : late > 0
+        ? 'is-overdue'
+        : savedStatus === 'in_progress'
+          ? 'is-status-progress'
+          : postponed
+            ? 'is-postponed'
+            : `is-step-${index % 5}`
   return (
     <article
       className={
@@ -72,44 +98,52 @@ export default function RoomProcessCard({
           </span>
           <h3>{process.name}</h3>
         </div>
-        <label
-          className={
-            'process-check-pill ' +
-            (process.completed ? 'is-checked ' : '') +
-            (!canToggleCompleted ? 'is-locked' : '')
-          }
-          title={
-            !canToggleCompleted
-              ? l(
-                  'ติ๊กเสร็จแล้วได้เฉพาะงานที่คุณได้รับมอบหมาย',
-                  'Only the assignee or a project manager can mark this complete',
-                )
-              : undefined
-          }
-        >
-          <input
-            type="checkbox"
-            checked={process.completed}
+        <span className={`process-status-current st-${savedStatus}`}>
+          {statusMeta[savedStatus].icon}
+          {statusMeta[savedStatus].label}
+        </span>
+      </div>
+
+      <div
+        className={`process-status-box ${!canToggleCompleted ? 'is-locked' : ''}`}
+        title={
+          !canToggleCompleted
+            ? l(
+                'เปลี่ยนสถานะได้เฉพาะงานที่คุณได้รับมอบหมาย',
+                'Only the assignee or a project manager can update this status',
+              )
+            : undefined
+        }
+      >
+        <div className="process-status-controls">
+          <select
+            className={`process-status-select st-${draftStatus}`}
+            aria-label={l('สถานะงาน', 'Task status')}
+            value={draftStatus}
             disabled={!canToggleCompleted}
-            onChange={(e) =>
-              onChange({ ...process, completed: e.target.checked })
-            }
-          />
-          <span className="process-check-visual" aria-hidden="true">
-            <svg viewBox="0 0 16 16" fill="none">
-              <path
-                d="M3.5 8.4L6.6 11.4L12.6 4.8"
-                stroke="currentColor"
-                strokeWidth="2.2"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              />
-            </svg>
-          </span>
-          <span className="process-check-label">
-            {l('เสร็จแล้ว', 'Completed')}
-          </span>
-        </label>
+            onChange={(e) => setPendingStatus(e.target.value as ProcessStatus)}
+          >
+            <option value="acknowledged">{l('รับทราบงาน', 'Acknowledged')}</option>
+            <option value="in_progress">{l('กำลังดำเนินการ', 'In progress')}</option>
+            <option value="completed">{l('งานสำเร็จ', 'Completed')}</option>
+          </select>
+          <button
+            type="button"
+            className={`process-status-submit st-${draftStatus}`}
+            disabled={!canToggleCompleted}
+            onClick={() => {
+              const next = draftStatus
+              setPendingStatus(null)
+              onChange({
+                ...process,
+                status: next,
+                completed: next === 'completed',
+              })
+            }}
+          >
+            {l('Submit', 'Submit')}
+          </button>
+        </div>
       </div>
 
       <div className="process-assignee-chip">

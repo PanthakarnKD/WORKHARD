@@ -15,15 +15,21 @@ import {
 } from 'lucide-react'
 import { useLocale } from './locale'
 import {
+  demoLimits,
   getRoomDeleteCountdown,
   getRoomInactivityWarning,
   getRoomPeopleLimit,
+  getRoomProcessLimit,
+  getRoomProjectLimit,
+  isRoomPremiumExpired,
   useLocalWorkspace,
+  type DemoPlan,
 } from './localWorkspace'
 import { useAuth } from './authContext'
 import { useEmailProfiles } from './useEmailNicknames'
 import type { OfficeRole, SharedRoomDoc } from './lib/firebase/sharedRooms'
 import type { RoomScene } from './roomScene'
+import Modal from './Modal'
 import RoomInviteModal from './RoomInviteModal'
 import RoomProjects from './RoomProjects'
 import RoomCalendar from './RoomCalendar'
@@ -54,11 +60,14 @@ function RoomInterior({ room }: { room: Room }) {
     touchRoomActivity,
     scheduleRoomDelete,
     cancelRoomDelete,
+    upgradeRoomToPremium,
   } = useLocalWorkspace()
   const { user, configured } = useAuth()
   const [historyOpen, setHistoryOpen] = useState(false)
   const [inviteOpen, setInviteOpen] = useState(false)
   const [rosterOpen, setRosterOpen] = useState(false)
+  const [upgradeOpen, setUpgradeOpen] = useState(false)
+  const [upgradeError, setUpgradeError] = useState('')
   const [sharedMeta, setSharedMeta] = useState<SharedRoomDoc | null>(null)
   const [subProjects, setSubProjects] = useState<RoomScene['projects'] | null>(
     null,
@@ -75,13 +84,29 @@ function RoomInterior({ room }: { room: Room }) {
   const canManageProjects = myRole === 'owner' || myRole === 'manager'
   const canEditRoom = myRole === 'owner'
   const isPremium = room.tier === 'premium'
-  const roomCap = getRoomPeopleLimit(room.tier)
   const members = data.friends.filter((friend) =>
     room.memberIds.includes(friend.id),
   )
-  const { getProfile } = useEmailProfiles(
-    members.flatMap((friend) => (friend.email ? [friend.email] : [])),
-  )
+  const ownerEmailForProfile =
+    sharedMeta && sharedMeta.ownerUid !== user?.uid
+      ? sharedMeta.ownerEmail
+      : ''
+  const { getProfile } = useEmailProfiles([
+    ...members.flatMap((friend) => (friend.email ? [friend.email] : [])),
+    ...(ownerEmailForProfile ? [ownerEmailForProfile] : []),
+  ])
+  const ownerPlan: DemoPlan =
+    !sharedMeta || !user?.uid || sharedMeta.ownerUid === user.uid
+      ? data.plan
+      : getProfile(
+          sharedMeta.ownerEmail,
+          sharedMeta.ownerNickname,
+          sharedMeta.ownerUid,
+        ).plan
+  const isExpiredPremium = isRoomPremiumExpired(room.tier, ownerPlan)
+  const roomCap = getRoomPeopleLimit(room.tier, ownerPlan)
+  const maxProjects = getRoomProjectLimit(room.tier, ownerPlan)
+  const maxProcesses = getRoomProcessLimit(room.tier, ownerPlan)
 
   // Subscribe to shared room metadata (roles) + scalable projects subcollection
   useEffect(() => {
@@ -169,11 +194,13 @@ function RoomInterior({ room }: { room: Room }) {
         <ArrowLeft size={17} />
         {t('rooms')}
       </Link>
-      <header className={`room-hero-card ${isPremium ? 'is-premium' : ''}`}>
+      <header
+        className={`room-hero-card ${isPremium ? (isExpiredPremium ? 'is-expired-premium' : 'is-premium') : ''}`}
+      >
         <div className="room-hero-info">
           <div className="room-hero-badges">
             <span
-              className={`office-tier-badge ${isPremium ? 'is-premium' : 'is-standard'}`}
+              className={`office-tier-badge ${isPremium ? (isExpiredPremium ? 'is-expired-premium' : 'is-premium') : 'is-standard'}`}
             >
               {isPremium ? (
                 <>
@@ -308,6 +335,24 @@ function RoomInterior({ room }: { room: Room }) {
               </div>
             )}
           </div>
+          {canEditRoom && !isPremium && !deleteCountdown && (
+            <button
+              type="button"
+              className="room-history-button"
+              style={{
+                background: 'linear-gradient(135deg, #fef3c7, #fde68a)',
+                borderColor: '#f59e0b',
+                color: '#92400e',
+                fontWeight: 800,
+              }}
+              onClick={() => {
+                setUpgradeError('')
+                setUpgradeOpen(true)
+              }}
+            >
+              <Crown size={16} /> {l('อัปเกรด Premium', 'Upgrade Premium')}
+            </button>
+          )}
           {canManageProjects && (
             <button
               type="button"
@@ -405,6 +450,9 @@ function RoomInterior({ room }: { room: Room }) {
         historyOpen={historyOpen}
         canManage={canManageProjects}
         isOwner={myRole === 'owner'}
+        maxProjects={maxProjects}
+        maxProcesses={maxProcesses}
+        isExpiredPremium={isExpiredPremium}
         currentUserEmail={user?.email ?? ''}
         currentUserUid={user?.uid ?? ''}
         onChange={(projects, changedProject) => {
@@ -453,7 +501,126 @@ function RoomInterior({ room }: { room: Room }) {
         </div>
       )}
       {inviteOpen && (
-        <RoomInviteModal room={room} onClose={() => setInviteOpen(false)} />
+        <RoomInviteModal
+          room={room}
+          ownerPlan={ownerPlan}
+          onClose={() => setInviteOpen(false)}
+        />
+      )}
+      {upgradeOpen && (
+        <Modal
+          title={l('อัปเกรดเป็น Premium Office', 'Upgrade to Premium Office')}
+          onClose={() => setUpgradeOpen(false)}
+        >
+          <div style={{ display: 'grid', gap: 14 }}>
+            <p style={{ margin: 0, color: '#334155', lineHeight: 1.6 }}>
+              {l(
+                `อัปเกรดห้อง "${room.name}" จาก Office เป็น Premium Office เพื่อปลดล็อกโควต้าสูงสุด:`,
+                `Upgrade "${room.name}" from Office to Premium Office to unlock:`,
+              )}
+            </p>
+            <ul
+              style={{
+                margin: 0,
+                paddingLeft: 20,
+                display: 'grid',
+                gap: 6,
+                color: '#1e293b',
+                fontWeight: 600,
+                fontSize: 14,
+              }}
+            >
+              <li>{l('สมาชิกสูงสุด 35 คน (จากเดิม 7 คน)', 'Up to 35 members (was 7)')}</li>
+              <li>{l('โปรเจกต์สูงสุด 30 โปรเจกต์ (จากเดิม 7 โปรเจกต์)', 'Up to 30 projects (was 7)')}</li>
+              <li>{l('ขั้นตอนงานสูงสุด 30 ขั้นตอน/โปรเจกต์ (จากเดิม 7)', 'Up to 30 steps/project (was 7)')}</li>
+            </ul>
+            <div
+              style={{
+                padding: '10px 12px',
+                borderRadius: 12,
+                background: '#fffbeb',
+                border: '1px solid #fcd34d',
+                color: '#92400e',
+                fontSize: 13,
+                fontWeight: 700,
+              }}
+            >
+              {l('โควต้า Premium Office ของคุณ:', 'Your Premium Office quota:')}{' '}
+              {
+                data.rooms.filter(
+                  (r) =>
+                    r.tier === 'premium' &&
+                    !r.deletedAt &&
+                    (!r.ownerUid || !user?.uid || r.ownerUid === user.uid),
+                ).length
+              }{' '}
+              / {demoLimits.gold.premiumRooms} {l('ห้อง', 'rooms')}
+            </div>
+            {data.plan !== 'gold' && (
+              <p className="form-error" role="alert" style={{ margin: 0 }}>
+                {l(
+                  'ต้องเป็นสมาชิก Gold Member ก่อนจึงจะอัปเกรดห้องเป็น Premium Office ได้',
+                  'Gold Member subscription is required to upgrade to Premium Office.',
+                )}
+              </p>
+            )}
+            {upgradeError && (
+              <p className="form-error" role="alert" style={{ margin: 0 }}>
+                {upgradeError}
+              </p>
+            )}
+            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10 }}>
+              <button
+                type="button"
+                className="secondary-button"
+                onClick={() => setUpgradeOpen(false)}
+              >
+                {t('cancel')}
+              </button>
+              <button
+                type="button"
+                className="primary-action"
+                disabled={data.plan !== 'gold'}
+                style={{
+                  background: 'linear-gradient(135deg, #f59e0b, #d97706)',
+                  borderColor: '#d97706',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: 6,
+                }}
+                onClick={() => {
+                  const res = upgradeRoomToPremium(room.id)
+                  if (res.ok) {
+                    setUpgradeOpen(false)
+                    return
+                  }
+                  if (res.reason === 'limit_reached') {
+                    setUpgradeError(
+                      l(
+                        'คุณใช้โควต้า Premium Office ครบ 3 ห้องแล้ว',
+                        'You have already used all 3 Premium Office slots.',
+                      ),
+                    )
+                  } else if (res.reason === 'not_gold') {
+                    setUpgradeError(
+                      l(
+                        'ต้องเป็นสมาชิก Gold Member ก่อนจึงจะอัปเกรดได้',
+                        'Gold Member is required to upgrade.',
+                      ),
+                    )
+                  } else {
+                    setUpgradeError(
+                      l('ไม่สามารถอัปเกรดห้องนี้ได้', 'Could not upgrade this room.'),
+                    )
+                  }
+                }}
+              >
+                <Crown size={15} aria-hidden="true" />
+                {l('ยืนยันอัปเกรดเป็น Premium', 'Confirm Upgrade')}
+              </button>
+            </div>
+          </div>
+        </Modal>
       )}
     </div>
   )

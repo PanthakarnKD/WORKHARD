@@ -437,10 +437,16 @@ test('opens a room and saves projects, updates, deadlines, and history', async (
   ).toBe('2021-01-01')
   expect(screen.queryByRole('button', { name: 'Project complete' })).toBeNull()
   const projectCard = screen.getByText('New Product').closest('article')!
-  const completed = within(projectCard).getAllByRole('checkbox', {
-    name: 'Completed',
+  const statusSelects = within(projectCard).getAllByRole('combobox', {
+    name: 'Task status',
   })
-  completed.forEach((checkbox) => fireEvent.click(checkbox))
+  const submitButtons = within(projectCard).getAllByRole('button', {
+    name: 'Submit',
+  })
+  statusSelects.forEach((select, idx) => {
+    fireEvent.change(select, { target: { value: 'completed' } })
+    fireEvent.click(submitButtons[idx])
+  })
   fireEvent.click(screen.getByRole('button', { name: 'Project complete' }))
   const celebration = screen.getByRole('dialog', { name: 'Project complete' })
   expect(within(celebration).getByText('Somchai')).toBeTruthy()

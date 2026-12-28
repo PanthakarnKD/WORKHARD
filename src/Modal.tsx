@@ -19,7 +19,11 @@ export default function Modal({
   children: ReactNode
 }) {
   const ref = useRef<HTMLDivElement>(null)
+  const onCloseRef = useRef(onClose)
   const { t } = useLocale()
+  useEffect(() => {
+    onCloseRef.current = onClose
+  }, [onClose])
   useEffect(() => {
     const previous = document.activeElement as HTMLElement | null
     const dialog = ref.current
@@ -30,9 +34,9 @@ export default function Modal({
         ) ?? [],
       )
     const inputs = dialog?.querySelector<HTMLElement>('input, textarea')
-    ;(inputs ?? focusable()[0])?.focus()
+    ;(inputs ?? focusable()[0])?.focus({ preventScroll: true })
     const handleKey = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') onClose()
+      if (event.key === 'Escape') onCloseRef.current()
       if (event.key !== 'Tab') return
       const items = focusable()
       if (!items.length) return
@@ -50,9 +54,9 @@ export default function Modal({
     document.addEventListener('keydown', handleKey)
     return () => {
       document.removeEventListener('keydown', handleKey)
-      previous?.focus()
+      previous?.focus({ preventScroll: true })
     }
-  }, [onClose])
+  }, [])
   return createPortal(
     <div
       className="modal-overlay"

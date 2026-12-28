@@ -23,6 +23,7 @@ import {
 } from 'lucide-react'
 import { useAuth } from './authContext'
 import { useLocale } from './locale'
+import Modal from './Modal'
 import {
   ADMIN_UID,
   adjustGoldDays,
@@ -72,6 +73,15 @@ export default function AdminPage() {
   const [goldAmount, setGoldAmount] = useState('')
   const [daysMode, setDaysMode] = useState<'add' | 'subtract'>('add')
   const [daysAmount, setDaysAmount] = useState('30')
+  const [managingUser, setManagingUser] = useState<AdminUserRecord | null>(null)
+  const [manageGoldMode, setManageGoldMode] = useState<
+    'add' | 'subtract' | 'set'
+  >('add')
+  const [manageGoldAmount, setManageGoldAmount] = useState('')
+  const [manageDaysMode, setManageDaysMode] = useState<'add' | 'subtract'>(
+    'add',
+  )
+  const [manageDaysAmount, setManageDaysAmount] = useState('30')
 
   useEffect(() => {
     const timer = window.setInterval(() => setNow(Date.now()), 30000)
@@ -208,6 +218,11 @@ export default function AdminPage() {
       await action()
       setMessage(okText)
       await queryClient.invalidateQueries({ queryKey: ['admin-users'] })
+      if (serverHits && search.trim()) {
+        void searchUsersByEmailServer(search.trim().toLowerCase())
+          .then((hits) => setServerHits(hits))
+          .catch(() => {})
+      }
     } catch {
       setError(
         l(
@@ -923,44 +938,28 @@ export default function AdminPage() {
               )}
 
               <div className="admin-actions">
-                {!isSelf && (
-                  <div className="admin-danger-group">
-                    <button
-                      type="button"
-                      disabled={busy}
-                      className={entry.blocked ? 'btn-unblock' : 'btn-block'}
-                      onClick={() =>
-                        void runAction(
-                          entry.uid,
-                          () => setUserBlocked(entry.uid, !entry.blocked),
-                          entry.blocked
-                            ? l(
-                                `ปลดบล็อก ${entry.email} แล้ว`,
-                                `Unblocked ${entry.email}`,
-                              )
-                            : l(
-                                `บล็อก ${entry.email} แล้ว`,
-                                `Blocked ${entry.email}`,
-                              ),
-                        )
-                      }
-                    >
-                      <Ban size={13} aria-hidden="true" />
-                      {entry.blocked
-                        ? 'Unblock'
-                        : 'Block'}
-                    </button>
-                    <button
-                      type="button"
-                      disabled={busy}
-                      className="btn-delete"
-                      onClick={() => handleDelete(entry)}
-                    >
-                      <Trash2 size={13} aria-hidden="true" />
-                      {l('Delete', 'Delete')}
-                    </button>
-                  </div>
-                )}
+                <button
+                  type="button"
+                  className="primary-action"
+                  disabled={busy}
+                  style={{
+                    padding: '7px 14px',
+                    fontSize: 13,
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: 6,
+                  }}
+                  onClick={() => {
+                    setManagingUser(entry)
+                    setManageGoldMode('add')
+                    setManageGoldAmount('')
+                    setManageDaysMode('add')
+                    setManageDaysAmount('30')
+                  }}
+                >
+                  <SlidersHorizontal size={14} aria-hidden="true" />
+                  {l('จัดการ', 'Manage')}
+                </button>
               </div>
             </article>
           )
@@ -982,6 +981,331 @@ export default function AdminPage() {
         </div>
       )}
         </>
+      )}
+
+      {managingUser && (
+        <Modal
+          title={l('จัดการผู้ใช้งาน', 'Manage User')}
+          wide
+          onClose={() => setManagingUser(null)}
+        >
+          <div style={{ display: 'grid', gap: 18 }}>
+            {/* User Header Summary */}
+            <div
+              style={{
+                display: 'flex',
+                flexWrap: 'wrap',
+                justifyContent: 'space-between',
+                alignItems: 'center',
+                gap: 10,
+                padding: '12px 14px',
+                borderRadius: 14,
+                background: '#f8fafc',
+                border: '1px solid #e2e8f0',
+              }}
+            >
+              <div>
+                <strong style={{ fontSize: 16, color: '#0f172a' }}>
+                  {managingUser.nickname || managingUser.email || managingUser.uid}
+                </strong>
+                <div style={{ fontSize: 13, color: '#475569' }}>
+                  {managingUser.email || '—'}
+                </div>
+              </div>
+              <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                <span className="admin-pill gold-coin-pill">
+                  <Coins size={12} aria-hidden="true" />{' '}
+                  {managingUser.goldCoins.toLocaleString()} Gold
+                </span>
+                <span
+                  className={`admin-pill ${effectivePlan(managingUser, now) === 'gold' ? 'gold' : 'blue'}`}
+                >
+                  {effectivePlan(managingUser, now) === 'gold' ? (
+                    <>
+                      <Crown size={12} aria-hidden="true" /> Gold (
+                      {daysLeft(managingUser.goldExpiresAt)} {l('วัน', 'd')})
+                    </>
+                  ) : (
+                    'Member'
+                  )}
+                </span>
+                {managingUser.blocked && (
+                  <span className="admin-pill red">
+                    <Ban size={12} aria-hidden="true" /> Blocked
+                  </span>
+                )}
+              </div>
+            </div>
+
+            {/* Section 1: Add / Subtract / Set Gold */}
+            <div className="admin-tool-controls" style={{ padding: 14, borderRadius: 14, border: '1px solid #e2e8f0' }}>
+              <strong style={{ display: 'inline-flex', alignItems: 'center', gap: 6, color: '#92400e' }}>
+                <Coins size={16} aria-hidden="true" />
+                {l('เพิ่ม / ลด Gold', 'Add / Subtract Gold')}
+              </strong>
+              <div className="admin-mode-pills">
+                <button
+                  type="button"
+                  aria-pressed={manageGoldMode === 'add'}
+                  className="admin-mode-btn is-add"
+                  onClick={() => setManageGoldMode('add')}
+                >
+                  <Plus size={14} aria-hidden="true" /> {l('เพิ่ม (+)', 'Add (+)')}
+                </button>
+                <button
+                  type="button"
+                  aria-pressed={manageGoldMode === 'subtract'}
+                  className="admin-mode-btn is-subtract"
+                  onClick={() => setManageGoldMode('subtract')}
+                >
+                  <Minus size={14} aria-hidden="true" /> {l('ลด (-)', 'Subtract (-)')}
+                </button>
+                <button
+                  type="button"
+                  aria-pressed={manageGoldMode === 'set'}
+                  className="admin-mode-btn is-set"
+                  onClick={() => setManageGoldMode('set')}
+                >
+                  <SlidersHorizontal size={14} aria-hidden="true" /> {l('ตั้งค่า (=)', 'Set (=)')}
+                </button>
+              </div>
+              <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'center' }}>
+                <input
+                  type="number"
+                  min={0}
+                  max={1000000}
+                  placeholder={l('ระบุจำนวน Gold...', 'Enter Gold amount...')}
+                  value={manageGoldAmount}
+                  onChange={(e) => setManageGoldAmount(e.target.value)}
+                  style={{ flex: 1, minWidth: 160, padding: '9px 12px', borderRadius: 10, border: '1px solid #cbd5e1' }}
+                />
+                <button
+                  type="button"
+                  className="admin-tool-confirm"
+                  disabled={
+                    busyUid === managingUser.uid || !manageGoldAmount.trim()
+                  }
+                  onClick={() => {
+                    const val = Number(manageGoldAmount)
+                    if (!Number.isFinite(val) || val < 0) return
+                    const target = managingUser
+                    void runAction(
+                      target.uid,
+                      async () => {
+                        const nextGold = await adjustUserGold({
+                          uid: target.uid,
+                          targetEmail: target.email,
+                          currentGold: target.goldCoins,
+                          mode: manageGoldMode,
+                          amount: val,
+                        })
+                        setManagingUser({ ...target, goldCoins: nextGold })
+                        setManageGoldAmount('')
+                      },
+                      l(
+                        `ปรับ Gold ให้ ${target.email} เรียบร้อยแล้ว`,
+                        `Updated Gold for ${target.email}`,
+                      ),
+                    )
+                  }}
+                >
+                  <CheckCircle2 size={15} aria-hidden="true" />
+                  {l('ยืนยันปรับ Gold', 'Confirm Gold')}
+                </button>
+              </div>
+            </div>
+
+            {/* Section 2: Add / Subtract Gold Member Days */}
+            <div className="admin-tool-controls" style={{ padding: 14, borderRadius: 14, border: '1px solid #e2e8f0' }}>
+              <strong style={{ display: 'inline-flex', alignItems: 'center', gap: 6, color: '#b45309' }}>
+                <Crown size={16} aria-hidden="true" />
+                {l('เพิ่ม / ลด วัน Gold Member', 'Add / Subtract Gold Member Days')}
+              </strong>
+              <div className="admin-mode-pills">
+                <button
+                  type="button"
+                  aria-pressed={manageDaysMode === 'add'}
+                  className="admin-mode-btn is-add"
+                  onClick={() => setManageDaysMode('add')}
+                >
+                  <Plus size={14} aria-hidden="true" /> {l('เพิ่มวัน (+)', 'Add Days (+)')}
+                </button>
+                <button
+                  type="button"
+                  aria-pressed={manageDaysMode === 'subtract'}
+                  className="admin-mode-btn is-subtract"
+                  onClick={() => setManageDaysMode('subtract')}
+                >
+                  <Minus size={14} aria-hidden="true" /> {l('ลดวัน (-)', 'Subtract Days (-)')}
+                </button>
+              </div>
+              <div className="admin-day-presets">
+                {[7, 30, 60, 90, 365].map((d) => (
+                  <button
+                    key={d}
+                    type="button"
+                    onClick={() => setManageDaysAmount(String(d))}
+                  >
+                    {d === 365 ? l('1 ปี', '1Y') : `${d} ${l('วัน', 'd')}`}
+                  </button>
+                ))}
+              </div>
+              <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'center' }}>
+                <input
+                  type="number"
+                  min={1}
+                  max={3650}
+                  value={manageDaysAmount}
+                  onChange={(e) => setManageDaysAmount(e.target.value)}
+                  style={{ flex: 1, minWidth: 140, padding: '9px 12px', borderRadius: 10, border: '1px solid #cbd5e1' }}
+                />
+                <button
+                  type="button"
+                  className="admin-tool-confirm"
+                  disabled={
+                    busyUid === managingUser.uid ||
+                    !manageDaysAmount.trim() ||
+                    Number(manageDaysAmount) <= 0
+                  }
+                  onClick={() => {
+                    const d = Number(manageDaysAmount)
+                    if (!Number.isFinite(d) || d <= 0) return
+                    const target = managingUser
+                    void runAction(
+                      target.uid,
+                      async () => {
+                        const updated = await adjustGoldDays(
+                          target.uid,
+                          manageDaysMode,
+                          d,
+                          target.goldExpiresAt,
+                          target.email,
+                        )
+                        setManagingUser({
+                          ...target,
+                          plan: updated.plan,
+                          goldExpiresAt: updated.goldExpiresAt,
+                        })
+                        void queryClient.invalidateQueries({
+                          queryKey: [
+                            'user-email-profile',
+                            target.email.trim().toLowerCase(),
+                          ],
+                        })
+                      },
+                      l(
+                        `ปรับวัน Gold Member ให้ ${target.email} เรียบร้อยแล้ว`,
+                        `Updated Gold Member days for ${target.email}`,
+                      ),
+                    )
+                  }}
+                >
+                  <CheckCircle2 size={15} aria-hidden="true" />
+                  {l('ยืนยันปรับวัน Gold', 'Confirm Days')}
+                </button>
+                {effectivePlan(managingUser, now) === 'gold' && (
+                  <button
+                    type="button"
+                    className="btn-neutral"
+                    disabled={busyUid === managingUser.uid}
+                    onClick={() => {
+                      const target = managingUser
+                      void runAction(
+                        target.uid,
+                        async () => {
+                          await revokeGold(target.uid, target.email)
+                          setManagingUser({
+                            ...target,
+                            plan: 'member',
+                            goldExpiresAt: null,
+                          })
+                          void queryClient.invalidateQueries({
+                            queryKey: [
+                              'user-email-profile',
+                              target.email.trim().toLowerCase(),
+                            ],
+                          })
+                        },
+                        l(
+                          `ยกเลิก Gold Member ของ ${target.email} แล้ว`,
+                          `Revoked Gold Member for ${target.email}`,
+                        ),
+                      )
+                    }}
+                  >
+                    {l('ยกเลิก Gold', 'Revoke Gold')}
+                  </button>
+                )}
+              </div>
+            </div>
+
+            {/* Section 3: Block / Unblock & Delete */}
+            {managingUser.uid !== ADMIN_UID && (
+              <div
+                style={{
+                  display: 'flex',
+                  justifyContent: 'space-between',
+                  alignItems: 'center',
+                  flexWrap: 'wrap',
+                  gap: 10,
+                  padding: '12px 14px',
+                  borderRadius: 14,
+                  background: '#fef2f2',
+                  border: '1px solid #fecaca',
+                }}
+              >
+                <strong style={{ color: '#991b1b', fontSize: 13.5 }}>
+                  {l('จัดการสิทธิ์และลบบัญชี', 'Account Restrictions & Delete')}
+                </strong>
+                <div className="admin-danger-group">
+                  <button
+                    type="button"
+                    disabled={busyUid === managingUser.uid}
+                    className={
+                      managingUser.blocked ? 'btn-unblock' : 'btn-block'
+                    }
+                    onClick={() => {
+                      const target = managingUser
+                      const nextBlocked = !target.blocked
+                      void runAction(
+                        target.uid,
+                        async () => {
+                          await setUserBlocked(target.uid, nextBlocked)
+                          setManagingUser({ ...target, blocked: nextBlocked })
+                        },
+                        nextBlocked
+                          ? l(
+                              `บล็อก ${target.email} แล้ว`,
+                              `Blocked ${target.email}`,
+                            )
+                          : l(
+                              `ปลดบล็อก ${target.email} แล้ว`,
+                              `Unblocked ${target.email}`,
+                            ),
+                      )
+                    }}
+                  >
+                    <Ban size={13} aria-hidden="true" />
+                    {managingUser.blocked ? 'Unblock' : 'Block'}
+                  </button>
+                  <button
+                    type="button"
+                    disabled={busyUid === managingUser.uid}
+                    className="btn-delete"
+                    onClick={() => {
+                      const target = managingUser
+                      setManagingUser(null)
+                      handleDelete(target)
+                    }}
+                  >
+                    <Trash2 size={13} aria-hidden="true" />
+                    Delete
+                  </button>
+                </div>
+              </div>
+            )}
+          </div>
+        </Modal>
       )}
     </div>
   )

@@ -24,6 +24,13 @@ const roleSchema = z.object({
   name: z.string(),
   responsibilities: z.array(z.enum(responsibilities)),
 })
+export const processStatusSchema = z.enum([
+  'acknowledged',
+  'in_progress',
+  'completed',
+])
+export type ProcessStatus = z.infer<typeof processStatusSchema>
+
 const projectProcessSchema = z.object({
   id: z.string(),
   name: z.string(),
@@ -31,6 +38,7 @@ const projectProcessSchema = z.object({
   assigneeName: z.string(),
   assigneeEmail: z.string().default(''),
   completed: z.boolean(),
+  status: processStatusSchema.optional(),
   dueDate: z.string().default(''),
   originalDue: z.string().default(''),
   deadlineChanges: z

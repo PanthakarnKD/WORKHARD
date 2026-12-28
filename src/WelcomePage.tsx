@@ -76,10 +76,28 @@ export default function WelcomePage() {
   const [selecting, setSelecting] = useState(false)
   const [chosenPlan, setChosenPlan] = useState<DemoPlan | null>(null)
   const [gender, setGender] = useState<CharacterGender>(data.gender)
+  const [inviteBanner] = useState<{ room: string; email: string } | null>(() => {
+    if (typeof window === 'undefined') return null
+    const params = new URLSearchParams(window.location.search)
+    const inv = params.get('invite')
+    const room = params.get('room') || ''
+    const invEmail = params.get('email') || ''
+    if (inv || room) {
+      try {
+        sessionStorage.setItem('workhard-pending-invite', inv || room)
+      } catch {
+        // ignore
+      }
+      return { room, email: invEmail }
+    }
+    return null
+  })
   const [recentAccounts, setRecentAccounts] = useState<RecentAccount[]>(() =>
     loadRecentAccounts(),
   )
-  const [email, setEmail] = useState(() => loadRecentAccounts()[0]?.email ?? '')
+  const [email, setEmail] = useState(
+    () => inviteBanner?.email || loadRecentAccounts()[0]?.email || '',
+  )
   const [password, setPassword] = useState('')
   const [nickname, setNickname] = useState('')
   const passwordInputRef = useRef<HTMLInputElement>(null)
@@ -88,12 +106,29 @@ export default function WelcomePage() {
   const [verifyNotice, setVerifyNotice] = useState('')
   const [cooldown, setCooldown] = useState(0)
   const [exiting, setExiting] = useState(false)
+  const [enteringFromLogout, setEnteringFromLogout] = useState(() => {
+    try {
+      if (sessionStorage.getItem('workhard-welcome-enter-anim') === '1') {
+        sessionStorage.removeItem('workhard-welcome-enter-anim')
+        return true
+      }
+    } catch {
+      // ignore storage errors
+    }
+    return false
+  })
   const [resetOpen, setResetOpen] = useState(false)
   const [resetEmail, setResetEmail] = useState('')
   const [resetMessage, setResetMessage] = useState('')
   const [resetError, setResetError] = useState('')
   const [resetBusy, setResetBusy] = useState(false)
   const exitingRef = useRef(false)
+
+  useEffect(() => {
+    if (!enteringFromLogout) return
+    const timer = window.setTimeout(() => setEnteringFromLogout(false), 680)
+    return () => window.clearTimeout(timer)
+  }, [enteringFromLogout])
 
   useEffect(() => {
     if (cooldown <= 0) return
@@ -112,7 +147,15 @@ export default function WelcomePage() {
     }
     setExiting(true)
     window.setTimeout(() => {
-      navigate('/dashboard', { replace: true })
+      let target = '/dashboard'
+      try {
+        if (sessionStorage.getItem('workhard-pending-invite')) {
+          target = '/rooms?invites=1'
+        }
+      } catch {
+        // ignore
+      }
+      navigate(target, { replace: true })
     }, 420)
   }, [navigate])
 
@@ -301,6 +344,22 @@ export default function WelcomePage() {
             </span>
             <h2>{t(isRegFace ? 'register' : 'login')}</h2>
           </div>
+          {inviteBanner && !isHidden && (
+            <p
+              className="auth-notice"
+              role="status"
+              style={{
+                background: '#ecfdf5',
+                borderColor: '#6ee7b7',
+                color: '#065f46',
+              }}
+            >
+              {l(
+                `คุณได้รับเชิญเข้าร่วมห้อง "${inviteBanner.room || 'Office'}"! เข้าสู่ระบบด้วย Google หรือลงทะเบียนเพื่อเข้าห้องได้ทันที`,
+                `You're invited to "${inviteBanner.room || 'Office'}"! Sign in with Google or register to join immediately.`,
+              )}
+            </p>
+          )}
           {user && !isHidden && (
             <p className="auth-notice" role="status">
               {t('authSignedInAs')}: {user.displayName || user.email}{' '}
@@ -481,7 +540,9 @@ export default function WelcomePage() {
   }
 
   return (
-    <div className={`welcome-screen ${exiting ? 'is-exiting' : ''}`}>
+    <div
+      className={`welcome-screen ${exiting ? 'is-exiting' : ''} ${enteringFromLogout ? 'is-entering-from-logout' : ''}`}
+    >
       <header className="welcome-header">
         <div className="brand">
           <span className="brand-mark" aria-hidden="true">

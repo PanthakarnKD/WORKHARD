@@ -2,6 +2,8 @@ import { useEffect, useState } from 'react'
 import {
   CheckCircle2,
   Clock,
+  Copy,
+  ExternalLink,
   Mail,
   Send,
   UserCheck,
@@ -11,7 +13,12 @@ import {
 } from 'lucide-react'
 import Modal from './Modal'
 import { useLocale } from './locale'
-import { getRoomPeopleLimit, useLocalWorkspace } from './localWorkspace'
+import {
+  getRoomPeopleLimit,
+  isRoomPremiumExpired,
+  useLocalWorkspace,
+  type DemoPlan,
+} from './localWorkspace'
 import { useAuth } from './authContext'
 import { useEmailProfiles } from './useEmailNicknames'
 import { checkActionRateLimit, sanitizeEmailInput } from './lib/security'
@@ -21,9 +28,11 @@ type Room = ReturnType<typeof useLocalWorkspace>['data']['rooms'][number]
 
 export default function RoomInviteModal({
   room,
+  ownerPlan,
   onClose,
 }: {
   room: Room
+  ownerPlan?: DemoPlan
   onClose: () => void
 }) {
   const { locale } = useLocale()
@@ -37,9 +46,17 @@ export default function RoomInviteModal({
     type: 'success' | 'error'
     text: string
   } | null>(null)
+  const [externalInvite, setExternalInvite] = useState<{
+    email: string
+    url: string
+    emailSent: boolean
+  } | null>(null)
+  const [copiedLink, setCopiedLink] = useState(false)
   const [outgoing, setOutgoing] = useState<RoomInvite[]>([])
 
-  const cap = getRoomPeopleLimit(room.tier)
+  const effectiveOwnerPlan = ownerPlan ?? data.plan
+  const isExpiredPremium = isRoomPremiumExpired(room.tier, effectiveOwnerPlan)
+  const cap = getRoomPeopleLimit(room.tier, effectiveOwnerPlan)
   const totalPeople = room.memberIds.length + 1
   const isFull = totalPeople >= cap
   const { getProfile } = useEmailProfiles(
@@ -102,36 +119,38 @@ export default function RoomInviteModal({
     if (isFull) {
       setFeedback({
         type: 'error',
-        text: l(
-          `ห้องเต็มแล้ว (${cap} คน)`,
-          `Office capacity reached (${cap} people)`,
-        ),
+        text: isExpiredPremium
+          ? l(
+              'ตอนนี้ Gold Member คุณหมดอายุ จึงไม่สามารถเชิญคนเกิน 7 คนได้',
+              'Your Gold Member has expired. You cannot invite more than 7 people.',
+            )
+          : l(
+              `ห้องเต็มแล้ว (${cap} คน)`,
+              `Office capacity reached (${cap} people)`,
+            ),
       })
       return
     }
 
     if (fromFriendList) setInvitingEmail(clean)
     else setSending(true)
+    setExternalInvite(null)
+    setCopiedLink(false)
 
     try {
       const [
         { lookupUserByEmail },
         { sendRoomInvite },
         { publishSharedRoom },
+        { getCurrentIdToken },
       ] = await Promise.all([
         import('./lib/firebase/userDirectory'),
         import('./lib/firebase/roomInvites'),
         import('./lib/firebase/sharedRooms'),
+        import('./lib/firebase/auth'),
       ])
       const found = await lookupUserByEmail(clean)
-      if (!found) {
-        setFeedback({
-          type: 'error',
-          text: l('ไม่พบอีเมลนี้ในระบบ', 'Email not found'),
-        })
-        return
-      }
-      if (room.memberIds.includes(found.uid)) {
+      if (found && room.memberIds.includes(found.uid)) {
         setFeedback({
           type: 'error',
           text: l('ผู้ใช้นี้อยู่ในห้องแล้ว', 'User is already in this Office'),
@@ -145,6 +164,7 @@ export default function RoomInviteModal({
           email: f.email || '',
           nickname: f.nickname,
         }))
+      const hostName = data.nickname || user.displayName || user.email || 'Host'
       await publishSharedRoom({
         id: room.id,
         name: room.name,
@@ -152,27 +172,73 @@ export default function RoomInviteModal({
         tier: room.tier === 'premium' ? 'premium' : 'office',
         ownerUid: user.uid,
         ownerEmail: user.email || '',
-        ownerNickname: data.nickname || user.displayName || user.email || 'Host',
+        ownerNickname: hostName,
         extraMembers,
         scene: room.scene,
       })
-      await sendRoomInvite({
+      const inviteId = await sendRoomInvite({
         roomId: room.id,
         roomName: room.name,
         roomDescription: room.description,
         roomTier: room.tier === 'premium' ? 'premium' : 'office',
         fromUid: user.uid,
         fromEmail: user.email || '',
-        fromNickname: data.nickname || user.displayName || user.email || 'Host',
-        toUid: found.uid,
-        toEmail: found.email,
-        toNickname: found.nickname || found.email,
+        fromNickname: hostName,
+        toUid: found?.uid,
+        toEmail: found ? found.email : clean,
+        toNickname: found ? found.nickname || found.email : clean,
       })
       if (!fromFriendList) setEmailInput('')
-      setFeedback({
-        type: 'success',
-        text: l('เชิญสำเร็จ', 'Invitation sent!'),
-      })
+      if (found) {
+        setFeedback({
+          type: 'success',
+          text: l('เชิญสำเร็จ', 'Invitation sent!'),
+        })
+      } else {
+        const origin =
+          typeof window !== 'undefined'
+            ? window.location.origin
+            : 'https://workhard-eta.vercel.app'
+        const inviteUrl = `${origin}/welcome?invite=${encodeURIComponent(inviteId)}&room=${encodeURIComponent(room.name)}&email=${encodeURIComponent(clean)}`
+        let emailSent = false
+        try {
+          const token = await getCurrentIdToken()
+          if (token) {
+            const resp = await fetch('/api/send-invite-email', {
+              method: 'POST',
+              headers: {
+                'Content-Type': 'application/json',
+                Authorization: `Bearer ${token}`,
+              },
+              body: JSON.stringify({
+                toEmail: clean,
+                roomName: room.name,
+                fromName: hostName,
+                inviteUrl,
+              }),
+            })
+            if (resp.ok) {
+              const json = (await resp.json()) as { emailSent?: boolean }
+              emailSent = Boolean(json.emailSent)
+            }
+          }
+        } catch {
+          // Fallback to shareable link & mailto
+        }
+        setExternalInvite({ email: clean, url: inviteUrl, emailSent })
+        setFeedback({
+          type: 'success',
+          text: emailSent
+            ? l(
+                `ส่งอีเมลเชิญไปยัง ${clean} เรียบร้อยแล้ว! เมื่อเขากดลิงก์และเข้าสู่ระบบจะมีคำเชิญเข้าห้องขึ้นทันที`,
+                `Invite email sent to ${clean}! They can join right after signing in.`,
+              )
+            : l(
+                `สร้างคำเชิญสำหรับ ${clean} เรียบร้อยแล้ว! ส่งลิงก์หรือกดส่งอีเมลด้านล่างเพื่อให้เขาคลิกเข้าห้องได้ทันที`,
+                `Invite created for ${clean}! Share the link or send via email below.`,
+              ),
+        })
+      }
     } catch {
       setFeedback({
         type: 'error',
@@ -197,6 +263,18 @@ export default function RoomInviteModal({
           </strong>
         </div>
 
+        {isExpiredPremium && isFull && (
+          <div className="invite-feedback is-error" role="alert">
+            <AlertCircle size={16} aria-hidden="true" />
+            <span>
+              {l(
+                'ตอนนี้ Gold Member คุณหมดอายุ จึงไม่สามารถเชิญคนเกิน 7 คนได้',
+                'Your Gold Member has expired. You cannot invite more than 7 people.',
+              )}
+            </span>
+          </div>
+        )}
+
         {/* Invite by Email */}
         <form
           className="invite-email-form"
@@ -214,7 +292,10 @@ export default function RoomInviteModal({
                 setEmailInput(e.target.value)
                 if (feedback) setFeedback(null)
               }}
-              placeholder={l('กรอก Email เพื่อเชิญ...', 'Enter email to invite...')}
+              placeholder={l(
+                'กรอก Email เพื่อเชิญ (เชิญคนนอกได้ด้วย)...',
+                'Enter email to invite (including non-members)...',
+              )}
               aria-label="Email"
               disabled={sending || isFull}
             />
@@ -240,6 +321,65 @@ export default function RoomInviteModal({
               <AlertCircle size={16} aria-hidden="true" />
             )}
             <span>{feedback.text}</span>
+          </div>
+        )}
+
+        {externalInvite && (
+          <div
+            style={{
+              display: 'grid',
+              gap: 8,
+              padding: 12,
+              borderRadius: 12,
+              background: '#f0f9ff',
+              border: '1px solid #bae6fd',
+            }}
+          >
+            <small style={{ color: '#0369a1', fontWeight: 700 }}>
+              {l(
+                'ลิงก์เชิญด่วน (กดเข้าด้วย Google หรือสมัครแล้วจะเห็นคำเชิญเข้าห้องทันที):',
+                'Direct join link (sign in with Google or register to join immediately):',
+              )}
+            </small>
+            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+              <button
+                type="button"
+                className="secondary-button"
+                style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}
+                onClick={() => {
+                  void navigator.clipboard?.writeText(externalInvite.url)
+                  setCopiedLink(true)
+                }}
+              >
+                <Copy size={14} aria-hidden="true" />
+                {copiedLink
+                  ? l('คัดลอกลิงก์แล้ว', 'Link copied!')
+                  : l('คัดลอกลิงก์เชิญ', 'Copy invite link')}
+              </button>
+              <a
+                className="secondary-button"
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: 6,
+                  textDecoration: 'none',
+                }}
+                href={`mailto:${encodeURIComponent(externalInvite.email)}?subject=${encodeURIComponent(
+                  l(
+                    `เชิญเข้าร่วมห้องทำงาน "${room.name}" บน WORKHARD`,
+                    `Invitation to join "${room.name}" on WORKHARD`,
+                  ),
+                )}&body=${encodeURIComponent(
+                  l(
+                    `สวัสดีครับ/ค่ะ\n\nคุณได้รับเชิญให้เข้าร่วมห้องทำงาน "${room.name}" บน WORKHARD\nคลิกลิงก์ด้านล่างเพื่อเข้าสู่ระบบด้วย Google หรือลงทะเบียนแล้วเข้าห้องได้ทันที:\n\n${externalInvite.url}`,
+                    `Hi,\n\nYou have been invited to join the Office "${room.name}" on WORKHARD.\nClick the link below to sign in with Google or register and join right away:\n\n${externalInvite.url}`,
+                  ),
+                )}`}
+              >
+                <ExternalLink size={14} aria-hidden="true" />
+                {l('ส่งผ่านแอปอีเมล', 'Open Email App')}
+              </a>
+            </div>
           </div>
         )}
 

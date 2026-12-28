@@ -324,3 +324,11 @@ export function subscribeMySharedRooms(
     () => {},
   )
 }
+
+export async function upgradeSharedRoomTier(roomId: string) {
+  const safeRoomId = assertSafeId(roomId)
+  await updateDoc(doc(getWorkhardFirestore(), 'workhard_rooms', safeRoomId), {
+    tier: 'premium',
+    updatedAt: serverTimestamp(),
+  })
+}

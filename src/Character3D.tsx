@@ -325,21 +325,85 @@ function Character3DInner({
 
           {/* 3D Layered Hair Cap (Protrudes +4px outside head like Minecraft Bedrock 3D layer) */}
           <VoxelBox w={50} h={13} d={50} y={-98} front={hair.main} back={hair.main} side={hair.side} top={hair.light} />
-          {/* 3D Hair Back Plate */}
+          {/* 3D Hair Back Plate (Female defaults to long flowing hair; Male stays short) */}
           <VoxelBox
             w={50}
-            h={hairStyle === 'long' || (gender === 'female' && hairStyle === 'short') ? 68 : hairStyle === 'bob' ? 46 : 36}
+            h={
+              hairStyle === 'long' || (gender === 'female' && hairStyle === 'short')
+                ? 76
+                : hairStyle === 'bob'
+                  ? 46
+                  : 34
+            }
             d={8}
-            y={hairStyle === 'long' || (gender === 'female' && hairStyle === 'short') ? -58 : hairStyle === 'bob' ? -69 : -74}
+            y={
+              hairStyle === 'long' || (gender === 'female' && hairStyle === 'short')
+                ? -54
+                : hairStyle === 'bob'
+                  ? -69
+                  : -75
+            }
             z={-23}
             front={hair.main}
             back={hair.main}
             side={hair.side}
             top={hair.light}
           />
-          {/* 3D Sideburns / Hair Side Flaps */}
-          <VoxelBox w={6} h={22} d={24} x={-24} y={-86} z={-8} front={hair.main} side={hair.side} top={hair.light} />
-          <VoxelBox w={6} h={22} d={24} x={24} y={-86} z={-8} front={hair.main} side={hair.side} top={hair.light} />
+          {/* 3D Sideburns / Hair Side Flaps (Long front locks for Female) */}
+          <VoxelBox
+            w={6}
+            h={
+              hairStyle === 'long' || (gender === 'female' && hairStyle === 'short')
+                ? 50
+                : 20
+            }
+            d={
+              hairStyle === 'long' || (gender === 'female' && hairStyle === 'short')
+                ? 14
+                : 24
+            }
+            x={-24}
+            y={
+              hairStyle === 'long' || (gender === 'female' && hairStyle === 'short')
+                ? -72
+                : -86
+            }
+            z={
+              hairStyle === 'long' || (gender === 'female' && hairStyle === 'short')
+                ? 2
+                : -8
+            }
+            front={hair.main}
+            side={hair.side}
+            top={hair.light}
+          />
+          <VoxelBox
+            w={6}
+            h={
+              hairStyle === 'long' || (gender === 'female' && hairStyle === 'short')
+                ? 50
+                : 20
+            }
+            d={
+              hairStyle === 'long' || (gender === 'female' && hairStyle === 'short')
+                ? 14
+                : 24
+            }
+            x={24}
+            y={
+              hairStyle === 'long' || (gender === 'female' && hairStyle === 'short')
+                ? -72
+                : -86
+            }
+            z={
+              hairStyle === 'long' || (gender === 'female' && hairStyle === 'short')
+                ? 2
+                : -8
+            }
+            front={hair.main}
+            side={hair.side}
+            top={hair.light}
+          />
           {/* 3D Bangs Blocks */}
           <VoxelBox w={14} h={8} d={6} x={-15} y={-91} z={23} front={hair.main} side={hair.side} top={hair.light} />
           <VoxelBox w={16} h={6} d={6} x={14} y={-92} z={23} front={hair.main} side={hair.side} top={hair.light} />
@@ -493,11 +557,11 @@ function Character3DInner({
             </>
           )}
 
-          {/* Inner Torso / Undershirt */}
+          {/* Inner Torso / Undershirt (Slightly slimmer waist for Female) */}
           <VoxelBox
-            w={40}
+            w={gender === 'female' ? 36 : 40}
             h={48}
-            d={22}
+            d={gender === 'female' ? 20 : 22}
             y={-18}
             front={isLayeredJacket ? '#f8f4ec' : top.color}
             back={top.color}
@@ -505,21 +569,29 @@ function Character3DInner({
             top={top.color}
           />
 
-          {/* 3D OUTER GARMENT SHELL (Real protruding panels like the reference jacket!) */}
+          {/* 3D OUTER GARMENT SHELL (Real protruding panels + Female bust contouring) */}
           {isLayeredJacket ? (
             <>
               {/* Left & Right Open-Front 3D Jacket Panels */}
-              <VoxelBox w={14} h={50} d={28} x={-16} y={-18} front={top.color} back={top.color} side={top.side} top={top.color} />
-              <VoxelBox w={14} h={50} d={28} x={16} y={-18} front={top.color} back={top.color} side={top.side} top={top.color} />
+              <VoxelBox w={gender === 'female' ? 13 : 14} h={50} d={28} x={gender === 'female' ? -14 : -16} y={-18} front={top.color} back={top.color} side={top.side} top={top.color} />
+              <VoxelBox w={gender === 'female' ? 13 : 14} h={50} d={28} x={gender === 'female' ? 14 : 16} y={-18} front={top.color} back={top.color} side={top.side} top={top.color} />
               {/* Back Jacket Shell */}
-              <VoxelBox w={46} h={50} d={6} y={-18} z={-12} front={top.color} back={top.color} side={top.side} top={top.color} />
+              <VoxelBox w={gender === 'female' ? 42 : 46} h={50} d={6} y={-18} z={-12} front={top.color} back={top.color} side={top.side} top={top.color} />
+              {/* Female Sculpted Bust Fitted with Jacket & Inner Top */}
+              {gender === 'female' && (
+                <>
+                  <VoxelBox w={14} h={13} d={11} x={-9} y={-27} z={13} rx={-12} front={top.color} side={top.side} top={top.color} bottom={top.side} />
+                  <VoxelBox w={14} h={13} d={11} x={9} y={-27} z={13} rx={-12} front={top.color} side={top.side} top={top.color} bottom={top.side} />
+                  <VoxelBox w={8} h={11} d={7} x={0} y={-27} z={12} rx={-10} front="#f8f4ec" side="#e2e8f0" top="#ffffff" />
+                </>
+              )}
               {/* Raised 3D Collar */}
-              <VoxelBox w={44} h={8} d={8} y={-44} z={-10} front={top.side} side={top.side} top={top.accent} />
-              <VoxelBox w={10} h={10} d={10} x={-15} y={-42} z={8} front={top.color} side={top.side} top={top.accent} />
-              <VoxelBox w={10} h={10} d={10} x={15} y={-42} z={8} front={top.color} side={top.side} top={top.accent} />
+              <VoxelBox w={gender === 'female' ? 40 : 44} h={8} d={8} y={-44} z={-10} front={top.side} side={top.side} top={top.accent} />
+              <VoxelBox w={10} h={10} d={10} x={-14} y={-42} z={8} front={top.color} side={top.side} top={top.accent} />
+              <VoxelBox w={10} h={10} d={10} x={14} y={-42} z={8} front={top.color} side={top.side} top={top.accent} />
               {/* Jacket Hem Pockets / Emblem */}
-              <VoxelBox w={10} h={9} d={5} x={-16} y={-6} z={14} front={top.side} side={top.side} top={top.accent} />
-              <VoxelBox w={10} h={9} d={5} x={16} y={-6} z={14} front={top.side} side={top.side} top={top.accent} />
+              <VoxelBox w={10} h={9} d={5} x={-15} y={-6} z={14} front={top.side} side={top.side} top={top.accent} />
+              <VoxelBox w={10} h={9} d={5} x={15} y={-6} z={14} front={top.side} side={top.side} top={top.accent} />
               {(top.detail === 'badge' || top.detail === 'lapel') && (
                 <>
                   {/* 3D Shoulder Pauldrons for Legendary / Mythic */}
@@ -530,15 +602,22 @@ function Character3DInner({
             </>
           ) : (
             <>
-              {/* 3D T-Shirt / Polo / Sweater Outer Shell */}
-              <VoxelBox w={44} h={48} d={26} y={-18} front={top.color} back={top.color} side={top.side} top={top.color} />
+              {/* 3D T-Shirt / Crop Top / Polo / Sweater Outer Shell */}
+              <VoxelBox w={gender === 'female' ? 40 : 44} h={48} d={gender === 'female' ? 24 : 26} y={-18} front={top.color} back={top.color} side={top.side} top={top.color} />
+              {/* Female Sculpted Bust Wrapped in Equipped Top */}
+              {gender === 'female' && (
+                <>
+                  <VoxelBox w={16} h={14} d={12} x={-9} y={-27} z={13} rx={-12} front={top.color} side={top.side} top={top.color} bottom={top.side} />
+                  <VoxelBox w={16} h={14} d={12} x={9} y={-27} z={13} rx={-12} front={top.color} side={top.side} top={top.color} bottom={top.side} />
+                </>
+              )}
               {top.detail === 'collar' && (
                 <VoxelBox w={24} h={7} d={28} y={-41} front={top.accent} side={top.accent} top={top.accent} />
               )}
               {top.detail === 'stripe' && (
                 <>
-                  <VoxelBox w={46} h={5} d={28} y={-28} front={top.accent} side={top.accent} />
-                  <VoxelBox w={46} h={5} d={28} y={-14} front={top.accent} side={top.accent} />
+                  <VoxelBox w={gender === 'female' ? 42 : 46} h={5} d={gender === 'female' ? 26 : 28} y={-28} front={top.accent} side={top.accent} />
+                  <VoxelBox w={gender === 'female' ? 42 : 46} h={5} d={gender === 'female' ? 26 : 28} y={-14} front={top.accent} side={top.accent} />
                 </>
               )}
             </>
@@ -634,9 +713,18 @@ function Character3DInner({
             />
           )}
 
-          {/* ==================== 7. 3D BELT + LAYERED PANTS / SKIRT ==================== */}
-          <VoxelBox w={45} h={7} d={27} y={7} front="#1e293b" side="#0f172a" />
-          <VoxelBox w={11} h={8} d={5} y={7} z={15} front={bottom.accent} side={bottom.side} />
+          {/* ==================== 7. 3D BELT + LAYERED PANTS / SKIRT + FEMALE HIP/GLUTE CONTOUR ==================== */}
+          <VoxelBox w={gender === 'female' ? 42 : 45} h={7} d={gender === 'female' ? 25 : 27} y={7} front="#1e293b" side="#0f172a" />
+          <VoxelBox w={11} h={8} d={5} y={7} z={gender === 'female' ? 14 : 15} front={bottom.accent} side={bottom.side} />
+
+          {/* Female Sculpted Hips & Glutes Fitted with Equipped Bottom */}
+          {gender === 'female' && (
+            <>
+              <VoxelBox w={46} h={13} d={28} y={14} z={-2} front={bottom.color} back={bottom.color} side={bottom.side} top={bottom.color} />
+              <VoxelBox w={18} h={14} d={11} x={-10} y={15} z={-14} rx={10} front={bottom.color} back={bottom.color} side={bottom.side} top={bottom.color} bottom={bottom.side} />
+              <VoxelBox w={18} h={14} d={11} x={10} y={15} z={-14} rx={10} front={bottom.color} back={bottom.color} side={bottom.side} top={bottom.color} bottom={bottom.side} />
+            </>
+          )}
 
           {/* Base Inner Legs */}
           <VoxelBox w={16} h={38} d={18} x={-11} y={28} front={skin.main} side={skin.side} />

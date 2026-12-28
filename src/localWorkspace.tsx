@@ -46,11 +46,52 @@ export type DemoPlan = z.infer<typeof planSchema>
 export const roomTierSchema = z.enum(['office', 'premium'])
 export type RoomTier = z.infer<typeof roomTierSchema>
 export const demoLimits = {
-  member: { rooms: 3, officeRooms: 3, premiumRooms: 0, people: 7 },
-  gold: { rooms: 10, officeRooms: 7, premiumRooms: 3, people: 35 },
+  member: {
+    rooms: 3,
+    officeRooms: 3,
+    premiumRooms: 0,
+    people: 7,
+    projects: 7,
+    processes: 7,
+  },
+  gold: {
+    rooms: 10,
+    officeRooms: 7,
+    premiumRooms: 3,
+    people: 35,
+    projects: 30,
+    processes: 30,
+  },
 } as const
-export function getRoomPeopleLimit(tier?: RoomTier) {
-  return tier === 'premium' ? 35 : 7
+export function isRoomPremiumActive(
+  tier?: RoomTier,
+  ownerPlan: DemoPlan = 'gold',
+) {
+  return tier === 'premium' && ownerPlan === 'gold'
+}
+export function isRoomPremiumExpired(
+  tier?: RoomTier,
+  ownerPlan: DemoPlan = 'gold',
+) {
+  return tier === 'premium' && ownerPlan !== 'gold'
+}
+export function getRoomPeopleLimit(
+  tier?: RoomTier,
+  ownerPlan: DemoPlan = 'gold',
+) {
+  return isRoomPremiumActive(tier, ownerPlan) ? 35 : 7
+}
+export function getRoomProjectLimit(
+  tier?: RoomTier,
+  ownerPlan: DemoPlan = 'gold',
+) {
+  return isRoomPremiumActive(tier, ownerPlan) ? 30 : 7
+}
+export function getRoomProcessLimit(
+  tier?: RoomTier,
+  ownerPlan: DemoPlan = 'gold',
+) {
+  return isRoomPremiumActive(tier, ownerPlan) ? 30 : 7
 }
 const INACTIVE_WARN_DAYS = 30
 const INACTIVE_DELETE_DAYS = 35
@@ -95,6 +136,7 @@ const roomSchema = z.object({
   name: z.string(),
   description: z.string(),
   tier: roomTierSchema.optional(),
+  ownerUid: z.string().optional(),
   createdAt: z.string(),
   lastActivityAt: z.string().optional(),
   deletedAt: z.number().nullable().optional(),
@@ -126,6 +168,7 @@ const workspaceSchema = z.object({
   nicknameChangedAt: z.number().nullable().default(null),
   position: z.string().default(''),
   positionChangedAt: z.number().nullable().default(null),
+  profileSetupDone: z.boolean().default(false),
   ownedItems: z.array(z.string()).default([]),
   avatarBg: z.string().default('sky'),
   goldExpiresAt: z.number().nullable().default(null),
@@ -148,6 +191,20 @@ function uniqueId() {
     .toUpperCase()
 }
 
+export const STARTER_OWNED_ITEMS: string[] = [
+  'top:0',
+  'top:1',
+  'top:10',
+  'top:16',
+  'bottom:0',
+  'bottom:1',
+  'bottom:10',
+  'bottom:16',
+  'shoes:0',
+  'shoes:6',
+  'shoes:12',
+]
+
 function loadWorkspace(
   storageKey = GUEST_STORAGE_KEY,
   defaultNickname = '',
@@ -168,7 +225,8 @@ function loadWorkspace(
     nicknameChangedAt: null,
     position: '',
     positionChangedAt: null,
-    ownedItems: [],
+    profileSetupDone: false,
+    ownedItems: [...STARTER_OWNED_ITEMS],
     avatarBg: 'sky',
     goldExpiresAt: null,
     loginStreak: 0,
@@ -205,11 +263,17 @@ function loadWorkspace(
 type WorkspaceContextValue = {
   data: Workspace
   persistent: boolean
+  cloudLoaded: boolean
   setProfile: (
     nickname: string,
     avatar: Avatar,
     gender?: CharacterGender,
   ) => void
+  completeProfileSetup: (input: {
+    nickname: string
+    position: string
+    gender: CharacterGender
+  }) => void
   setOutfit: (outfit: Outfit) => void
   setGender: (gender: CharacterGender) => void
   setWorkStatus: (status: WorkStatus) => void
@@ -231,11 +295,23 @@ type WorkspaceContextValue = {
   renameFriend: (id: string, nickname: string, plan?: DemoPlan) => void
   removeFriend: (id: string) => void
   createRoom: (name: string, description: string, tier?: RoomTier) => boolean
+  upgradeRoomToPremium: (roomId: string) =>
+    | { ok: true }
+    | {
+        ok: false
+        reason:
+          | 'not_gold'
+          | 'limit_reached'
+          | 'already_premium'
+          | 'not_found'
+          | 'not_owner'
+      }
   joinInvitedRoom: (invite: {
     roomId: string
     roomName: string
     roomDescription: string
     roomTier: RoomTier
+    ownerUid?: string
   }) => void
   updateRoomMembers: (roomId: string, ids: string[]) => boolean
   updateRoomScene: (roomId: string, scene: RoomScene) => void
@@ -294,6 +370,7 @@ function LocalWorkspaceSession({
   const [state, setState] = useState(() =>
     loadWorkspace(storageKey, displayName),
   )
+  const [cloudLoaded, setCloudLoaded] = useState(() => !(uid && configured))
   const stateRef = useRef(state)
   const saveTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const sharedSceneTimers = useRef<Map<string, ReturnType<typeof setTimeout>>>(
@@ -455,25 +532,36 @@ function LocalWorkspaceSession({
           uid,
           (remote) => {
             if (!active) return
+            setCloudLoaded(true)
             const parsed = workspaceSchema.safeParse(remote)
             if (!parsed.success) return
-            const serialized = JSON.stringify(parsed.data)
+            const isLegacyEstablished =
+              !parsed.data.profileSetupDone &&
+              (Boolean(parsed.data.nicknameChangedAt) ||
+                parsed.data.rooms.length > 0 ||
+                parsed.data.friends.length > 0)
+            const normalized = isLegacyEstablished
+              ? { ...parsed.data, profileSetupDone: true }
+              : parsed.data
+            const serialized = JSON.stringify(normalized)
             if (serialized === JSON.stringify(stateRef.current.data)) return
             try {
               localStorage.setItem(storageKey, serialized)
             } catch {
               // Storage cache is optional when cloud sync is active.
             }
-            const nextState = { data: parsed.data, persistent: true }
+            const nextState = { data: normalized, persistent: true }
             stateRef.current = nextState
             setState(nextState)
           },
           () => {
             if (!active) return
+            setCloudLoaded(true)
             // First time this account connects: seed Firestore with local data.
             void saveWorkspaceRemote(uid, stateRef.current.data).catch(() => { })
           },
           () => {
+            if (active) setCloudLoaded(true)
             // Keep working from local cache if offline or rules deny.
           },
         )
@@ -505,24 +593,32 @@ function LocalWorkspaceSession({
           const nextRooms = current.rooms.map((room) => {
             const roomAccepted = accepted.filter((inv) => inv.roomId === room.id)
             if (!roomAccepted.length) return room
-            const cap = getRoomPeopleLimit(room.tier)
+            const cap = getRoomPeopleLimit(room.tier, current.plan)
             let memberIds = [...room.memberIds]
             let roomChanged = false
             for (const inv of roomAccepted) {
               const lowerEmail = inv.toEmail.trim().toLowerCase()
+              const realMemberUid = inv.acceptedByUid || inv.toUid
               let friend = nextFriends.find(
                 (f) =>
+                  f.id === realMemberUid ||
                   f.id === inv.toUid ||
                   (f.email && f.email.trim().toLowerCase() === lowerEmail),
               )
               if (!friend) {
                 friend = {
-                  id: inv.toUid,
+                  id: realMemberUid,
                   nickname: inv.toNickname || inv.toEmail,
                   email: lowerEmail,
                   plan: 'member',
                 }
                 nextFriends = [...nextFriends, friend]
+                changed = true
+              } else if (friend.id !== realMemberUid && inv.acceptedByUid) {
+                friend = { ...friend, id: realMemberUid }
+                nextFriends = nextFriends.map((f) =>
+                  f.email?.trim().toLowerCase() === lowerEmail ? friend! : f,
+                )
                 changed = true
               }
               if (!memberIds.includes(friend.id) && memberIds.length + 1 < cap) {
@@ -753,6 +849,7 @@ function LocalWorkspaceSession({
   const { data } = state
   const value: WorkspaceContextValue = {
     data,
+    cloudLoaded,
     collectGift: (coins) => {
       const today = localDate()
       const earnedToday =
@@ -1146,6 +1243,7 @@ function LocalWorkspaceSession({
             name: invite.roomName,
             description: invite.roomDescription,
             tier: invite.roomTier,
+            ownerUid: invite.ownerUid,
             createdAt: new Date().toISOString(),
             memberIds: [],
             scene: initialRoomScene(),
@@ -1155,7 +1253,7 @@ function LocalWorkspaceSession({
     },
     updateRoomMembers: (roomId, ids) => {
       const targetRoom = data.rooms.find((r) => r.id === roomId)
-      const cap = getRoomPeopleLimit(targetRoom?.tier)
+      const cap = getRoomPeopleLimit(targetRoom?.tier, data.plan)
       const members = [...new Set(ids)].filter((id) =>
         data.friends.some((friend) => friend.id === id),
       )
@@ -1212,6 +1310,65 @@ function LocalWorkspaceSession({
         ...data,
         rooms: data.rooms.map((room) =>
           room.id === roomId ? { ...room, deletedAt: null } : room,
+        ),
+      })
+    },
+    upgradeRoomToPremium: (roomId) => {
+      const target = data.rooms.find((r) => r.id === roomId)
+      if (!target) return { ok: false, reason: 'not_found' }
+      if (target.tier === 'premium') {
+        return { ok: false, reason: 'already_premium' }
+      }
+      if (target.ownerUid && uid && target.ownerUid !== uid) {
+        return { ok: false, reason: 'not_owner' }
+      }
+      if (data.plan !== 'gold') {
+        return { ok: false, reason: 'not_gold' }
+      }
+      const usedPremium = data.rooms.filter(
+        (r) =>
+          r.tier === 'premium' &&
+          !r.deletedAt &&
+          (!r.ownerUid || !uid || r.ownerUid === uid),
+      ).length
+      if (usedPremium >= demoLimits.gold.premiumRooms) {
+        return { ok: false, reason: 'limit_reached' }
+      }
+      save({
+        ...data,
+        rooms: data.rooms.map((room) =>
+          room.id === roomId ? { ...room, tier: 'premium' } : room,
+        ),
+      })
+      if (uid && configured) {
+        import('./lib/firebase/sharedRooms')
+          .then(({ upgradeSharedRoomTier }) => upgradeSharedRoomTier(roomId))
+          .catch(() => {})
+      }
+      return { ok: true }
+    },
+    completeProfileSetup: ({ nickname, position, gender }) => {
+      const cleanName = nickname.trim().slice(0, 40)
+      const cleanPos = position.trim().slice(0, 40)
+      const nextHairStyle = gender === 'female' ? 4 : 0
+      const nextTop = gender === 'female' ? 16 : 10
+      const nextBottom = gender === 'female' ? 16 : 10
+      const nextShoes = gender === 'female' ? 12 : 6
+      save({
+        ...data,
+        nickname: cleanName || data.nickname,
+        position: cleanPos,
+        gender,
+        profileSetupDone: true,
+        outfit: {
+          ...data.outfit,
+          hairStyle: nextHairStyle,
+          top: nextTop,
+          bottom: nextBottom,
+          shoes: nextShoes,
+        },
+        ownedItems: Array.from(
+          new Set([...data.ownedItems, ...STARTER_OWNED_ITEMS]),
         ),
       })
     },

@@ -121,11 +121,11 @@ export default function Character({
         </g>
       )}
 
-      {/* Back Hair Layer (for long / twinTails / ponytail / bob) */}
+      {/* Back Hair Layer (Female defaults to long flowing hair; Male stays short) */}
       {(hairStyle === 'long' || (gender === 'female' && hairStyle === 'short')) && (
         <g>
-          <rect x="28" y="34" width="54" height="58" rx="4" fill={hair.side} />
-          <rect x="30" y="36" width="46" height="54" rx="3" fill={hair.main} />
+          <rect x="26" y="34" width="58" height="68" rx="6" fill={hair.side} />
+          <rect x="28" y="36" width="50" height="64" rx="5" fill={hair.main} />
         </g>
       )}
       {hairStyle === 'bob' && (
@@ -234,8 +234,24 @@ export default function Character({
         </g>
       ) : (
         <g>
-          <rect x="37" y="104" width="38" height="18" rx="2" fill={bottom.color} />
-          <polygon points="75,104 80,101 80,119 75,122" fill={bottom.side} />
+          {gender === 'female' ? (
+            <>
+              {/* Feminine curved hips fitted with equipped pants/shorts */}
+              <polygon
+                points="37,104 75,104 80,122 32,122"
+                fill={bottom.color}
+              />
+              <polygon
+                points="75,104 81,101 86,119 80,122"
+                fill={bottom.side}
+              />
+            </>
+          ) : (
+            <>
+              <rect x="37" y="104" width="38" height="18" rx="2" fill={bottom.color} />
+              <polygon points="75,104 80,101 80,119 75,122" fill={bottom.side} />
+            </>
+          )}
           {/* Belt & Buckle */}
           <rect x="37" y="104" width="38" height="4.5" fill="#1e293b" opacity=".55" />
           <rect x="52" y="103.5" width="8" height="5.5" rx="1" fill={bottom.accent} />
@@ -266,6 +282,14 @@ export default function Character({
         <polygon points="75,72 81,69 81,104 75,107" fill={top.side} />
         {/* Top Shoulder Highlight */}
         <polygon points="37,72 43,69 81,69 75,72" fill={top.accent} opacity=".35" />
+        {/* Feminine Bust Contour & Fitted Top Highlight */}
+        {gender === 'female' && (
+          <g>
+            <ellipse cx="48" cy="85" rx="8.5" ry="6.2" fill={top.color} stroke={top.side} strokeWidth="1.2" />
+            <ellipse cx="64" cy="85" rx="8.5" ry="6.2" fill={top.color} stroke={top.side} strokeWidth="1.2" />
+            <path d="M42 89 Q48 93 55 89 M57 89 Q64 93 70 89" fill="none" stroke={top.side} strokeWidth="1.6" strokeLinecap="round" opacity=".7" />
+          </g>
+        )}
 
         {/* Rarity-scaled Clothing Details */}
         {top.detail === 'stripe' && (

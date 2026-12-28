@@ -4,10 +4,10 @@ import { assignedRoomTasks } from './roomAssignments'
 import { initialRoomScene, roomSceneSchema } from '../roomScene'
 
 test('personal task limits include all previously created tasks', () => {
-  expect(canCreatePersonalTask('member', 9)).toBe(true)
-  expect(canCreatePersonalTask('member', 10)).toBe(false)
-  expect(canCreatePersonalTask('gold', 99)).toBe(true)
-  expect(canCreatePersonalTask('gold', 100)).toBe(false)
+  expect(canCreatePersonalTask('member', 6)).toBe(true)
+  expect(canCreatePersonalTask('member', 7)).toBe(false)
+  expect(canCreatePersonalTask('gold', 29)).toBe(true)
+  expect(canCreatePersonalTask('gold', 30)).toBe(false)
 })
 
 test('only shows room tasks assigned to the current workspace owner', () => {

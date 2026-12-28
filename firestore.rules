@@ -172,11 +172,15 @@ service cloud.firestore {
       );
     }
 
-    // Office room invitations (requires verified email; bounded payload; strict sender/receiver roles)
+    // Office room invitations (requires verified email; bounded payload; supports external email invites)
     match /workhard_room_invites/{inviteId} {
       allow get, list: if isAdmin() || (
         isNotBlocked()
-        && (resource.data.fromUid == request.auth.uid || resource.data.toUid == request.auth.uid)
+        && (
+          resource.data.fromUid == request.auth.uid
+          || resource.data.toUid == request.auth.uid
+          || (request.auth.token.email != null && resource.data.toEmail == request.auth.token.email.lower())
+        )
       );
       allow create: if isVerifiedActive()
         && request.resource.data.fromUid == request.auth.uid
@@ -191,9 +195,13 @@ service cloud.firestore {
         && request.resource.data.updatedAt == request.time
         && (
           (
-            resource.data.toUid == request.auth.uid
+            (
+              resource.data.toUid == request.auth.uid
+              || (request.auth.token.email != null && resource.data.toEmail == request.auth.token.email.lower())
+            )
             && (request.resource.data.status == 'accepted' || request.resource.data.status == 'rejected')
-            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'updatedAt'])
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'acceptedByUid', 'updatedAt'])
+            && (!('acceptedByUid' in request.resource.data) || request.resource.data.acceptedByUid == request.auth.uid)
           )
           || (
             resource.data.fromUid == request.auth.uid
@@ -226,8 +234,16 @@ service cloud.firestore {
         isVerifiedActive()
         && request.resource.data.ownerUid == resource.data.ownerUid
         && request.resource.data.id == resource.data.id
-        && request.resource.data.tier == resource.data.tier
-        && request.resource.data.memberUids.size() <= (resource.data.tier == 'premium' ? 35 : 7)
+        && (
+          request.resource.data.tier == resource.data.tier
+          || (
+            resource.data.ownerUid == request.auth.uid
+            && resource.data.tier == 'office'
+            && request.resource.data.tier == 'premium'
+            && isGoldUser()
+          )
+        )
+        && request.resource.data.memberUids.size() <= (request.resource.data.tier == 'premium' ? 35 : 7)
         && validStr(request.resource.data.name, 100)
         && validStr(request.resource.data.description, 260)
         && request.resource.data.updatedAt == request.time
@@ -239,12 +255,21 @@ service cloud.firestore {
             request.auth.uid in resource.data.memberUids
             && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['memberRoles', 'name', 'description', 'memberUids'])
           )
-          // Invited user accepting invite can ONLY add their own UID to memberUids
+          // Invited user accepting invite can ONLY add their own UID to memberUids (supports both UID & external email invites)
           || (
             !(request.auth.uid in resource.data.memberUids)
             && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['memberRoles', 'name', 'description'])
-            && exists(/databases/$(database)/documents/workhard_room_invites/$(roomId + '__' + request.auth.uid))
-            && get(/databases/$(database)/documents/workhard_room_invites/$(roomId + '__' + request.auth.uid)).data.toUid == request.auth.uid
+            && (
+              (
+                exists(/databases/$(database)/documents/workhard_room_invites/$(roomId + '__' + request.auth.uid))
+                && get(/databases/$(database)/documents/workhard_room_invites/$(roomId + '__' + request.auth.uid)).data.toUid == request.auth.uid
+              )
+              || (
+                request.auth.token.email != null
+                && exists(/databases/$(database)/documents/workhard_room_invites/$(roomId + '__' + request.auth.token.email.lower()))
+                && get(/databases/$(database)/documents/workhard_room_invites/$(roomId + '__' + request.auth.token.email.lower())).data.toEmail == request.auth.token.email.lower()
+              )
+            )
             && request.auth.uid in request.resource.data.memberUids
             && request.resource.data.memberUids.size() == resource.data.memberUids.size() + 1
             && request.resource.data.memberUids.hasAll(resource.data.memberUids)
@@ -301,7 +326,12 @@ service cloud.firestore {
         && isNotBlocked()
         && request.resource.data.rooms.size() <= 40
         && request.resource.data.friends.size() <= 200
-        && request.resource.data.ownedItems.size() == 0
+        && request.resource.data.ownedItems.size() <= 11
+        && request.resource.data.ownedItems.hasOnly([
+          'top:0', 'top:1', 'top:10', 'top:16',
+          'bottom:0', 'bottom:1', 'bottom:10', 'bottom:16',
+          'shoes:0', 'shoes:6', 'shoes:12'
+        ])
         && request.resource.data.goldCoins >= 0
         && request.resource.data.goldCoins <= 1000000
         && request.resource.data.updatedAt == request.time;
@@ -311,7 +341,14 @@ service cloud.firestore {
         && request.resource.data.rooms.size() <= 40
         && request.resource.data.friends.size() <= 200
         && request.resource.data.ownedItems.size() <= 200
-        && request.resource.data.ownedItems.size() <= resource.data.ownedItems.size() + 1
+        && (
+          request.resource.data.ownedItems.size() <= resource.data.ownedItems.size() + 1
+          || request.resource.data.ownedItems.removeAll(resource.data.ownedItems).hasOnly([
+            'top:0', 'top:1', 'top:10', 'top:16',
+            'bottom:0', 'bottom:1', 'bottom:10', 'bottom:16',
+            'shoes:0', 'shoes:6', 'shoes:12'
+          ])
+        )
         && request.resource.data.goldCoins >= 0
         && request.resource.data.goldCoins <= 1000000
         && request.resource.data.updatedAt == request.time

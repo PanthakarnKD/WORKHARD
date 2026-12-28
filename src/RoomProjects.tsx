@@ -57,6 +57,9 @@ export default function RoomProjects({
   historyOpen,
   canManage = true,
   isOwner = true,
+  maxProjects = 7,
+  maxProcesses = 7,
+  isExpiredPremium = false,
   currentUserEmail = '',
   currentUserUid = '',
   onChange,
@@ -66,6 +69,9 @@ export default function RoomProjects({
   historyOpen: boolean
   canManage?: boolean
   isOwner?: boolean
+  maxProjects?: number
+  maxProcesses?: number
+  isExpiredPremium?: boolean
   currentUserEmail?: string
   currentUserUid?: string
   onChange: (
@@ -75,6 +81,7 @@ export default function RoomProjects({
 }) {
   const { l } = useTrackingText()
   const [editing, setEditing] = useState<RoomProject | 'new' | null>(null)
+  const [limitNotice, setLimitNotice] = useState('')
   const [celebrating, setCelebrating] = useState<string | null>(null)
   const [expandedId, setExpandedId] = useState<string | null>(null)
   const myEmail = currentUserEmail.trim().toLowerCase()
@@ -123,7 +130,10 @@ export default function RoomProjects({
     <section className="room-projects">
       <div className="section-heading">
         <div>
-          <h2>{l('โปรเจกต์และขั้นตอนงาน', 'Projects and processes')}</h2>
+          <h2>
+            {l('โปรเจกต์และขั้นตอนงาน', 'Projects and processes')} (
+            {active.length}/{maxProjects})
+          </h2>
           <p>
             {l(
               'ติดตามงานและผู้รับผิดชอบแต่ละขั้นตอน',
@@ -132,11 +142,36 @@ export default function RoomProjects({
           </p>
         </div>
         {canManage && (
-          <button className="primary-action" onClick={() => setEditing('new')}>
+          <button
+            className="primary-action"
+            onClick={() => {
+              if (active.length >= maxProjects) {
+                setLimitNotice(
+                  isExpiredPremium
+                    ? l(
+                      'ตอนนี้ Gold Member หมดอายุ จึงไม่สามารถสร้างโปรเจกต์เกิน 7 โปรเจกต์ได้ กรุณาต่ออายุ Gold Member',
+                      'Gold Member has expired. You cannot create more than 7 projects until renewed.',
+                    )
+                    : l(
+                      `สร้างโปรเจกต์ครบโควต้าห้องแล้ว (${active.length}/${maxProjects} โปรเจกต์)`,
+                      `Project limit reached (${active.length}/${maxProjects} projects)`,
+                    ),
+                )
+                return
+              }
+              setLimitNotice('')
+              setEditing('new')
+            }}
+          >
             <Plus size={17} /> {l('สร้างโปรเจกต์', 'Create project')}
           </button>
         )}
       </div>
+      {limitNotice && (
+        <p className="form-error" role="alert" style={{ marginTop: 8 }}>
+          {limitNotice}
+        </p>
+      )}
       <section
         id="room-project-history"
         className="project-history"
@@ -444,6 +479,8 @@ export default function RoomProjects({
         <ProjectEditor
           project={editing === 'new' ? undefined : editing}
           people={people}
+          maxProcesses={maxProcesses}
+          isExpiredPremium={isExpiredPremium}
           onClose={() => setEditing(null)}
           onSave={(project) => {
             onChange(
@@ -571,11 +608,15 @@ function InlineDateCalendar({
 function ProjectEditor({
   project,
   people,
+  maxProcesses = 7,
+  isExpiredPremium = false,
   onClose,
   onSave,
 }: {
   project?: RoomProject
   people: Person[]
+  maxProcesses?: number
+  isExpiredPremium?: boolean
   onClose: () => void
   onSave: (project: RoomProject) => void
 }) {
@@ -604,6 +645,23 @@ function ProjectEditor({
   const cardRefs = useRef<Map<string, HTMLElement>>(new Map())
   const prevPositions = useRef<Map<string, number> | null>(null)
   const savedScrollLeft = useRef<number | null>(null)
+
+  // Allow mouse wheel vertical scroll to slide process cards horizontally
+  useEffect(() => {
+    const el = board.current
+    if (!el) return
+    const onWheel = (event: WheelEvent) => {
+      if (el.scrollWidth <= el.clientWidth) return
+      const target = event.target as HTMLElement | null
+      if (target && target.tagName === 'TEXTAREA') return
+      if (Math.abs(event.deltaY) > Math.abs(event.deltaX)) {
+        event.preventDefault()
+        el.scrollLeft += event.deltaY
+      }
+    }
+    el.addEventListener('wheel', onWheel, { passive: false })
+    return () => el.removeEventListener('wheel', onWheel)
+  }, [])
 
   const capturePositions = () => {
     savedScrollLeft.current = board.current?.scrollLeft ?? null
@@ -830,315 +888,330 @@ function ProjectEditor({
           </div>
 
           <div className="process-editor-board" ref={board}>
-          {processes.map((process, index) => {
-            const theme = STEP_THEMES[index % STEP_THEMES.length]
-            const isExternal =
-              !process.assigneeId &&
-              (process.assigneeName !== '' || process.assigneeEmail !== '')
-            const useEmailInvite = Boolean(inviteChecked[process.id])
+            {processes.map((process, index) => {
+              const theme = STEP_THEMES[index % STEP_THEMES.length]
+              const isExternal =
+                !process.assigneeId &&
+                (process.assigneeName !== '' || process.assigneeEmail !== '')
+              const useEmailInvite = Boolean(inviteChecked[process.id])
 
-            return (
-              <fieldset
-                className={`project-process-editor step-theme-${theme} ${dragIndex === index ? 'is-dragging' : ''} ${dragOverIndex === index && dragIndex !== index ? 'is-drag-over' : ''}`}
-                key={process.id}
-                ref={(el) => {
-                  if (el) cardRefs.current.set(process.id, el)
-                  else cardRefs.current.delete(process.id)
-                }}
-                onDragOver={(e: DragEvent) => {
-                  e.preventDefault()
-                  if (dragOverIndex !== index) setDragOverIndex(index)
-                }}
-                onDragLeave={() => {
-                  if (dragOverIndex === index) setDragOverIndex(null)
-                }}
-                onDrop={(e: DragEvent) => {
-                  e.preventDefault()
-                  if (dragIndex !== null && dragIndex !== index) {
-                    reorder(dragIndex, index)
-                  }
-                  setDragIndex(null)
-                  setDragOverIndex(null)
-                }}
-              >
-                <div
-                  className="step-card-header"
-                  draggable
-                  title={l('ลากเพื่อสลับลำดับ', 'Drag to reorder')}
-                  onDragStart={(e: DragEvent) => {
-                    setDragIndex(index)
-                    e.dataTransfer.effectAllowed = 'move'
-                    e.dataTransfer.setData('text/plain', String(index))
-                    // Show the entire card floating under the cursor while dragging.
-                    const cardEl = cardRefs.current.get(process.id)
-                    if (cardEl && e.dataTransfer.setDragImage) {
-                      const rect = cardEl.getBoundingClientRect()
-                      e.dataTransfer.setDragImage(
-                        cardEl,
-                        Math.max(0, e.clientX - rect.left),
-                        Math.max(0, e.clientY - rect.top),
-                      )
-                    }
+              return (
+                <fieldset
+                  className={`project-process-editor step-theme-${theme} ${dragIndex === index ? 'is-dragging' : ''} ${dragOverIndex === index && dragIndex !== index ? 'is-drag-over' : ''}`}
+                  key={process.id}
+                  ref={(el) => {
+                    if (el) cardRefs.current.set(process.id, el)
+                    else cardRefs.current.delete(process.id)
                   }}
-                  onDragEnd={() => {
+                  onDragOver={(e: DragEvent) => {
+                    e.preventDefault()
+                    if (dragOverIndex !== index) setDragOverIndex(index)
+                  }}
+                  onDragLeave={() => {
+                    if (dragOverIndex === index) setDragOverIndex(null)
+                  }}
+                  onDrop={(e: DragEvent) => {
+                    e.preventDefault()
+                    if (dragIndex !== null && dragIndex !== index) {
+                      reorder(dragIndex, index)
+                    }
                     setDragIndex(null)
                     setDragOverIndex(null)
                   }}
                 >
-                  <GripVertical size={16} aria-hidden="true" />
-                  <span className="step-card-badge">
-                    {l('ขั้นตอน', 'Process')} {index + 1}
-                  </span>
-                </div>
-
-                <label>
-                  {l('ชื่อขั้นตอน', 'Process name')}
-                  <input
-                    required
-                    value={process.name}
-                    onChange={(e) =>
-                      update(process.id, { name: e.target.value })
-                    }
-                    placeholder={l('ระบุชื่อขั้นตอนงาน...', 'Enter step name...')}
-                  />
-                </label>
-
-                <div className="step-assignee-slot">
-                  <label>
-                    <span className="step-field-label">
-                      <UserRound size={13} aria-hidden="true" />
-                      {l('ผู้รับผิดชอบ', 'Assignee')}
-                    </span>
-                    <select
-                      value={
-                        process.assigneeId || (isExternal ? 'external' : '')
-                      }
-                      onChange={(e) => {
-                        const person = people.find(
-                          (p) => p.id === e.target.value,
+                  <div
+                    className="step-card-header"
+                    draggable
+                    title={l('ลากเพื่อสลับลำดับ', 'Drag to reorder')}
+                    onDragStart={(e: DragEvent) => {
+                      setDragIndex(index)
+                      e.dataTransfer.effectAllowed = 'move'
+                      e.dataTransfer.setData('text/plain', String(index))
+                      // Show the entire card floating under the cursor while dragging.
+                      const cardEl = cardRefs.current.get(process.id)
+                      if (cardEl && e.dataTransfer.setDragImage) {
+                        const rect = cardEl.getBoundingClientRect()
+                        e.dataTransfer.setDragImage(
+                          cardEl,
+                          Math.max(0, e.clientX - rect.left),
+                          Math.max(0, e.clientY - rect.top),
                         )
-                        if (e.target.value === 'external') {
+                      }
+                    }}
+                    onDragEnd={() => {
+                      setDragIndex(null)
+                      setDragOverIndex(null)
+                    }}
+                  >
+                    <GripVertical size={16} aria-hidden="true" />
+                    <span className="step-card-badge">
+                      {l('ขั้นตอน', 'Process')} {index + 1}
+                    </span>
+                  </div>
+
+                  <label>
+                    {l('ชื่อขั้นตอน', 'Process name')}
+                    <input
+                      required
+                      value={process.name}
+                      onChange={(e) =>
+                        update(process.id, { name: e.target.value })
+                      }
+                      placeholder={l('ระบุชื่อขั้นตอนงาน...', 'Enter step name...')}
+                    />
+                  </label>
+
+                  <div className="step-assignee-slot">
+                    <label>
+                      <span className="step-field-label">
+                        <UserRound size={13} aria-hidden="true" />
+                        {l('ผู้รับผิดชอบ', 'Assignee')}
+                      </span>
+                      <select
+                        value={
+                          process.assigneeId || (isExternal ? 'external' : '')
+                        }
+                        onChange={(e) => {
+                          const person = people.find(
+                            (p) => p.id === e.target.value,
+                          )
+                          if (e.target.value === 'external') {
+                            update(process.id, {
+                              assigneeId: '',
+                              assigneeName: ' ',
+                              assigneeEmail: '',
+                            })
+                            setInviteChecked((prev) => ({
+                              ...prev,
+                              [process.id]: false,
+                            }))
+                            return
+                          }
                           update(process.id, {
-                            assigneeId: '',
-                            assigneeName: ' ',
-                            assigneeEmail: '',
+                            assigneeId: person?.id ?? '',
+                            assigneeName: person?.name ?? '',
+                            assigneeEmail: person?.email ?? '',
                           })
                           setInviteChecked((prev) => ({
                             ...prev,
                             [process.id]: false,
                           }))
-                          return
-                        }
-                        update(process.id, {
-                          assigneeId: person?.id ?? '',
-                          assigneeName: person?.name ?? '',
-                          assigneeEmail: person?.email ?? '',
-                        })
-                        setInviteChecked((prev) => ({
-                          ...prev,
-                          [process.id]: false,
-                        }))
-                      }}
-                    >
-                      <option value="">
-                        {l('เลือกผู้รับผิดชอบ', 'Select assignee')}
-                      </option>
-                      {people.map((p) => (
-                        <option value={p.id} key={p.id}>
-                          {p.name}
-                          {p.email ? ` (${p.email})` : ''}
+                        }}
+                      >
+                        <option value="">
+                          {l('เลือกผู้รับผิดชอบ', 'Select assignee')}
                         </option>
-                      ))}
-                      <option value="external">
-                        {l(
-                          'ระบุด้วย Email / พิมพ์ชื่อเอง',
-                          'Assign by email / name',
-                        )}
-                      </option>
-                    </select>
-                  </label>
+                        {people.map((p) => (
+                          <option value={p.id} key={p.id}>
+                            {p.name}
+                            {p.email ? ` (${p.email})` : ''}
+                          </option>
+                        ))}
+                        <option value="external">
+                          {l(
+                            'ระบุด้วย Email / พิมพ์ชื่อเอง',
+                            'Assign by email / name',
+                          )}
+                        </option>
+                      </select>
+                    </label>
 
-                  {isExternal && (
-                    <div className="step-custom-assignee">
-                      <div className="step-nickname-row">
-                        <input
-                          className={useEmailInvite ? 'is-greyed' : ''}
-                          disabled={useEmailInvite}
-                          required={!useEmailInvite}
-                          placeholder={l(
-                            'ชื่อเล่นผู้รับผิดชอบ',
-                            'Assignee nickname',
-                          )}
-                          aria-label={l(
-                            'ชื่อเล่นผู้รับผิดชอบ',
-                            'Assignee nickname',
-                          )}
-                          value={
-                            process.assigneeName === ' '
-                              ? ''
-                              : process.assigneeName
-                          }
-                          onChange={(e) =>
-                            update(process.id, {
-                              assigneeName: e.target.value || ' ',
-                            })
-                          }
-                        />
-                        <label className="step-invite-check">
+                    {isExternal && (
+                      <div className="step-custom-assignee">
+                        <div className="step-nickname-row">
                           <input
-                            type="checkbox"
-                            checked={useEmailInvite}
-                            onChange={(e) => {
-                              const checked = e.target.checked
-                              setInviteChecked((prev) => ({
-                                ...prev,
-                                [process.id]: checked,
-                              }))
-                              if (!checked) {
-                                update(process.id, { assigneeEmail: '' })
-                                setLookupStatus((prev) => ({
-                                  ...prev,
-                                  [process.id]: '',
-                                }))
-                              }
-                            }}
+                            className={useEmailInvite ? 'is-greyed' : ''}
+                            disabled={useEmailInvite}
+                            required={!useEmailInvite}
+                            placeholder={l(
+                              'ชื่อเล่นผู้รับผิดชอบ',
+                              'Assignee nickname',
+                            )}
+                            aria-label={l(
+                              'ชื่อเล่นผู้รับผิดชอบ',
+                              'Assignee nickname',
+                            )}
+                            value={
+                              process.assigneeName === ' '
+                                ? ''
+                                : process.assigneeName
+                            }
+                            onChange={(e) =>
+                              update(process.id, {
+                                assigneeName: e.target.value || ' ',
+                              })
+                            }
                           />
-                          <span>{l('เชิญด้วยเมล', 'Invite email')}</span>
-                        </label>
-                      </div>
-
-                      {useEmailInvite && (
-                        <div className="step-email-invite-box">
-                          <div className="step-email-row">
-                            <Mail size={14} aria-hidden="true" />
+                          <label className="step-invite-check">
                             <input
-                              type="email"
-                              placeholder="friend@example.com"
-                              aria-label={l(
-                                'อีเมลผู้รับผิดชอบ',
-                                'Assignee email',
-                              )}
-                              value={process.assigneeEmail}
-                              onChange={(e) =>
-                                update(process.id, {
-                                  assigneeEmail: e.target.value,
-                                })
-                              }
+                              type="checkbox"
+                              checked={useEmailInvite}
+                              onChange={(e) => {
+                                const checked = e.target.checked
+                                setInviteChecked((prev) => ({
+                                  ...prev,
+                                  [process.id]: checked,
+                                }))
+                                if (!checked) {
+                                  update(process.id, { assigneeEmail: '' })
+                                  setLookupStatus((prev) => ({
+                                    ...prev,
+                                    [process.id]: '',
+                                  }))
+                                }
+                              }}
                             />
-                            <button
-                              type="button"
-                              className="step-lookup-btn"
-                              aria-label={l('ดึงชื่อเล่น', 'Lookup')}
-                              onClick={() =>
-                                void lookupEmail(
-                                  process.id,
-                                  process.assigneeEmail,
-                                )
-                              }
-                            >
-                              <Search size={13} aria-hidden="true" />
-                            </button>
-                          </div>
-                          {lookupStatus[process.id] && (
-                            <small className="step-lookup-status">
-                              {lookupStatus[process.id]}
-                            </small>
-                          )}
+                            <span>{l('เชิญด้วยเมล', 'Invite email')}</span>
+                          </label>
                         </div>
-                      )}
-                    </div>
-                  )}
-                </div>
 
-                <div className="step-due-group">
-                  <label>
-                    <span className="step-field-label">
-                      <CalendarDays size={13} aria-hidden="true" />
-                      {l('กำหนดส่งของขั้นตอน', 'Process due date')}
-                    </span>
-                    <input
-                      type="date"
-                      value={process.dueDate}
-                      disabled={
-                        project?.processes.some((p) => p.id === process.id) ??
-                        false
-                      }
-                      onChange={(e) =>
-                        update(process.id, { dueDate: e.target.value })
-                      }
-                    />
-                  </label>
-                  {project?.processes.some((p) => p.id === process.id) ? (
-                    <small className="step-hint-text">
-                      {l(
-                        'เปลี่ยนกำหนดส่งได้จากการ์ดขั้นตอน',
-                        'Change the deadline from the process card',
-                      )}
-                    </small>
-                  ) : (
+                        {useEmailInvite && (
+                          <div className="step-email-invite-box">
+                            <div className="step-email-row">
+                              <Mail size={14} aria-hidden="true" />
+                              <input
+                                type="email"
+                                placeholder="friend@example.com"
+                                aria-label={l(
+                                  'อีเมลผู้รับผิดชอบ',
+                                  'Assignee email',
+                                )}
+                                value={process.assigneeEmail}
+                                onChange={(e) =>
+                                  update(process.id, {
+                                    assigneeEmail: e.target.value,
+                                  })
+                                }
+                              />
+                              <button
+                                type="button"
+                                className="step-lookup-btn"
+                                aria-label={l('ดึงชื่อเล่น', 'Lookup')}
+                                onClick={() =>
+                                  void lookupEmail(
+                                    process.id,
+                                    process.assigneeEmail,
+                                  )
+                                }
+                              >
+                                <Search size={13} aria-hidden="true" />
+                              </button>
+                            </div>
+                            {lookupStatus[process.id] && (
+                              <small className="step-lookup-status">
+                                {lookupStatus[process.id]}
+                              </small>
+                            )}
+                          </div>
+                        )}
+                      </div>
+                    )}
+                  </div>
+
+                  <div className="step-due-group">
+                    <label>
+                      <span className="step-field-label">
+                        <CalendarDays size={13} aria-hidden="true" />
+                        {l('กำหนดส่งของขั้นตอน', 'Process due date')}
+                      </span>
+                      <input
+                        type="date"
+                        value={process.dueDate}
+                        disabled={
+                          project?.processes.some((p) => p.id === process.id) ??
+                          false
+                        }
+                        onChange={(e) =>
+                          update(process.id, { dueDate: e.target.value })
+                        }
+                      />
+                    </label>
+                    {project?.processes.some((p) => p.id === process.id) ? (
+                      <small className="step-hint-text">
+                        {l(
+                          'เปลี่ยนกำหนดส่งได้จากการ์ดขั้นตอน',
+                          'Change the deadline from the process card',
+                        )}
+                      </small>
+                    ) : (
+                      <button
+                        type="button"
+                        className={`step-clear-due-btn ${!process.dueDate ? 'is-active' : ''}`}
+                        aria-pressed={!process.dueDate}
+                        onClick={() => update(process.id, { dueDate: '' })}
+                      >
+                        {l('ไม่มีกำหนดส่ง', 'No due date')}
+                      </button>
+                    )}
+                  </div>
+
+                  <div className="project-editor-actions">
                     <button
                       type="button"
-                      className={`step-clear-due-btn ${!process.dueDate ? 'is-active' : ''}`}
-                      aria-pressed={!process.dueDate}
-                      onClick={() => update(process.id, { dueDate: '' })}
+                      className="step-nav-btn"
+                      aria-label={l('เลื่อนซ้าย', 'Move left')}
+                      disabled={index === 0}
+                      onClick={() => move(index, -1)}
                     >
-                      {l('ไม่มีกำหนดส่ง', 'No due date')}
+                      <ArrowLeft size={16} />
                     </button>
-                  )}
-                </div>
-
-                <div className="project-editor-actions">
-                  <button
-                    type="button"
-                    className="step-nav-btn"
-                    aria-label={l('เลื่อนซ้าย', 'Move left')}
-                    disabled={index === 0}
-                    onClick={() => move(index, -1)}
-                  >
-                    <ArrowLeft size={16} />
-                  </button>
-                  <button
-                    type="button"
-                    className="step-del-btn"
-                    aria-label={l('ลบขั้นตอน', 'Remove process')}
-                    disabled={processes.length === 1}
-                    onClick={() =>
-                      setProcesses(processes.filter((p) => p.id !== process.id))
-                    }
-                  >
-                    <Trash2 size={16} />
-                  </button>
-                  <button
-                    type="button"
-                    className="step-nav-btn"
-                    aria-label={l('เลื่อนขวา', 'Move right')}
-                    disabled={index === processes.length - 1}
-                    onClick={() => move(index, 1)}
-                  >
-                    <ArrowRight size={16} />
-                  </button>
-                </div>
-              </fieldset>
-            )
-          })}
-          <button
-            type="button"
-            className="step-ghost-add-card"
-            onClick={() => {
-              setProcesses((items) => [...items, newProcess()])
-              requestAnimationFrame(() => {
-                if (board.current)
-                  board.current.scrollLeft = board.current.scrollWidth
-              })
-            }}
-          >
-            <span className="step-ghost-add-inner">
-              <span className="step-ghost-plus" aria-hidden="true">
-                <Plus size={22} />
+                    <button
+                      type="button"
+                      className="step-del-btn"
+                      aria-label={l('ลบขั้นตอน', 'Remove process')}
+                      disabled={processes.length === 1}
+                      onClick={() =>
+                        setProcesses(processes.filter((p) => p.id !== process.id))
+                      }
+                    >
+                      <Trash2 size={16} />
+                    </button>
+                    <button
+                      type="button"
+                      className="step-nav-btn"
+                      aria-label={l('เลื่อนขวา', 'Move right')}
+                      disabled={index === processes.length - 1}
+                      onClick={() => move(index, 1)}
+                    >
+                      <ArrowRight size={16} />
+                    </button>
+                  </div>
+                </fieldset>
+              )
+            })}
+            <button
+              type="button"
+              className="step-ghost-add-card"
+              onClick={() => {
+                if (processes.length >= maxProcesses) {
+                  setError(
+                    isExpiredPremium
+                      ? l(
+                        'ตอนนี้ Gold Member หมดอายุ จึงเพิ่มขั้นตอนได้ไม่เกิน 7 ขั้นตอนต่อโปรเจกต์',
+                        'Gold Member expired. Maximum 7 steps per project.',
+                      )
+                      : l(
+                        `เพิ่มขั้นตอนได้สูงสุด ${maxProcesses} ขั้นตอนต่อโปรเจกต์`,
+                        `Maximum ${maxProcesses} steps per project`,
+                      ),
+                  )
+                  return
+                }
+                setError('')
+                setProcesses((items) => [...items, newProcess()])
+                requestAnimationFrame(() => {
+                  if (board.current)
+                    board.current.scrollLeft = board.current.scrollWidth
+                })
+              }}
+            >
+              <span className="step-ghost-add-inner">
+                <span className="step-ghost-plus" aria-hidden="true">
+                  <Plus size={22} />
+                </span>
+                <strong>{l('เพิ่มขั้นตอน', 'Add process')}</strong>
               </span>
-              <strong>{l('เพิ่มขั้นตอน', 'Add process')}</strong>
-            </span>
-          </button>
+            </button>
           </div>
         </section>
       </form>

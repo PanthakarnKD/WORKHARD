@@ -22,6 +22,8 @@ import {
   getRoomDeleteCountdown,
   getRoomInactivityWarning,
   getRoomPeopleLimit,
+  getRoomProjectLimit,
+  isRoomPremiumExpired,
   useLocalWorkspace,
   type DemoPlan,
   type RoomTier,
@@ -194,7 +196,9 @@ export default function LocalWorkspacePage({
   const [roomSearch, setRoomSearch] = useState('')
   const [selectedTier, setSelectedTier] = useState<RoomTier>('office')
   const [incomingInvites, setIncomingInvites] = useState<RoomInvite[]>([])
-  const [invitesOpen, setInvitesOpen] = useState(false)
+  const [invitesOpen, setInvitesOpen] = useState(
+    () => section === 'rooms' && searchParams.get('invites') === '1',
+  )
   const [busyInviteId, setBusyInviteId] = useState<string | null>(null)
 
   useEffect(() => {
@@ -204,16 +208,34 @@ export default function LocalWorkspacePage({
     import('./lib/firebase/roomInvites')
       .then(({ subscribeIncomingRoomInvites }) => {
         if (!active) return
-        unsub = subscribeIncomingRoomInvites(user.uid, (list) => {
-          if (active) setIncomingInvites(list)
-        })
+        unsub = subscribeIncomingRoomInvites(
+          user.uid,
+          (list) => {
+            if (active) {
+              setIncomingInvites(list)
+              if (
+                list.length > 0 &&
+                (searchParams.get('invites') === '1' ||
+                  sessionStorage.getItem('workhard-pending-invite'))
+              ) {
+                setInvitesOpen(true)
+                try {
+                  sessionStorage.removeItem('workhard-pending-invite')
+                } catch {
+                  // ignore
+                }
+              }
+            }
+          },
+          user.email,
+        )
       })
       .catch(() => {})
     return () => {
       active = false
       unsub?.()
     }
-  }, [section, user?.uid, configured])
+  }, [section, user?.uid, user?.email, configured, searchParams])
 
   const handleInviteDecision = async (
     invite: RoomInvite,
@@ -222,7 +244,7 @@ export default function LocalWorkspacePage({
     setBusyInviteId(invite.id)
     try {
       const { respondRoomInvite } = await import('./lib/firebase/roomInvites')
-      await respondRoomInvite(invite.id, decision)
+      await respondRoomInvite(invite.id, decision, user?.uid)
       if (decision === 'accepted') {
         if (user?.uid && configured) {
           import('./lib/firebase/sharedRooms')
@@ -241,6 +263,7 @@ export default function LocalWorkspacePage({
           roomName: invite.roomName,
           roomDescription: invite.roomDescription,
           roomTier: invite.roomTier,
+          ownerUid: invite.fromUid,
         })
       }
     } finally {
@@ -378,26 +401,39 @@ export default function LocalWorkspacePage({
             <div className="office-card-list">
               {matchingRooms.map((room) => {
                 const isPremium = room.tier === 'premium'
+                const isOwnRoom = !room.ownerUid || room.ownerUid === user?.uid
+                const effectiveOwnerPlan: DemoPlan = isOwnRoom
+                  ? data.plan
+                  : 'gold'
+                const isExpiredPremium = isRoomPremiumExpired(
+                  room.tier,
+                  effectiveOwnerPlan,
+                )
                 const activeProjects = room.scene.projects.filter(
                   (p) => !p.archivedAt && !p.deletedAt,
                 ).length
+                const roomCap = getRoomPeopleLimit(room.tier, effectiveOwnerPlan)
+                const projectCap = getRoomProjectLimit(
+                  room.tier,
+                  effectiveOwnerPlan,
+                )
                 const inactivity = getRoomInactivityWarning(room)
                 const deleteCountdown = getRoomDeleteCountdown(room)
                 return (
                   <article
-                    className={`office-card ${isPremium ? 'is-premium' : 'is-standard'} ${deleteCountdown ? 'is-pending-delete' : ''}`}
+                    className={`office-card ${isPremium ? (isExpiredPremium ? 'is-expired-premium' : 'is-premium') : 'is-standard'} ${deleteCountdown ? 'is-pending-delete' : ''}`}
                     key={room.id}
                   >
                     <div
-                      className={`office-card-icon ${isPremium ? 'is-premium' : ''}`}
+                      className={`office-card-icon ${isPremium ? (isExpiredPremium ? 'is-expired-premium' : 'is-premium') : ''}`}
                     >
-                      <OfficeIcon premium={isPremium} size={36} />
+                      <OfficeIcon premium={isPremium && !isExpiredPremium} size={36} />
                     </div>
 
                     <div className="office-card-body">
                       <div className="office-card-top">
                         <span
-                          className={`office-tier-badge ${isPremium ? 'is-premium' : 'is-standard'}`}
+                          className={`office-tier-badge ${isPremium ? (isExpiredPremium ? 'is-expired-premium' : 'is-premium') : 'is-standard'}`}
                         >
                           {isPremium ? (
                             <>
@@ -428,13 +464,15 @@ export default function LocalWorkspacePage({
                           <Users size={14} aria-hidden="true" />
                           {l('จำนวนคน', 'People')}:{' '}
                           <b>
-                            {room.memberIds.length + 1} /{' '}
-                            {getRoomPeopleLimit(room.tier)}
+                            {room.memberIds.length + 1} / {roomCap}
                           </b>
                         </span>
                         <span className="office-stat-chip">
                           <FolderKanban size={14} aria-hidden="true" />
-                          {l('จำนวนโปรเจค', 'Projects')}: <b>{activeProjects}</b>
+                          {l('จำนวนโปรเจค', 'Projects')}:{' '}
+                          <b>
+                            {activeProjects} / {projectCap}
+                          </b>
                         </span>
                         {inactivity && !deleteCountdown && (
                           <span className="office-stat-chip is-warn">

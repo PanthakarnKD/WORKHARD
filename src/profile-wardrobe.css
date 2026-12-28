@@ -2388,9 +2388,13 @@ button.topbar-gold-pill:active {
   font-size: 16px;
 }
 
-/* Sidebar top-left ProfileCard — truncate long email/name cleanly with ellipsis */
+/* Sidebar top-left ProfileCard — auto-expand downward without internal scrollbar; truncate long email horizontally */
 .profile-card {
-  overflow: hidden;
+  flex-shrink: 0;
+  height: auto !important;
+  max-height: none !important;
+  overflow-x: hidden;
+  overflow-y: visible !important;
 }
 .profile-edit {
   min-width: 0;

@@ -2357,3 +2357,125 @@
   opacity: 0.72;
   border-color: #fca5a5;
 }
+
+/* Expired Gold Member — Premium Office uses standard Office blue palette */
+.office-tier-badge.is-expired-premium {
+  background: #eff6ff !important;
+  color: #1d4ed8 !important;
+  border: 1px solid #bfdbfe !important;
+  box-shadow: none !important;
+}
+.office-card.is-expired-premium {
+  border-color: #bfdbfe !important;
+  background: linear-gradient(180deg, #ffffff 0%, #f5f9ff 100%) !important;
+}
+.office-card-icon.is-expired-premium {
+  background: #eff6ff !important;
+  border-color: #bfdbfe !important;
+  filter: none !important;
+}
+.room-hero-card.is-expired-premium {
+  border-color: #bfdbfe !important;
+  background: linear-gradient(135deg, #ffffff 0%, #eff6ff 100%) !important;
+}
+
+/* Process Card 3-Status Selector + Submit */
+.process-status-box {
+  display: grid;
+  gap: 8px;
+  padding: 9px 10px;
+  border-radius: 12px;
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+}
+.process-status-box.is-locked {
+  opacity: 0.72;
+}
+.process-status-current {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  font-weight: 800;
+  padding: 4px 10px;
+  border-radius: 999px;
+  width: fit-content;
+}
+.process-status-current.st-acknowledged {
+  background: #eff6ff;
+  color: #1d4ed8;
+  border: 1px solid #bfdbfe;
+}
+.process-status-current.st-in_progress {
+  background: #fef3c7;
+  color: #b45309;
+  border: 1px solid #fcd34d;
+}
+.process-status-current.st-completed {
+  background: #dcfce7;
+  color: #15803d;
+  border: 1px solid #86efac;
+}
+.process-status-controls {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.process-status-select {
+  flex: 1;
+  min-width: 130px;
+  padding: 6px 9px;
+  border-radius: 9px;
+  border: 1.5px solid #cbd5e1;
+  font-size: 12.5px;
+  font-weight: 700;
+  background: #ffffff;
+  color: #1e293b;
+}
+.process-status-select.st-acknowledged {
+  border-color: #3b82f6;
+  background: #eff6ff;
+  color: #1d4ed8;
+}
+.process-status-select.st-in_progress {
+  border-color: #f59e0b;
+  background: #fffbeb;
+  color: #b45309;
+}
+.process-status-select.st-completed {
+  border-color: #15803d;
+  background: #dcfce7;
+  color: #14532d;
+}
+.process-status-submit {
+  flex: 0 0 auto;
+  padding: 6px 12px;
+  border-radius: 9px;
+  border: 0;
+  font-size: 12px;
+  font-weight: 800;
+  color: #ffffff;
+  background: #192842;
+  cursor: pointer;
+  transition: transform 120ms ease, opacity 140ms ease, background 160ms ease;
+}
+.process-status-submit.st-acknowledged {
+  background: #2563eb;
+}
+.process-status-submit.st-in_progress {
+  background: #d97706;
+}
+.process-status-submit.st-completed {
+  background: #15803d;
+}
+.process-status-submit:disabled {
+  opacity: 0.48;
+  cursor: not-allowed;
+}
+.room-process-card.is-status-progress {
+  border-color: #f59e0b;
+}
+.room-process-card.is-status-acknowledged {
+  border-color: #60a5fa;
+}

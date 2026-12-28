@@ -52,9 +52,13 @@ export default function NotificationBell({
     import('./lib/firebase/roomInvites')
       .then(({ subscribeIncomingRoomInvites }) => {
         if (!active) return
-        unsubR = subscribeIncomingRoomInvites(user.uid, (list) => {
-          if (active) setRoomInvites(list)
-        })
+        unsubR = subscribeIncomingRoomInvites(
+          user.uid,
+          (list) => {
+            if (active) setRoomInvites(list)
+          },
+          user.email,
+        )
       })
       .catch(() => {})
     return () => {
@@ -62,7 +66,7 @@ export default function NotificationBell({
       unsubF?.()
       unsubR?.()
     }
-  }, [user?.uid, configured])
+  }, [user?.uid, user?.email, configured])
 
   const today = localDate()
   const myEmail = (user?.email ?? '').trim().toLowerCase()

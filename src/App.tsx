@@ -116,6 +116,7 @@ const TrackingPage = lazy(() => import('./tracking/TrackingPage'))
 const AssignedTasksPage = lazy(() => import('./tracking/AssignedTasksPage'))
 const AdminPage = lazy(() => import('./AdminPage'))
 const GoldStoreModal = lazy(() => import('./GoldStoreModal'))
+const FirstLoginSetupModal = lazy(() => import('./FirstLoginSetupModal'))
 const navigation = [
   {
     label: 'dashboard',
@@ -161,9 +162,11 @@ function consumeEnterAnimFlag() {
 
 function WorkspaceShellWrap({
   onClickCapture,
+  exiting = false,
   children,
 }: {
   onClickCapture: (event: React.MouseEvent<HTMLDivElement>) => void
+  exiting?: boolean
   children: ReactNode
 }) {
   const [entering, setEntering] = useState(consumeEnterAnimFlag)
@@ -174,7 +177,7 @@ function WorkspaceShellWrap({
   }, [entering])
   return (
     <div
-      className={`app-shell ${entering ? 'app-entering' : ''}`}
+      className={`app-shell ${entering ? 'app-entering' : ''} ${exiting ? 'app-exiting' : ''}`}
       onClickCapture={onClickCapture}
     >
       {children}
@@ -193,12 +196,13 @@ export default function App() {
         : window.innerWidth <= 768),
   )
   const [teamOpen, setTeamOpen] = useState(() => window.innerWidth >= 1200)
-  const { data } = useLocalWorkspace()
+  const { data, cloudLoaded } = useLocalWorkspace()
   const [roomsOpen, setRoomsOpen] = useState(() => data.rooms.length > 0)
   const [calendarPath, setCalendarPath] = useState<string | null>(null)
   const [goldStoreOpen, setGoldStoreOpen] = useState(false)
   const [signOutConfirmOpen, setSignOutConfirmOpen] = useState(false)
   const [signingOut, setSigningOut] = useState(false)
+  const [appExiting, setAppExiting] = useState(false)
   const [iosInstallOpen, setIosInstallOpen] = useState(false)
   const [splashDone, setSplashDone] = useState(hasSplashCompleted)
   const [swipeDir, setSwipeDir] = useState<'left' | 'right' | null>(null)
@@ -308,7 +312,7 @@ export default function App() {
   if (configured && (!user || !user.emailVerified))
     return <Navigate to="/welcome" replace />
   return (
-    <WorkspaceShellWrap onClickCapture={clickMotion}>
+    <WorkspaceShellWrap onClickCapture={clickMotion} exiting={appExiting}>
         {menuOpen && (
           <button
             className="backdrop"
@@ -646,7 +650,7 @@ export default function App() {
                 </button>
               )}
               <NotificationBell onOpenFriends={() => setTeamOpen(true)} />
-              {location.pathname !== '/dashboard' && (
+              {!isMobile && location.pathname !== '/dashboard' && (
                 <div className="topbar-calendar-wrap">
                   <button
                     className="icon-button"
@@ -881,6 +885,15 @@ export default function App() {
             <GoldStoreModal onClose={() => setGoldStoreOpen(false)} />
           </Suspense>
         )}
+        {cloudLoaded &&
+          configured &&
+          user &&
+          user.emailVerified &&
+          !data.profileSetupDone && (
+            <Suspense fallback={null}>
+              <FirstLoginSetupModal />
+            </Suspense>
+          )}
         {iosInstallOpen && (
           <Modal
             title={
@@ -984,15 +997,21 @@ export default function App() {
                   onClick={async () => {
                     if (signingOut) return
                     setSigningOut(true)
+                    setSignOutConfirmOpen(false)
+                    setAppExiting(true)
                     try {
                       try {
                         sessionStorage.removeItem('workhard-splash-done')
+                        sessionStorage.setItem('workhard-welcome-enter-anim', '1')
                       } catch {
                         // ignore
                       }
+                      await new Promise((resolve) =>
+                        window.setTimeout(resolve, 360),
+                      )
                       setSplashDone(false)
                       if (user) await signOut()
-                      setSignOutConfirmOpen(false)
+                      setAppExiting(false)
                       navigate('/welcome')
                     } finally {
                       setSigningOut(false)

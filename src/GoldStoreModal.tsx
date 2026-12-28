@@ -104,8 +104,12 @@ export default function GoldStoreModal({
       'Up to 35 people/Premium Office (Office: 7)',
     ),
     l(
-      'สร้างงานส่วนตัวได้ 100 งาน (Member ปกติ 10 งาน)',
-      'Up to 100 personal tasks (Member: 10)',
+      'สร้างงานส่วนตัวได้ 30 งาน (Member ปกติ 7 งาน)',
+      'Up to 30 personal tasks (Member: 7)',
+    ),
+    l(
+      'Premium Office สูงสุด 30 โปรเจกต์ · 30 ขั้นตอน (Office: 7)',
+      'Premium Office: 30 projects · 30 steps (Office: 7)',
     ),
     l(
       'ปลดล็อกมงกุฎทอง & ชุด Exclusive ระดับ Epic ฟรีในตู้',
