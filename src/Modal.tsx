@@ -8,6 +8,7 @@ export default function Modal({
   onClose,
   wide = false,
   hideClose = false,
+  closing = false,
   headerActions,
   children,
 }: {
@@ -15,6 +16,7 @@ export default function Modal({
   onClose: () => void
   wide?: boolean
   hideClose?: boolean
+  closing?: boolean
   headerActions?: ReactNode
   children: ReactNode
 }) {
@@ -59,13 +61,13 @@ export default function Modal({
   }, [])
   return createPortal(
     <div
-      className="modal-overlay"
+      className={`modal-overlay ${closing ? 'is-closing' : ''}`}
       onMouseDown={(event) => {
         if (event.target === event.currentTarget) onClose()
       }}
     >
       <div
-        className={`modal-card ${wide ? 'modal-card-wide' : ''}`}
+        className={`modal-card ${wide ? 'modal-card-wide' : ''} ${closing ? 'is-closing' : ''}`}
         role="dialog"
         aria-modal="true"
         aria-label={title}

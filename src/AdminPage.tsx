@@ -10,6 +10,8 @@ import {
   CheckCircle2,
   Coins,
   Crown,
+  ExternalLink,
+  Headphones,
   Minus,
   Plus,
   RefreshCw,
@@ -44,6 +46,11 @@ import {
   listAuditLogsPage,
   type AuditAction,
 } from './lib/firebase/auditLogs'
+import {
+  listPaymentSupportTickets,
+  updatePaymentSupportStatus,
+  type PaymentSupportStatus,
+} from './lib/firebase/paymentSupport'
 
 type FilterMode = 'all' | 'online' | 'offline' | 'gold' | 'blocked'
 
@@ -53,7 +60,7 @@ export default function AdminPage() {
   const l = (th: string, en: string) => (locale === 'th' ? th : en)
   const queryClient = useQueryClient()
   const allowed = isAdminUid(user?.uid)
-  const [tab, setTab] = useState<'users' | 'gold' | 'member' | 'logs'>('users')
+  const [tab, setTab] = useState<'users' | 'gold' | 'member' | 'logs' | 'support'>('users')
   const [logFilter, setLogFilter] = useState<AuditAction | 'all'>('all')
   const [search, setSearch] = useState('')
   const [serverHits, setServerHits] = useState<AdminUserRecord[] | null>(null)
@@ -115,6 +122,17 @@ export default function AdminPage() {
     getNextPageParam: (lastPage) =>
       lastPage.hasMore ? lastPage.cursor : undefined,
   })
+
+  const supportQuery = useQuery({
+    queryKey: ['admin-payment-support'],
+    enabled: allowed,
+    retry: false,
+    staleTime: 60_000,
+    queryFn: () => listPaymentSupportTickets(100),
+  })
+  const openSupportCount = (supportQuery.data ?? []).filter(
+    (t) => t.status === 'open',
+  ).length
 
   if (!allowed) {
     return (
@@ -282,6 +300,10 @@ export default function AdminPage() {
               void logsQuery.refetch()
               return
             }
+            if (tab === 'support') {
+              void supportQuery.refetch()
+              return
+            }
             void (async () => {
               try {
                 const recovered = await syncMissingUsersFromDirectory()
@@ -356,6 +378,19 @@ export default function AdminPage() {
         >
           <ScrollText size={15} aria-hidden="true" />
           {l('บันทึกกิจกรรม (Logs)', 'Audit Logs')}
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={tab === 'support'}
+          className={tab === 'support' ? 'is-active' : ''}
+          onClick={() => setTab('support')}
+        >
+          <Headphones size={15} aria-hidden="true" />
+          {l('แจ้งปัญหาชำระเงิน', 'Payment Support')}
+          {openSupportCount > 0 && (
+            <span className="admin-tab-alert">{openSupportCount}</span>
+          )}
         </button>
       </div>
 
@@ -738,6 +773,169 @@ export default function AdminPage() {
                   ? l('กำลังโหลดเพิ่ม…', 'Loading more…')
                   : l('โหลด Log เพิ่มเติม (+50)', 'Load more logs (+50)')}
               </button>
+            </div>
+          )}
+        </section>
+      ) : tab === 'support' ? (
+        <section className="admin-support-section">
+          <div className="admin-support-head">
+            <h2>
+              {l(
+                'รายการแจ้งปัญหาชำระเงินจากลูกค้า',
+                'Customer Payment Support Tickets',
+              )}
+            </h2>
+            <p>
+              {l(
+                'ระบบดึงสถานะจริงจาก Stripe + ใบเสร็จ Firestore มาให้ครบเพื่อตรวจสอบและคืนเงินได้ทันที',
+                'Live Stripe status & Firestore fulfillment diagnostics attached automatically for verification and refunds.',
+              )}
+            </p>
+          </div>
+
+          {supportQuery.isLoading ? (
+            <p className="admin-empty">{l('กำลังโหลดรายการ…', 'Loading tickets…')}</p>
+          ) : (supportQuery.data ?? []).length === 0 ? (
+            <p className="admin-empty">
+              {l('ยังไม่มีรายการแจ้งปัญหาชำระเงิน', 'No payment support tickets yet.')}
+            </p>
+          ) : (
+            <div className="admin-support-list">
+              {(supportQuery.data ?? []).map((ticket) => {
+                const needsRefundOrCredit =
+                  ticket.moneyReceived && !ticket.firestoreFulfilled && !ticket.refunded
+                const handleSetStatus = async (nextStatus: PaymentSupportStatus) => {
+                  setBusyUid(ticket.id)
+                  try {
+                    await updatePaymentSupportStatus(ticket.id, nextStatus)
+                    await supportQuery.refetch()
+                    setMessage(
+                      l(
+                        `อัปเดตสถานะเคส ${ticket.ticketId} เรียบร้อย`,
+                        `Updated ticket ${ticket.ticketId}`,
+                      ),
+                    )
+                  } catch {
+                    setError(l('อัปเดตสถานะไม่สำเร็จ', 'Failed to update ticket status'))
+                  } finally {
+                    setBusyUid(null)
+                  }
+                }
+                return (
+                  <article
+                    key={ticket.id}
+                    className={`admin-support-card is-${ticket.status} ${needsRefundOrCredit ? 'is-urgent' : ''}`}
+                  >
+                    <div className="admin-support-top">
+                      <div>
+                        <strong>{ticket.ticketId}</strong>
+                        <span className={`admin-pill ${ticket.status === 'open' ? 'red' : ticket.status === 'refunded' ? 'gold' : 'green'}`}>
+                          {ticket.status === 'open'
+                            ? l('รอตรวจสอบ', 'Open')
+                            : ticket.status === 'refunded'
+                              ? l('คืนเงินแล้ว', 'Refunded')
+                              : l('แก้ไขแล้ว', 'Resolved')}
+                        </span>
+                        <span className={`admin-pill ${ticket.livemode ? 'green' : 'gray'}`}>
+                          {ticket.livemode ? 'LIVE' : 'TEST'}
+                        </span>
+                      </div>
+                      <small>{formatDate(ticket.createdAtMs)}</small>
+                    </div>
+
+                    <div
+                      className={`admin-support-diagnosis ${needsRefundOrCredit ? 'is-danger' : ticket.moneyReceived ? 'is-ok' : 'is-warn'}`}
+                    >
+                      {ticket.diagnosisTh}
+                    </div>
+
+                    <div className="admin-support-grid">
+                      <div>
+                        <small>{l('ลูกค้า', 'Customer')}</small>
+                        <strong>{ticket.nickname}</strong>
+                        <span>{ticket.email}</span>
+                        <code>UID: {ticket.uid}</code>
+                      </div>
+                      <div>
+                        <small>{l('สินค้า & ยอดเงิน', 'Product & Amount')}</small>
+                        <strong>{ticket.productLabel || ticket.productId || '—'}</strong>
+                        <span>
+                          {l('ยอดสั่งซื้อ', 'Expected')}: ฿{ticket.amountExpectedThb.toLocaleString()} ·{' '}
+                          {l('เงินเข้า Stripe จริง', 'Received')}:{' '}
+                          <b>฿{ticket.amountReceivedThb.toLocaleString()}</b>
+                        </span>
+                        <span>
+                          {l('เงินคืนแล้ว', 'Refunded')}: ฿{ticket.amountRefundedThb.toLocaleString()}
+                        </span>
+                      </div>
+                      <div>
+                        <small>{l('สถานะระบบ', 'System Status')}</small>
+                        <span>
+                          Stripe: <b>{ticket.stripeStatus}</b>
+                        </span>
+                        <span>
+                          {l('เงินเข้าจริง', 'Money received')}:{' '}
+                          <b>{ticket.moneyReceived ? 'YES ✅' : 'NO ❌'}</b>
+                        </span>
+                        <span>
+                          {l('เติมของในแอพแล้ว', 'App fulfilled')}:{' '}
+                          <b>{ticket.firestoreFulfilled ? 'YES ✅' : 'NO ❌'}</b>
+                        </span>
+                      </div>
+                      <div>
+                        <small>{l('เลขอ้างอิงสำหรับคืนเงิน', 'IDs & Bank Details')}</small>
+                        <code>PI: {ticket.paymentIntentId || '—'}</code>
+                        <code>CH: {ticket.chargeId || '—'}</code>
+                        {ticket.cancellationReason && (
+                          <span>
+                            {l('เหตุผลยกเลิก', 'Cancel reason')}: {ticket.cancellationReason}
+                          </span>
+                        )}
+                        {ticket.lastPaymentError && (
+                          <span className="admin-support-err">
+                            Error: {ticket.lastPaymentError}
+                          </span>
+                        )}
+                      </div>
+                    </div>
+
+                    <div className="admin-support-actions">
+                      {ticket.stripeDashboardUrl && (
+                        <a
+                          href={ticket.stripeDashboardUrl}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="admin-btn"
+                        >
+                          <ExternalLink size={14} aria-hidden="true" />
+                          {l('เปิดดู / คืนเงินใน Stripe', 'Open in Stripe')}
+                        </a>
+                      )}
+                      {ticket.status !== 'resolved' && (
+                        <button
+                          type="button"
+                          className="admin-btn gold"
+                          disabled={busyUid === ticket.id}
+                          onClick={() => void handleSetStatus('resolved')}
+                        >
+                          <CheckCircle2 size={14} aria-hidden="true" />
+                          {l('ทำเครื่องหมายแก้ไขแล้ว', 'Mark Resolved')}
+                        </button>
+                      )}
+                      {ticket.status !== 'refunded' && (
+                        <button
+                          type="button"
+                          className="admin-btn danger"
+                          disabled={busyUid === ticket.id}
+                          onClick={() => void handleSetStatus('refunded')}
+                        >
+                          {l('บันทึกว่าคืนเงินแล้ว', 'Mark Refunded')}
+                        </button>
+                      )}
+                    </div>
+                  </article>
+                )
+              })}
             </div>
           )}
         </section>

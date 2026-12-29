@@ -1,6 +1,7 @@
 import Stripe from 'stripe'
 import { STORE_CATALOG } from '../api/_catalog'
 import { fulfillPromptPayOrder } from '../api/_fulfill'
+import { createPaymentSupportTicket } from '../api/_paymentSupport'
 
 export interface Env {
   ASSETS: {
@@ -168,6 +169,7 @@ async function handlePromptPayCreate(request: Request, env: Env): Promise<Respon
   } catch (err) {
     const message =
       err instanceof Error ? err.message : 'Failed to create PromptPay QR'
+    console.error('[promptpay-create]', message)
     return json({ error: message }, 500)
   }
 }
@@ -223,6 +225,7 @@ async function handlePromptPayStatus(request: Request, env: Env): Promise<Respon
   } catch (err) {
     const message =
       err instanceof Error ? err.message : 'Failed to verify payment status'
+    console.error('[promptpay-status]', message)
     return json({ error: message }, 500)
   }
 }
@@ -275,6 +278,7 @@ async function handlePromptPayWebhook(request: Request, env: Env): Promise<Respo
   } catch (err) {
     const message =
       err instanceof Error ? err.message : 'Webhook signature verification failed'
+    console.error('[promptpay-webhook]', message)
     return json({ error: message }, 400)
   }
 }
@@ -309,7 +313,7 @@ async function handleSendInviteEmail(request: Request, env: Env): Promise<Respon
 
   const reqOrigin = new URL(request.url).origin
   const allowedOrigins = new Set<string>([
-    'https://workhard-eta.vercel.app',
+    'https://workhard.pasework.workers.dev',
     reqOrigin,
   ])
   const configuredAppUrl = env.APP_URL?.trim().replace(/\/+$/, '')
@@ -401,6 +405,49 @@ async function handleSendInviteEmail(request: Request, env: Env): Promise<Respon
   }
 }
 
+async function handlePaymentSupport(request: Request, env: Env): Promise<Response> {
+  if (request.method !== 'POST') {
+    return json({ error: 'Method not allowed' }, 405)
+  }
+
+  if (!env.FIREBASE_SERVICE_ACCOUNT_JSON) {
+    return json({ error: 'Support service not configured' }, 503)
+  }
+
+  const user = await verifyBearerUser(request, env.VITE_FIREBASE_API_KEY)
+  if (!user) {
+    return json({ error: 'Unauthorized' }, 401)
+  }
+
+  let body: Record<string, unknown>
+  try {
+    body = (await request.json()) as Record<string, unknown>
+  } catch {
+    body = {}
+  }
+
+  try {
+    ensureProcessEnv(env)
+    const result = await createPaymentSupportTicket({
+      uid: user.uid,
+      email: user.email,
+      paymentIntentId:
+        typeof body.paymentIntentId === 'string' ? body.paymentIntentId : '',
+      productId: typeof body.productId === 'string' ? body.productId : '',
+      productLabel:
+        typeof body.productLabel === 'string' ? body.productLabel : '',
+      amountThb: typeof body.amountThb === 'number' ? body.amountThb : 0,
+      stripeSecretKey: env.STRIPE_SECRET_KEY,
+    })
+    return json({ ok: true, ticketId: result.ticketId })
+  } catch (err) {
+    const message =
+      err instanceof Error ? err.message : 'Failed to submit support request'
+    console.error('[payment-support]', message)
+    return json({ error: message }, 500)
+  }
+}
+
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
     const url = new URL(request.url)
@@ -414,6 +461,8 @@ export default {
         return handlePromptPayWebhook(request, env)
       case '/api/send-invite-email':
         return handleSendInviteEmail(request, env)
+      case '/api/payment-support':
+        return handlePaymentSupport(request, env)
       default:
         if (url.pathname.startsWith('/api/')) {
           return json({ error: 'Not found' }, 404)

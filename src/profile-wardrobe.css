@@ -2388,6 +2388,403 @@ button.topbar-gold-pill:active {
   font-size: 16px;
 }
 
+/* Smooth modal shrink-out when user taps ตกลง */
+.modal-overlay.is-closing {
+  opacity: 0 !important;
+  transition: opacity 260ms cubic-bezier(0.22, 1, 0.36, 1) !important;
+}
+.modal-card.is-closing {
+  opacity: 0 !important;
+  transform: scale(0.84) translateY(12px) !important;
+  transition:
+    transform 260ms cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 220ms ease !important;
+}
+
+/* WOW Payment Success Celebration Stage + Falling Gold Coins */
+.promptpay-wow-stage {
+  position: relative;
+  overflow: hidden;
+  border-radius: 22px;
+  padding: 34px 24px 28px;
+  text-align: center;
+  background:
+    radial-gradient(circle at 50% 0%, rgba(254, 240, 138, 0.55) 0%, rgba(255, 251, 235, 0.9) 46%, #ffffff 100%);
+  border: 1px solid rgba(245, 158, 11, 0.32);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.9);
+  animation: wowStageIn 420ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+.promptpay-wow-stage.is-member {
+  background:
+    radial-gradient(circle at 50% -10%, rgba(251, 191, 36, 0.45) 0%, rgba(254, 243, 199, 0.65) 38%, #fffdf5 100%);
+  border-color: rgba(217, 119, 6, 0.4);
+}
+@keyframes wowStageIn {
+  from {
+    opacity: 0;
+    transform: scale(0.94) translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+}
+.coin-shower-layer {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  overflow: hidden;
+  z-index: 1;
+}
+.falling-gold-coin {
+  position: absolute;
+  top: -32px;
+  display: grid;
+  place-items: center;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 900;
+  color: #78350f;
+  background: radial-gradient(circle at 32% 30%, #fef9c3 0%, #facc15 48%, #d97706 100%);
+  border: 1.5px solid #fef08a;
+  box-shadow:
+    0 4px 10px rgba(217, 119, 6, 0.35),
+    inset 0 1px 2px rgba(255, 255, 255, 0.8);
+  animation-name: coinRainFall;
+  animation-timing-function: cubic-bezier(0.35, 0, 0.65, 1);
+  animation-iteration-count: infinite;
+  opacity: 0;
+}
+@keyframes coinRainFall {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, -10px, 0) rotateY(0deg) rotate(0deg) scale(0.8);
+  }
+  12% {
+    opacity: 0.96;
+  }
+  80% {
+    opacity: 0.9;
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(var(--coin-drift, 12px), 380px, 0) rotateY(540deg) rotate(220deg) scale(0.95);
+  }
+}
+.promptpay-wow-content {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+}
+.promptpay-wow-emblem {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 84px;
+  height: 84px;
+  border-radius: 999px;
+  color: #ffffff;
+  background: linear-gradient(145deg, #fcd34d 0%, #f59e0b 52%, #b45309 100%);
+  box-shadow:
+    0 14px 32px rgba(217, 119, 6, 0.42),
+    0 0 0 6px rgba(253, 230, 138, 0.55),
+    inset 0 2px 6px rgba(255, 255, 255, 0.65);
+  animation: wowEmblemPop 560ms cubic-bezier(0.34, 1.56, 0.64, 1) both;
+}
+@keyframes wowEmblemPop {
+  from {
+    opacity: 0;
+    transform: scale(0.45) rotate(-18deg);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1) rotate(0deg);
+  }
+}
+.promptpay-wow-ring {
+  position: absolute;
+  inset: -8px;
+  border-radius: 999px;
+  border: 2px solid rgba(245, 158, 11, 0.45);
+  animation: wowPulseRing 2s ease-out infinite;
+}
+.promptpay-wow-ring.is-outer {
+  inset: -16px;
+  animation-delay: 0.65s;
+}
+@keyframes wowPulseRing {
+  0% {
+    transform: scale(0.88);
+    opacity: 0.85;
+  }
+  100% {
+    transform: scale(1.38);
+    opacity: 0;
+  }
+}
+.promptpay-wow-kicker {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 12px;
+  border-radius: 999px;
+  background: rgba(245, 158, 11, 0.14);
+  color: #b45309;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+}
+.promptpay-wow-title {
+  margin: 0;
+  font-size: 25px;
+  font-weight: 900;
+  background: linear-gradient(135deg, #78350f 0%, #b45309 55%, #d97706 100%);
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+  background-clip: text;
+}
+.promptpay-wow-amount {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 8px;
+  padding: 10px 26px;
+  border-radius: 999px;
+  background: linear-gradient(135deg, #fef9c3 0%, #fde047 55%, #f59e0b 100%);
+  border: 1.5px solid rgba(255, 255, 255, 0.9);
+  color: #78350f;
+  box-shadow: 0 10px 24px rgba(245, 158, 11, 0.32);
+  animation: wowAmountBounce 620ms cubic-bezier(0.34, 1.56, 0.64, 1) 120ms both;
+}
+.promptpay-wow-amount strong {
+  font-size: 32px;
+  font-weight: 900;
+  letter-spacing: -0.02em;
+}
+.promptpay-wow-amount span {
+  font-size: 15px;
+  font-weight: 800;
+}
+@keyframes wowAmountBounce {
+  from {
+    opacity: 0;
+    transform: translateY(10px) scale(0.8);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+.promptpay-wow-sub {
+  margin: 0;
+  max-width: 440px;
+  font-size: 13.5px;
+  color: #475569;
+  line-height: 1.55;
+}
+.promptpay-wow-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 16px;
+  border-radius: 999px;
+  background: rgba(254, 243, 199, 0.9);
+  border: 1px solid rgba(245, 158, 11, 0.45);
+  color: #92400e;
+  font-size: 13px;
+}
+.promptpay-wow-perks {
+  list-style: none;
+  margin: 4px 0 6px;
+  padding: 14px 16px;
+  width: 100%;
+  max-width: 540px;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 8px 14px;
+  text-align: left;
+  border-radius: 16px;
+  background: rgba(255, 255, 255, 0.88);
+  border: 1px solid rgba(245, 158, 11, 0.25);
+  box-shadow: 0 4px 14px rgba(15, 23, 42, 0.04);
+}
+.promptpay-wow-perks li {
+  display: flex;
+  align-items: flex-start;
+  gap: 7px;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: #1e293b;
+  line-height: 1.4;
+}
+.promptpay-wow-perks li svg {
+  flex-shrink: 0;
+  margin-top: 2px;
+  color: #d97706;
+}
+.gold-wow-ok-btn {
+  margin-top: 6px;
+  min-width: 170px;
+  padding: 12px 38px;
+  border: none;
+  border-radius: 999px;
+  font-size: 15px;
+  font-weight: 800;
+  color: #ffffff;
+  background: linear-gradient(135deg, #1e293b 0%, #0f172a 100%);
+  box-shadow: 0 10px 22px rgba(15, 23, 42, 0.22);
+  cursor: pointer;
+  transition: transform 160ms ease, box-shadow 160ms ease, filter 160ms ease;
+}
+.gold-wow-ok-btn:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 14px 26px rgba(15, 23, 42, 0.28);
+  filter: brightness(1.06);
+}
+.gold-wow-ok-btn:active {
+  transform: scale(0.96);
+}
+
+/* Contact Support Button (*If payment failed) */
+.admin-sim-strip {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  margin-top: 14px;
+  padding: 12px 14px;
+  border-radius: 14px;
+  background: linear-gradient(135deg, #f8fafc 0%, #eff6ff 100%);
+  border: 1px dashed #93c5fd;
+}
+.admin-sim-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11.5px;
+  font-weight: 800;
+  color: #1e40af;
+}
+.admin-sim-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+}
+.admin-sim-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 14px;
+  border-radius: 999px;
+  border: 1px solid #bfdbfe;
+  background: #ffffff;
+  color: #1e3a8a;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: transform 140ms ease, background 140ms ease, border-color 140ms ease;
+}
+.admin-sim-btn:hover {
+  transform: translateY(-1px);
+  background: #eff6ff;
+  border-color: #60a5fa;
+}
+.admin-sim-btn.is-gold {
+  border-color: #fcd34d;
+  background: #fffbeb;
+  color: #92400e;
+}
+.admin-sim-btn.is-gold:hover {
+  background: #fef3c7;
+  border-color: #f59e0b;
+}
+
+.promptpay-support-row {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px dashed rgba(148, 163, 184, 0.35);
+}
+.promptpay-support-row.is-store-footer {
+  margin-top: 14px;
+}
+.promptpay-support-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 14px;
+  border-radius: 999px;
+  border: 1px solid rgba(100, 116, 139, 0.28);
+  background: rgba(248, 250, 252, 0.95);
+  color: #334155;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background 150ms ease, border-color 150ms ease, color 150ms ease;
+}
+.promptpay-support-btn:hover:not(:disabled) {
+  background: #eff6ff;
+  border-color: #93c5fd;
+  color: #1d4ed8;
+}
+.promptpay-support-btn:disabled {
+  opacity: 0.6;
+  cursor: wait;
+}
+.promptpay-support-note {
+  font-size: 11px;
+  color: #ef4444;
+  font-weight: 600;
+}
+.payment-support-confirm {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  padding: 28px 20px;
+  text-align: center;
+}
+.payment-support-confirm-icon {
+  display: grid;
+  place-items: center;
+  width: 72px;
+  height: 72px;
+  border-radius: 999px;
+  background: #eff6ff;
+  color: #2563eb;
+}
+.payment-support-confirm h3 {
+  margin: 0;
+  font-size: 20px;
+  font-weight: 900;
+  color: #0f172a;
+}
+.payment-support-confirm-msg {
+  margin: 0;
+  max-width: 440px;
+  font-size: 14px;
+  color: #334155;
+  line-height: 1.6;
+}
+.payment-support-confirm-meta {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 10px 18px;
+  padding: 10px 16px;
+  border-radius: 12px;
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  font-size: 12.5px;
+  color: #475569;
+}
+
 /* Sidebar top-left ProfileCard — auto-expand downward without internal scrollbar; truncate long email horizontally */
 .profile-card {
   flex-shrink: 0;

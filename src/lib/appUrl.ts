@@ -1,4 +1,4 @@
-const DEFAULT_ORIGIN = 'https://workhard-eta.vercel.app'
+const DEFAULT_ORIGIN = 'https://workhard.pasework.workers.dev'
 
 export function getAppOrigin(): string {
   const configured = import.meta.env.VITE_APP_URL?.trim().replace(/\/+$/, '')

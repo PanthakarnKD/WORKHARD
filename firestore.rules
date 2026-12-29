@@ -407,11 +407,17 @@ service cloud.firestore {
       }
     }
 
-    // Verified PromptPay payment receipts (written exclusively by Vercel Firebase Admin SDK)
+    // Verified PromptPay payment receipts (written exclusively by server Admin SDK)
     match /workhard_payments/{paymentId} {
       allow get: if isAdmin() || (isSignedIn() && resource.data.uid == request.auth.uid);
       allow list: if isAdmin();
       allow write: if false;
+    }
+
+    // Payment support tickets (created exclusively by server API with verified Stripe diagnostics; Admin-only read/manage)
+    match /workhard_payment_support/{ticketId} {
+      allow get, list, update, delete: if isAdmin();
+      allow create: if false;
     }
 
     match /{document=**} {

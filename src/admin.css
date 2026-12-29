@@ -708,3 +708,138 @@
   opacity: 0.5;
   cursor: not-allowed;
 }
+
+/* Payment Support Tickets Tab */
+.admin-tab-alert {
+  display: inline-grid;
+  place-items: center;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: #ef4444;
+  color: #ffffff;
+  font-size: 11px;
+  font-weight: 800;
+}
+.admin-support-section {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.admin-support-head h2 {
+  margin: 0 0 4px;
+  font-size: 18px;
+  color: #162a47;
+}
+.admin-support-head p {
+  margin: 0;
+  font-size: 13px;
+  color: #64748b;
+}
+.admin-support-list {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.admin-support-card {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 16px 18px;
+  border-radius: 16px;
+  background: #ffffff;
+  border: 1.5px solid #dbe6f5;
+  box-shadow: 0 4px 14px rgba(15, 23, 42, 0.04);
+}
+.admin-support-card.is-urgent {
+  border-color: #f87171;
+  background: #fffafa;
+}
+.admin-support-card.is-resolved,
+.admin-support-card.is-refunded {
+  opacity: 0.78;
+}
+.admin-support-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.admin-support-top > div {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.admin-support-top strong {
+  font-size: 15px;
+  color: #0f172a;
+}
+.admin-support-top small {
+  font-size: 12px;
+  color: #64748b;
+}
+.admin-support-diagnosis {
+  padding: 10px 14px;
+  border-radius: 12px;
+  font-size: 13.5px;
+  font-weight: 700;
+}
+.admin-support-diagnosis.is-danger {
+  background: #fef2f2;
+  color: #b91c1c;
+  border: 1px solid #fecaca;
+}
+.admin-support-diagnosis.is-ok {
+  background: #ecfdf5;
+  color: #15803d;
+  border: 1px solid #bbf7d0;
+}
+.admin-support-diagnosis.is-warn {
+  background: #fffbeb;
+  color: #b45309;
+  border: 1px solid #fde68a;
+}
+.admin-support-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+  gap: 12px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+}
+.admin-support-grid > div {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  font-size: 12.5px;
+  color: #334155;
+  min-width: 0;
+}
+.admin-support-grid small {
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  color: #64748b;
+  letter-spacing: 0.04em;
+}
+.admin-support-grid code {
+  font-size: 11.5px;
+  color: #0f172a;
+  background: #e2e8f0;
+  padding: 2px 6px;
+  border-radius: 6px;
+  word-break: break-all;
+}
+.admin-support-err {
+  color: #b91c1c;
+  font-weight: 600;
+}
+.admin-support-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}

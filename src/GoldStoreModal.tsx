@@ -6,6 +6,7 @@ import {
   Coins,
   CreditCard,
   Crown,
+  Headphones,
   Loader2,
   QrCode,
   ShieldCheck,
@@ -16,6 +17,7 @@ import Modal from './Modal'
 import { useLocale } from './locale'
 import { useLocalWorkspace } from './localWorkspace'
 import { useAuth } from './authContext'
+import { isAdminUid } from './lib/firebase/admin'
 
 type GoldPack = {
   id: string
@@ -57,11 +59,79 @@ const GOLD_PACKS: readonly GoldPack[] = [
 type ActiveQrOrder = {
   paymentIntentId: string
   productId: string
+  kind: 'gold' | 'member'
   label: string
   amountThb: number
+  goldAdded: number
+  daysAdded: number
   qrImage: string
   hostedUrl: string | null
   expiresAt: number
+}
+
+type PaidSuccess = {
+  kind: 'gold' | 'member'
+  productId: string
+  label: string
+  amountThb: number
+  goldAdded: number
+  daysAdded: number
+}
+
+type LastPaymentRecord = {
+  paymentIntentId: string
+  productId: string
+  label: string
+  amountThb: number
+  createdAt: number
+}
+
+const LAST_PAYMENT_KEY = 'workhard-last-payment-v1'
+
+const COIN_SHOWER = [
+  { left: '6%', delay: '0s', dur: '2.2s', size: 22, drift: '14px' },
+  { left: '13%', delay: '0.35s', dur: '2.5s', size: 17, drift: '-12px' },
+  { left: '20%', delay: '0.15s', dur: '2.1s', size: 24, drift: '18px' },
+  { left: '27%', delay: '0.65s', dur: '2.6s', size: 18, drift: '-16px' },
+  { left: '34%', delay: '0.25s', dur: '2.3s', size: 21, drift: '10px' },
+  { left: '41%', delay: '0.8s', dur: '2.4s', size: 16, drift: '-10px' },
+  { left: '48%', delay: '0.1s', dur: '2.0s', size: 25, drift: '14px' },
+  { left: '55%', delay: '0.5s', dur: '2.5s', size: 19, drift: '-18px' },
+  { left: '62%', delay: '0.3s', dur: '2.2s', size: 23, drift: '12px' },
+  { left: '69%', delay: '0.75s', dur: '2.6s', size: 17, drift: '-14px' },
+  { left: '76%', delay: '0.2s', dur: '2.1s', size: 22, drift: '16px' },
+  { left: '83%', delay: '0.55s', dur: '2.4s', size: 18, drift: '-12px' },
+  { left: '90%', delay: '0.4s', dur: '2.3s', size: 21, drift: '-10px' },
+  { left: '10%', delay: '1.1s', dur: '2.4s', size: 16, drift: '12px' },
+  { left: '31%', delay: '1.25s', dur: '2.2s', size: 20, drift: '-14px' },
+  { left: '52%', delay: '1.05s', dur: '2.5s', size: 18, drift: '16px' },
+  { left: '72%', delay: '1.2s', dur: '2.1s', size: 22, drift: '-12px' },
+  { left: '88%', delay: '1.35s', dur: '2.4s', size: 17, drift: '10px' },
+] as const
+
+function loadLastPayment(): LastPaymentRecord | null {
+  try {
+    const raw = localStorage.getItem(LAST_PAYMENT_KEY)
+    if (!raw) return null
+    const parsed = JSON.parse(raw) as Partial<LastPaymentRecord>
+    if (
+      typeof parsed.paymentIntentId === 'string' &&
+      typeof parsed.productId === 'string' &&
+      typeof parsed.createdAt === 'number' &&
+      Date.now() - parsed.createdAt < 24 * 60 * 60 * 1000
+    ) {
+      return {
+        paymentIntentId: parsed.paymentIntentId,
+        productId: parsed.productId,
+        label: parsed.label || parsed.productId,
+        amountThb: Number(parsed.amountThb || 0),
+        createdAt: parsed.createdAt,
+      }
+    }
+  } catch {
+    // ignore
+  }
+  return null
 }
 
 function formatMMSS(ms: number) {
@@ -85,10 +155,20 @@ export default function GoldStoreModal({
   const [tab, setTab] = useState<'topup' | 'member'>(initialTab)
   const [creatingId, setCreatingId] = useState<string | null>(null)
   const [qrOrder, setQrOrder] = useState<ActiveQrOrder | null>(null)
-  const [paidSuccess, setPaidSuccess] = useState<string | null>(null)
+  const [paidSuccess, setPaidSuccess] = useState<PaidSuccess | null>(null)
+  const [closing, setClosing] = useState(false)
   const [remainingMs, setRemainingMs] = useState(0)
   const [notice, setNotice] = useState('')
+  const [lastPayment, setLastPayment] = useState<LastPaymentRecord | null>(() =>
+    loadLastPayment(),
+  )
+  const [supportBusy, setSupportBusy] = useState(false)
+  const [supportSent, setSupportSent] = useState<{
+    ticketId: string
+    email: string
+  } | null>(null)
   const isGold = data.plan === 'gold'
+  const isAdmin = isAdminUid(user?.uid)
 
   const perks = [
     l(
@@ -144,7 +224,14 @@ export default function GoldStoreModal({
           fulfilled?: boolean
         }
         if (body.status === 'succeeded' && active) {
-          setPaidSuccess(qrOrder.label)
+          setPaidSuccess({
+            kind: qrOrder.kind,
+            productId: qrOrder.productId,
+            label: qrOrder.label,
+            amountThb: qrOrder.amountThb,
+            goldAdded: qrOrder.goldAdded,
+            daysAdded: qrOrder.daysAdded,
+          })
           setQrOrder(null)
         } else if (body.status === 'canceled' && active) {
           setNotice(
@@ -167,7 +254,107 @@ export default function GoldStoreModal({
     }
   }, [qrOrder, user, locale])
 
-  const startPromptPay = async (productId: string, label: string, priceThb: number) => {
+  const handleSmoothConfirm = () => {
+    const celebrateGold =
+      paidSuccess?.kind === 'gold' ? paidSuccess.goldAdded : 0
+    setClosing(true)
+    window.setTimeout(() => {
+      setPaidSuccess(null)
+      onClose()
+      if (celebrateGold > 0) {
+        window.setTimeout(() => {
+          window.dispatchEvent(
+            new CustomEvent('workhard:gold-celebrate', {
+              detail: { amount: celebrateGold },
+            }),
+          )
+        }, 60)
+      }
+    }, 270)
+  }
+
+  const handleContactSupport = async () => {
+    if (supportBusy) return
+    if (!user) {
+      setNotice(
+        l(
+          'กรุณาเข้าสู่ระบบก่อนติดต่อเจ้าหน้าที่',
+          'Please sign in before contacting support.',
+        ),
+      )
+      return
+    }
+    const target = qrOrder
+      ? {
+          paymentIntentId: qrOrder.paymentIntentId,
+          productId: qrOrder.productId,
+          label: qrOrder.label,
+          amountThb: qrOrder.amountThb,
+        }
+      : lastPayment
+    setSupportBusy(true)
+    setNotice('')
+    try {
+      const { getCurrentIdToken } = await import('./lib/firebase/auth')
+      const token = await getCurrentIdToken()
+      if (!token) {
+        setNotice(
+          l(
+            'เซสชันหมดอายุ กรุณาเข้าสู่ระบบใหม่',
+            'Session expired. Please sign in again.',
+          ),
+        )
+        return
+      }
+      const resp = await fetch('/api/payment-support', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({
+          paymentIntentId: target?.paymentIntentId || '',
+          productId: target?.productId || '',
+          productLabel: target?.label || '',
+          amountThb: target?.amountThb || 0,
+        }),
+      })
+      const body = (await resp.json().catch(() => ({}))) as {
+        ticketId?: string
+        error?: string
+      }
+      if (!resp.ok) {
+        setNotice(
+          body.error ||
+            l(
+              'ไม่สามารถส่งเรื่องแจ้งเจ้าหน้าที่ได้ กรุณาลองใหม่อีกครั้ง',
+              'Could not submit support request. Please try again.',
+            ),
+        )
+        return
+      }
+      setSupportSent({
+        ticketId: body.ticketId || 'SUP',
+        email: user.email || '',
+      })
+    } catch {
+      setNotice(
+        l(
+          'ไม่สามารถเชื่อมต่อเซิร์ฟเวอร์ได้ กรุณาลองใหม่อีกครั้ง',
+          'Network error. Please retry.',
+        ),
+      )
+    } finally {
+      setSupportBusy(false)
+    }
+  }
+
+  const startPromptPay = async (
+    productId: string,
+    label: string,
+    priceThb: number,
+    meta: { kind: 'gold' | 'member'; goldAdded?: number; daysAdded?: number },
+  ) => {
     setNotice('')
     if (!user) {
       setNotice(
@@ -234,11 +421,28 @@ export default function GoldStoreModal({
         return
       }
 
-      setQrOrder({
+      const record: LastPaymentRecord = {
         paymentIntentId: body.paymentIntentId,
         productId,
         label,
         amountThb: priceThb,
+        createdAt: new Date().getTime(),
+      }
+      setLastPayment(record)
+      try {
+        localStorage.setItem(LAST_PAYMENT_KEY, JSON.stringify(record))
+      } catch {
+        // ignore
+      }
+
+      setQrOrder({
+        paymentIntentId: body.paymentIntentId,
+        productId,
+        kind: meta.kind,
+        label,
+        amountThb: priceThb,
+        goldAdded: meta.goldAdded ?? 0,
+        daysAdded: meta.daysAdded ?? 0,
         qrImage,
         hostedUrl: body.hostedUrl ?? null,
         expiresAt:
@@ -249,8 +453,8 @@ export default function GoldStoreModal({
     } catch {
       setNotice(
         l(
-          'ไม่สามารถเชื่อมต่อเซิร์ฟเวอร์ชำระเงินได้ (โหมดทดสอบในเครื่องให้ deploy ขึ้น Vercel พร้อมตั้งค่า Stripe Key)',
-          'Could not reach payment API. Deploy to Vercel with Stripe keys configured.',
+          'ไม่สามารถเชื่อมต่อเซิร์ฟเวอร์ชำระเงินได้ กรุณาลองใหม่อีกครั้ง',
+          'Could not reach payment service. Please try again.',
         ),
       )
     } finally {
@@ -261,36 +465,148 @@ export default function GoldStoreModal({
   return (
     <Modal
       wide
+      closing={closing}
       title={l('ร้านค้า Gold & สมาชิก Gold Member', 'Gold Store & Membership')}
       onClose={onClose}
     >
       <div className="gold-store-modal">
-        {paidSuccess ? (
-          <div className="promptpay-success-box" role="status">
-            <span className="promptpay-success-icon" aria-hidden="true">
-              <CheckCircle2 size={44} />
+        {supportSent ? (
+          <div className="payment-support-confirm" role="status">
+            <span className="payment-support-confirm-icon" aria-hidden="true">
+              <CheckCircle2 size={40} />
             </span>
-            <h3>{l('ชำระเงินสำเร็จ!', 'Payment Confirmed!')}</h3>
-            <p>
+            <h3>{l('ส่งข้อมูลแจ้งเจ้าหน้าที่แล้ว', 'Support Ticket Submitted')}</h3>
+            <p className="payment-support-confirm-msg">
               {l(
-                `ระบบได้รับยอดโอน PromptPay แล้ว และเติม "${paidSuccess}" เข้าบัญชีของคุณเรียบร้อยทันที`,
-                `PromptPay transfer verified! "${paidSuccess}" has been added to your account immediately.`,
+                'ระบบได้ทำการแจ้งเจ้าหน้าที่แล้ว เจ้าหน้าที่จะติดต่อกลับผ่านทาง Email ภายใน 24 ชม.',
+                'Our team has been notified with your full payment details and will contact you via Email within 24 hours.',
               )}
             </p>
-            <div className="promptpay-success-balance">
-              <Coins size={18} aria-hidden="true" />
-              <strong>{data.goldCoins.toLocaleString(locale)} Gold</strong>
+            <div className="payment-support-confirm-meta">
+              <span>
+                {l('หมายเลขอ้างอิง', 'Ticket ID')}: <strong>{supportSent.ticketId}</strong>
+              </span>
+              {supportSent.email && (
+                <span>
+                  Email: <strong>{supportSent.email}</strong>
+                </span>
+              )}
             </div>
             <button
               type="button"
-              className="gold-buy-btn is-primary"
+              className="gold-wow-ok-btn"
               onClick={() => {
-                setPaidSuccess(null)
-                onClose()
+                setSupportSent(null)
               }}
             >
-              {l('ตกลง กลับไปใช้งาน', 'Done')}
+              {l('ตกลง', 'OK')}
             </button>
+          </div>
+        ) : paidSuccess ? (
+          <div
+            className={`promptpay-wow-stage ${paidSuccess.kind === 'member' ? 'is-member' : 'is-gold'}`}
+            role="status"
+          >
+            {/* Falling golden coins shower */}
+            <div className="coin-shower-layer" aria-hidden="true">
+              {COIN_SHOWER.map((coin, idx) => (
+                <span
+                  key={idx}
+                  className="falling-gold-coin"
+                  style={
+                    {
+                      left: coin.left,
+                      width: `${coin.size}px`,
+                      height: `${coin.size}px`,
+                      animationDelay: coin.delay,
+                      animationDuration: coin.dur,
+                      '--coin-drift': coin.drift,
+                    } as React.CSSProperties
+                  }
+                >
+                  {paidSuccess.kind === 'member' && idx % 3 === 0 ? '✦' : 'G'}
+                </span>
+              ))}
+            </div>
+
+            <div className="promptpay-wow-content">
+              <div className="promptpay-wow-emblem" aria-hidden="true">
+                <span className="promptpay-wow-ring" />
+                <span className="promptpay-wow-ring is-outer" />
+                {paidSuccess.kind === 'member' ? (
+                  <Crown size={40} />
+                ) : (
+                  <Coins size={40} />
+                )}
+              </div>
+
+              {paidSuccess.kind === 'member' ? (
+                <>
+                  <span className="promptpay-wow-kicker">
+                    <Sparkles size={13} aria-hidden="true" /> GOLD MEMBER UNLOCKED
+                  </span>
+                  <h3 className="promptpay-wow-title">
+                    {l('ยินดีต้อนรับเข้าสู่ Gold Member!', 'Welcome to Gold Member!')}
+                  </h3>
+                  <p className="promptpay-wow-sub">
+                    {l(
+                      `เปิดใช้งานสิทธิ์ VIP ${paidSuccess.daysAdded} วันเรียบร้อยแล้ว สนุกกับสิทธิพิเศษทั้งหมดของคุณได้เลย`,
+                      `Your ${paidSuccess.daysAdded}-day VIP membership is active! Enjoy all your unlocked perks.`,
+                    )}
+                  </p>
+                  {data.goldExpiresAt && (
+                    <div className="promptpay-wow-pill is-member">
+                      <Crown size={15} aria-hidden="true" />
+                      <span>
+                        {l('ใช้งานได้ถึง', 'Valid until')}{' '}
+                        <strong>
+                          {new Date(data.goldExpiresAt).toLocaleDateString(
+                            locale === 'th' ? 'th-TH' : 'en-US',
+                            { year: 'numeric', month: 'short', day: 'numeric' },
+                          )}
+                        </strong>
+                      </span>
+                    </div>
+                  )}
+                  <ul className="promptpay-wow-perks">
+                    {perks.map((perk) => (
+                      <li key={perk}>
+                        <Check size={14} aria-hidden="true" />
+                        <span>{perk}</span>
+                      </li>
+                    ))}
+                  </ul>
+                </>
+              ) : (
+                <>
+                  <span className="promptpay-wow-kicker">
+                    <Sparkles size={13} aria-hidden="true" /> PAYMENT CONFIRMED
+                  </span>
+                  <h3 className="promptpay-wow-title">
+                    {l('เติม Gold สำเร็จ!', 'Gold Top-Up Complete!')}
+                  </h3>
+                  <div className="promptpay-wow-amount">
+                    <Coins size={24} aria-hidden="true" />
+                    <strong>+{paidSuccess.goldAdded.toLocaleString(locale)}</strong>
+                    <span>Gold</span>
+                  </div>
+                  <p className="promptpay-wow-sub">
+                    {l(
+                      'ระบบยืนยันยอดโอน PromptPay เรียบร้อยแล้ว กดตกลงเพื่อรับเหรียญเข้ากระเป๋าของคุณ',
+                      'PromptPay transfer verified! Tap OK to collect your coins.',
+                    )}
+                  </p>
+                </>
+              )}
+
+              <button
+                type="button"
+                className="gold-wow-ok-btn"
+                onClick={handleSmoothConfirm}
+              >
+                {l('ตกลง', 'OK')}
+              </button>
+            </div>
           </div>
         ) : qrOrder ? (
           <div className="promptpay-qr-view">
@@ -343,6 +659,30 @@ export default function GoldStoreModal({
                   'Works with all Thai banking apps — instant auto-credit, no slip needed.',
                 )}
               </p>
+
+              <div className="promptpay-support-row">
+                <button
+                  type="button"
+                  className="promptpay-support-btn"
+                  disabled={supportBusy}
+                  onClick={() => void handleContactSupport()}
+                >
+                  {supportBusy ? (
+                    <Loader2 size={13} className="spin" aria-hidden="true" />
+                  ) : (
+                    <Headphones size={13} aria-hidden="true" />
+                  )}
+                  <span>{l('ติดต่อเจ้าหน้าที่', 'Contact Support')}</span>
+                </button>
+                <small className="promptpay-support-note">
+                  {l('*หากชำระเงินไม่สำเร็จ', '*If payment failed or did not credit')}
+                </small>
+              </div>
+              {notice && (
+                <p className="gold-dev-notice" role="status">
+                  {notice}
+                </p>
+              )}
             </div>
           </div>
         ) : (
@@ -432,6 +772,7 @@ export default function GoldStoreModal({
                               pack.id,
                               `${total.toLocaleString()} Gold`,
                               pack.priceThb,
+                              { kind: 'gold', goldAdded: total },
                             )
                           }
                         >
@@ -523,6 +864,7 @@ export default function GoldStoreModal({
                           'member_monthly',
                           l('Gold Member รายเดือน (30 วัน)', 'Gold Member Monthly (30d)'),
                           49,
+                          { kind: 'member', daysAdded: 30 },
                         )
                       }
                     >
@@ -560,6 +902,7 @@ export default function GoldStoreModal({
                           'member_yearly',
                           l('Gold Member รายปี (365 วัน)', 'Gold Member Yearly (365d)'),
                           459,
+                          { kind: 'member', daysAdded: 365 },
                         )
                       }
                     >
@@ -580,6 +923,72 @@ export default function GoldStoreModal({
                 {notice}
               </p>
             )}
+
+            {isAdmin && (
+              <div className="admin-sim-strip">
+                <span className="admin-sim-label">
+                  <Sparkles size={13} aria-hidden="true" />
+                  {l('โหมดทดสอบแอดมิน (จำลองหน้าสำเร็จ — ไม่หักเงินจริง)', 'Admin Test Simulator (UI Preview Only)')}
+                </span>
+                <div className="admin-sim-actions">
+                  <button
+                    type="button"
+                    className="admin-sim-btn"
+                    onClick={() => {
+                      setClosing(false)
+                      setPaidSuccess({
+                        kind: 'gold',
+                        productId: 'gold_100',
+                        label: '100 Gold',
+                        amountThb: 19,
+                        goldAdded: 100,
+                        daysAdded: 0,
+                      })
+                    }}
+                  >
+                    <Coins size={13} aria-hidden="true" />
+                    {l('จำลองเติม 100 Gold', 'Simulate +100 Gold')}
+                  </button>
+                  <button
+                    type="button"
+                    className="admin-sim-btn is-gold"
+                    onClick={() => {
+                      setClosing(false)
+                      setPaidSuccess({
+                        kind: 'member',
+                        productId: 'member_monthly',
+                        label: l('Gold Member รายเดือน (30 วัน)', 'Gold Member Monthly (30d)'),
+                        amountThb: 49,
+                        goldAdded: 0,
+                        daysAdded: 30,
+                      })
+                    }}
+                  >
+                    <Crown size={13} aria-hidden="true" />
+                    {l('จำลองเติม Gold Member', 'Simulate Gold Member')}
+                  </button>
+                </div>
+              </div>
+            )}
+
+            <div className="promptpay-support-row is-store-footer">
+              <button
+                type="button"
+                className="promptpay-support-btn"
+                disabled={supportBusy}
+                onClick={() => void handleContactSupport()}
+              >
+                {supportBusy ? (
+                  <Loader2 size={13} className="spin" aria-hidden="true" />
+                ) : (
+                  <Headphones size={13} aria-hidden="true" />
+                )}
+                <span>{l('ติดต่อเจ้าหน้าที่', 'Contact Support')}</span>
+              </button>
+              <small className="promptpay-support-note">
+                {l('*หากชำระเงินไม่สำเร็จ', '*If payment failed')}
+              </small>
+            </div>
           </>
         )}
       </div>

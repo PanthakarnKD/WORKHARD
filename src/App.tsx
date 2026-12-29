@@ -244,6 +244,37 @@ function GoldBalancePill({
     }
   }, [coins])
 
+  // Replay rolling coin counter + floating "+Gold" pop right after Gold Store modal shrinks away
+  useEffect(() => {
+    const onCelebrate = (event: Event) => {
+      const amount = Number((event as CustomEvent<{ amount?: number }>).detail?.amount ?? 0)
+      if (!Number.isFinite(amount) || amount <= 0) return
+      const to = prevCoinsRef.current
+      const from = Math.max(0, to - amount)
+      const id = Date.now()
+      setGainPop({ id, amount })
+      window.setTimeout(() => {
+        setGainPop((cur) => (cur?.id === id ? null : cur))
+      }, 1900)
+      const duration = 900
+      const startTime = performance.now()
+      if (animRef.current !== null) cancelAnimationFrame(animRef.current)
+      const tick = (now: number) => {
+        const progress = Math.min(1, (now - startTime) / duration)
+        const eased = 1 - Math.pow(1 - progress, 3)
+        setDisplayCoins(Math.round(from + (to - from) * eased))
+        if (progress < 1) {
+          animRef.current = requestAnimationFrame(tick)
+        } else {
+          animRef.current = null
+        }
+      }
+      animRef.current = requestAnimationFrame(tick)
+    }
+    window.addEventListener('workhard:gold-celebrate', onCelebrate)
+    return () => window.removeEventListener('workhard:gold-celebrate', onCelebrate)
+  }, [])
+
   return (
     <div className="topbar-gold-wrap">
       <button
