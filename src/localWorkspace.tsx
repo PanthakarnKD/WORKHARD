@@ -26,6 +26,8 @@ import {
   roomSceneSchema,
   type RoomScene,
 } from './roomScene'
+import type { RoomInvite } from './lib/firebase/roomInvites'
+import type { SharedRoomDoc } from './lib/firebase/sharedRooms'
 
 const planSchema = z.enum(['member', 'gold'])
 export const animalSchema = z.enum([
@@ -264,6 +266,8 @@ type WorkspaceContextValue = {
   data: Workspace
   persistent: boolean
   cloudLoaded: boolean
+  sharedRoomsById: Record<string, SharedRoomDoc>
+  incomingRoomInvites: RoomInvite[]
   setProfile: (
     nickname: string,
     avatar: Avatar,
@@ -371,23 +375,67 @@ function LocalWorkspaceSession({
     loadWorkspace(storageKey, displayName),
   )
   const [cloudLoaded, setCloudLoaded] = useState(() => !(uid && configured))
+  const [sharedRoomsById, setSharedRoomsById] = useState<
+    Record<string, SharedRoomDoc>
+  >({})
+  const [incomingRoomInvites, setIncomingRoomInvites] = useState<RoomInvite[]>(
+    [],
+  )
   const stateRef = useRef(state)
   const saveTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const pendingWorkspaceFlush = useRef<(() => void) | null>(null)
   const sharedSceneTimers = useRef<Map<string, ReturnType<typeof setTimeout>>>(
     new Map(),
   )
+  const pendingSceneFlushes = useRef<Map<string, () => void>>(new Map())
   const lastSavedWorkspaceHash = useRef<string>('')
   const lastPublishedProfileHash = useRef<string>('')
   const lastBeatAt = useRef<number>(0)
   useEffect(() => {
     stateRef.current = state
   }, [state])
+  // Flush any pending debounced saves immediately if user closes/hides tab
+  useEffect(() => {
+    const flushAll = () => {
+      if (saveTimer.current) {
+        clearTimeout(saveTimer.current)
+        saveTimer.current = null
+      }
+      if (pendingWorkspaceFlush.current) {
+        const fn = pendingWorkspaceFlush.current
+        pendingWorkspaceFlush.current = null
+        fn()
+      }
+      if (sharedSceneTimers.current.size > 0) {
+        for (const timer of sharedSceneTimers.current.values()) {
+          clearTimeout(timer)
+        }
+        sharedSceneTimers.current.clear()
+      }
+      if (pendingSceneFlushes.current.size > 0) {
+        const flushes = Array.from(pendingSceneFlushes.current.values())
+        pendingSceneFlushes.current.clear()
+        for (const fn of flushes) fn()
+      }
+    }
+    const onVisChange = () => {
+      if (document.visibilityState === 'hidden') flushAll()
+    }
+    window.addEventListener('pagehide', flushAll)
+    document.addEventListener('visibilitychange', onVisChange)
+    return () => {
+      window.removeEventListener('pagehide', flushAll)
+      document.removeEventListener('visibilitychange', onVisChange)
+      flushAll()
+    }
+  }, [])
   useEffect(() => {
     if (!uid || !email || !configured) return
     let active = true
     let unsubUser: (() => void) | null = null
-    const HEARTBEAT_MS = 5 * 60 * 1000
-    const MIN_VISIBLE_GAP_MS = 4 * 60 * 1000
+    // Cost-optimized 10-minute heartbeat (only while tab is visible) cuts writes by ~50–65%
+    const HEARTBEAT_MS = 10 * 60 * 1000
+    const MIN_VISIBLE_GAP_MS = 9 * 60 * 1000
 
     const beat = (force = false) => {
       if (!active || document.visibilityState === 'hidden') return
@@ -662,6 +710,28 @@ function LocalWorkspaceSession({
       unsubscribe?.()
     }
   }, [uid, configured, storageKey])
+  // Single centralized incoming room invites subscription (shared by NotificationBell & LocalWorkspacePage)
+  useEffect(() => {
+    if (!uid || !configured) return
+    let active = true
+    let unsubscribe: (() => void) | null = null
+    import('./lib/firebase/roomInvites')
+      .then(({ subscribeIncomingRoomInvites }) => {
+        if (!active) return
+        unsubscribe = subscribeIncomingRoomInvites(
+          uid,
+          (list) => {
+            if (active) setIncomingRoomInvites(list)
+          },
+          email,
+        )
+      })
+      .catch(() => {})
+    return () => {
+      active = false
+      unsubscribe?.()
+    }
+  }, [uid, email, configured])
   useEffect(() => {
     if (!uid || !configured) return
     let active = true
@@ -670,7 +740,11 @@ function LocalWorkspaceSession({
       .then(({ subscribeMySharedRooms }) => {
         if (!active) return
         unsubscribe = subscribeMySharedRooms(uid, (sharedList) => {
-          if (!active || !sharedList.length) return
+          if (!active) return
+          const mapObj: Record<string, SharedRoomDoc> = {}
+          for (const s of sharedList) mapObj[s.id] = s
+          setSharedRoomsById(mapObj)
+          if (!sharedList.length) return
           const current = stateRef.current.data
           let changed = false
           let nextFriends = [...current.friends]
@@ -718,7 +792,10 @@ function LocalWorkspaceSession({
               name: shared.name,
               description: shared.description,
               tier: shared.tier,
+              ownerUid: shared.ownerUid,
               createdAt: existing?.createdAt ?? new Date().toISOString(),
+              lastActivityAt: existing?.lastActivityAt,
+              deletedAt: shared.deletedAt,
               memberIds: resolvedMemberIds,
               scene: {
                 ...shared.scene,
@@ -727,6 +804,21 @@ function LocalWorkspaceSession({
                     ? shared.scene.projects
                     : (existing?.scene.projects ?? []),
               },
+            }
+          }
+
+          const nowMs = Date.now()
+          for (const shared of sharedList) {
+            if (
+              shared.deletedAt &&
+              nowMs - shared.deletedAt >= ROOM_DELETE_MS &&
+              shared.ownerUid === uid
+            ) {
+              import('./lib/firebase/sharedRooms')
+                .then(({ deleteSharedRoomRemote }) =>
+                  deleteSharedRoomRemote(shared.id),
+                )
+                .catch(() => {})
             }
           }
 
@@ -743,11 +835,16 @@ function LocalWorkspaceSession({
           })
 
           for (const shared of byId.values()) {
+            if (
+              shared.deletedAt &&
+              nowMs - shared.deletedAt >= ROOM_DELETE_MS
+            ) {
+              continue
+            }
             mergedRooms.push(syncSharedToLocal(shared))
             changed = true
           }
 
-          const nowMs = Date.now()
           const activeMergedRooms = mergedRooms.filter(
             (r) => !r.deletedAt || nowMs - r.deletedAt < ROOM_DELETE_MS,
           )
@@ -808,9 +905,9 @@ function LocalWorkspaceSession({
       const targetUid = uid
       const targetEmail = email
       const fallbackName = displayName
-      // Lean 1200ms debounce + diff-check avoids redundant writes on rapid edits.
-      saveTimer.current = setTimeout(() => {
-        saveTimer.current = null
+      // Lean 1500ms debounce + diff-check avoids redundant writes on rapid edits,
+      // with automatic flush on pagehide/visibilitychange so no edit is lost.
+      const runFlush = () => {
         const wsHash = JSON.stringify(data)
         if (wsHash !== lastSavedWorkspaceHash.current) {
           lastSavedWorkspaceHash.current = wsHash
@@ -843,14 +940,26 @@ function LocalWorkspaceSession({
               .catch(() => {})
           }
         }
-      }, 1200)
+      }
+      pendingWorkspaceFlush.current = runFlush
+      saveTimer.current = setTimeout(() => {
+        saveTimer.current = null
+        pendingWorkspaceFlush.current = null
+        runFlush()
+      }, 1500)
     }
   }
   const { data } = state
   const value: WorkspaceContextValue = {
     data,
     cloudLoaded,
+    sharedRoomsById,
+    incomingRoomInvites,
     collectGift: (coins) => {
+      // Disable client-side gift minting for signed-in cloud accounts to prevent Gold spoofing
+      if (uid && configured) {
+        return { awarded: 0, capped: true }
+      }
       const today = localDate()
       const earnedToday =
         data.santaGoldDate === today ? data.santaGoldToday : 0
@@ -986,31 +1095,94 @@ function LocalWorkspaceSession({
       return true
     },
     persistent: state.persistent,
-    setPlan: (plan, gender = data.gender) => save({ ...data, plan, gender }),
+    setPlan: (plan, gender = data.gender) => {
+      // Signed-in accounts cannot self-upgrade plan on client; plan is strictly server-authoritative.
+      if (uid && configured) {
+        save({ ...data, gender })
+        return
+      }
+      save({ ...data, plan, gender })
+    },
     buyWardrobeItem: (itemKey, price) => {
-      if (data.ownedItems.includes(itemKey) || data.goldCoins < price) {
+      const cleanPrice = Math.floor(price)
+      if (
+        !itemKey ||
+        !Number.isFinite(cleanPrice) ||
+        cleanPrice < 0 ||
+        data.ownedItems.includes(itemKey) ||
+        data.goldCoins < cleanPrice
+      ) {
         return false
       }
-      save({
+      const optimistic: Workspace = {
         ...data,
-        goldCoins: data.goldCoins - price,
+        goldCoins: data.goldCoins - cleanPrice,
         ownedItems: [...data.ownedItems, itemKey],
-      })
+      }
       if (uid && configured) {
+        // Optimistically update local UI, then deduct Gold atomically on server BEFORE persisting ownedItems to cloud.
+        try {
+          localStorage.setItem(storageKey, JSON.stringify(optimistic))
+        } catch {
+          // ignore
+        }
+        const optState = { data: optimistic, persistent: stateRef.current.persistent }
+        stateRef.current = optState
+        setState(optState)
         import('./lib/firebase/admin')
-          .then(({ spendOwnGoldAtomic }) => spendOwnGoldAtomic(uid, price))
+          .then(({ spendOwnGoldAtomic }) => spendOwnGoldAtomic(uid, cleanPrice))
+          .then((res) => {
+            if (!res.spent) {
+              // Roll back if server rejected (e.g., concurrent 2-tab double-spend attempt)
+              const cur = stateRef.current.data
+              const rolledBack: Workspace = {
+                ...cur,
+                goldCoins: res.goldCoins,
+                ownedItems: cur.ownedItems.filter((k) => k !== itemKey),
+              }
+              try {
+                localStorage.setItem(storageKey, JSON.stringify(rolledBack))
+              } catch {
+                // ignore
+              }
+              const rbState = { data: rolledBack, persistent: stateRef.current.persistent }
+              stateRef.current = rbState
+              setState(rbState)
+              return
+            }
+            const confirmed: Workspace = {
+              ...stateRef.current.data,
+              goldCoins: res.goldCoins,
+            }
+            try {
+              localStorage.setItem(storageKey, JSON.stringify(confirmed))
+            } catch {
+              // ignore
+            }
+            const nextState = { data: confirmed, persistent: true }
+            stateRef.current = nextState
+            setState(nextState)
+            lastSavedWorkspaceHash.current = JSON.stringify(confirmed)
+            import('./lib/firebase/workspaceSync')
+              .then(({ saveWorkspaceRemote }) =>
+                saveWorkspaceRemote(uid, confirmed),
+              )
+              .catch(() => {})
+            import('./lib/firebase/auditLogs')
+              .then(({ logAuditEvent }) =>
+                logAuditEvent({
+                  actorUid: uid,
+                  actorEmail: email || '',
+                  actorNickname: confirmed.nickname || displayName,
+                  action: 'wardrobe_purchased',
+                  detail: `Bought wardrobe item ${itemKey} for ${cleanPrice} Gold`,
+                }),
+              )
+              .catch(() => {})
+          })
           .catch(() => {})
-        import('./lib/firebase/auditLogs')
-          .then(({ logAuditEvent }) =>
-            logAuditEvent({
-              actorUid: uid,
-              actorEmail: email || '',
-              actorNickname: data.nickname || displayName,
-              action: 'wardrobe_purchased',
-              detail: `Bought wardrobe item ${itemKey} for ${price} Gold`,
-            }),
-          )
-          .catch(() => {})
+      } else {
+        save(optimistic)
       }
       return true
     },
@@ -1023,14 +1195,22 @@ function LocalWorkspaceSession({
       const streak =
         data.lastDailyClaimDate === yesterday ? data.loginStreak + 1 : 1
       const coins: 10 | 50 = streak % 7 === 0 ? 50 : 10
-      const optimistic = {
+      const optimistic: Workspace = {
         ...data,
         goldCoins: data.goldCoins + coins,
         loginStreak: streak,
         lastDailyClaimDate: today,
       }
-      save(optimistic)
       if (uid && configured) {
+        // Update local UI optimistically; write to cloud workspace ONLY after atomic server claim succeeds
+        try {
+          localStorage.setItem(storageKey, JSON.stringify(optimistic))
+        } catch {
+          // ignore
+        }
+        const optState = { data: optimistic, persistent: stateRef.current.persistent }
+        stateRef.current = optState
+        setState(optState)
         import('./lib/firebase/admin')
           .then(({ claimDailyLoginAtomic }) =>
             claimDailyLoginAtomic({
@@ -1067,6 +1247,8 @@ function LocalWorkspaceSession({
               .catch(() => {})
           })
           .catch(() => {})
+      } else {
+        save(optimistic)
       }
       return { coins, streak }
     },
@@ -1284,6 +1466,7 @@ function LocalWorkspaceSession({
     scheduleRoomDelete: (roomId) => {
       const target = data.rooms.find((r) => r.id === roomId)
       if (!target || target.deletedAt) return
+      if (target.ownerUid && uid && target.ownerUid !== uid) return
       const now = Date.now()
       save({
         ...data,
@@ -1292,6 +1475,11 @@ function LocalWorkspaceSession({
         ),
       })
       if (uid && configured) {
+        import('./lib/firebase/sharedRooms')
+          .then(({ updateSharedRoomDeletedAt }) =>
+            updateSharedRoomDeletedAt(roomId, now),
+          )
+          .catch(() => {})
         import('./lib/firebase/auditLogs')
           .then(({ logAuditEvent }) =>
             logAuditEvent({
@@ -1306,12 +1494,22 @@ function LocalWorkspaceSession({
       }
     },
     cancelRoomDelete: (roomId) => {
+      const target = data.rooms.find((r) => r.id === roomId)
+      if (!target || !target.deletedAt) return
+      if (target.ownerUid && uid && target.ownerUid !== uid) return
       save({
         ...data,
         rooms: data.rooms.map((room) =>
           room.id === roomId ? { ...room, deletedAt: null } : room,
         ),
       })
+      if (uid && configured) {
+        import('./lib/firebase/sharedRooms')
+          .then(({ updateSharedRoomDeletedAt }) =>
+            updateSharedRoomDeletedAt(roomId, null),
+          )
+          .catch(() => {})
+      }
     },
     upgradeRoomToPremium: (roomId) => {
       const target = data.rooms.find((r) => r.id === roomId)
@@ -1416,16 +1614,21 @@ function LocalWorkspaceSession({
       if (uid && configured) {
         const existingTimer = sharedSceneTimers.current.get(roomId)
         if (existingTimer) clearTimeout(existingTimer)
+        const flushScene = () => {
+          import('./lib/firebase/sharedRooms')
+            .then(({ updateSharedRoomScene }) =>
+              updateSharedRoomScene(roomId, reconciled),
+            )
+            .catch(() => {})
+        }
+        pendingSceneFlushes.current.set(roomId, flushScene)
         sharedSceneTimers.current.set(
           roomId,
           setTimeout(() => {
             sharedSceneTimers.current.delete(roomId)
-            import('./lib/firebase/sharedRooms')
-              .then(({ updateSharedRoomScene }) =>
-                updateSharedRoomScene(roomId, reconciled),
-              )
-              .catch(() => {})
-          }, 800),
+            pendingSceneFlushes.current.delete(roomId)
+            flushScene()
+          }, 1500),
         )
       }
     },

@@ -178,6 +178,7 @@ export default function LocalWorkspacePage({
   const {
     data,
     persistent,
+    incomingRoomInvites: incomingInvites,
     createRoom,
     joinInvitedRoom,
     cancelRoomDelete,
@@ -195,47 +196,26 @@ export default function LocalWorkspacePage({
   const [error, setError] = useState('')
   const [roomSearch, setRoomSearch] = useState('')
   const [selectedTier, setSelectedTier] = useState<RoomTier>('office')
-  const [incomingInvites, setIncomingInvites] = useState<RoomInvite[]>([])
-  const [invitesOpen, setInvitesOpen] = useState(
-    () => section === 'rooms' && searchParams.get('invites') === '1',
-  )
+  const [invitesOpen, setInvitesOpen] = useState(() => {
+    if (section !== 'rooms') return false
+    if (searchParams.get('invites') === '1') return true
+    try {
+      return Boolean(sessionStorage.getItem('workhard-pending-invite'))
+    } catch {
+      return false
+    }
+  })
   const [busyInviteId, setBusyInviteId] = useState<string | null>(null)
 
+  // Clear pending-invite flag once invites modal has been triggered
   useEffect(() => {
-    if (section !== 'rooms' || !user?.uid || !configured) return
-    let active = true
-    let unsub: (() => void) | null = null
-    import('./lib/firebase/roomInvites')
-      .then(({ subscribeIncomingRoomInvites }) => {
-        if (!active) return
-        unsub = subscribeIncomingRoomInvites(
-          user.uid,
-          (list) => {
-            if (active) {
-              setIncomingInvites(list)
-              if (
-                list.length > 0 &&
-                (searchParams.get('invites') === '1' ||
-                  sessionStorage.getItem('workhard-pending-invite'))
-              ) {
-                setInvitesOpen(true)
-                try {
-                  sessionStorage.removeItem('workhard-pending-invite')
-                } catch {
-                  // ignore
-                }
-              }
-            }
-          },
-          user.email,
-        )
-      })
-      .catch(() => {})
-    return () => {
-      active = false
-      unsub?.()
+    if (!invitesOpen) return
+    try {
+      sessionStorage.removeItem('workhard-pending-invite')
+    } catch {
+      // ignore
     }
-  }, [section, user?.uid, user?.email, configured, searchParams])
+  }, [invitesOpen])
 
   const handleInviteDecision = async (
     invite: RoomInvite,
@@ -486,7 +466,7 @@ export default function LocalWorkspacePage({
                     </div>
 
                     <div className="office-card-cta">
-                      {deleteCountdown && (
+                      {deleteCountdown && isOwnRoom && (
                         <button
                           type="button"
                           className="office-restore-btn"

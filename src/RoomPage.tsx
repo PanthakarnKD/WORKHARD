@@ -27,7 +27,7 @@ import {
 } from './localWorkspace'
 import { useAuth } from './authContext'
 import { useEmailProfiles } from './useEmailNicknames'
-import type { OfficeRole, SharedRoomDoc } from './lib/firebase/sharedRooms'
+import type { OfficeRole } from './lib/firebase/sharedRooms'
 import type { RoomScene } from './roomScene'
 import Modal from './Modal'
 import RoomInviteModal from './RoomInviteModal'
@@ -58,6 +58,7 @@ function RoomInterior({ room }: { room: Room }) {
   const l = (th: string, en: string) => (locale === 'th' ? th : en)
   const {
     data,
+    sharedRoomsById,
     updateRoomScene,
     touchRoomActivity,
     scheduleRoomDelete,
@@ -71,7 +72,7 @@ function RoomInterior({ room }: { room: Room }) {
   const [upgradeOpen, setUpgradeOpen] = useState(false)
   const [upgradeError, setUpgradeError] = useState('')
   const [goldStoreOpen, setGoldStoreOpen] = useState(false)
-  const [sharedMeta, setSharedMeta] = useState<SharedRoomDoc | null>(null)
+  const sharedMeta = sharedRoomsById[room.id] ?? null
   const [subProjects, setSubProjects] = useState<RoomScene['projects'] | null>(
     null,
   )
@@ -111,61 +112,47 @@ function RoomInterior({ room }: { room: Room }) {
   const maxProjects = getRoomProjectLimit(room.tier, ownerPlan)
   const maxProcesses = getRoomProcessLimit(room.tier, ownerPlan)
 
-  // Subscribe to shared room metadata (roles) + scalable projects subcollection
+  // Reuse sharedRoomsById from LocalWorkspaceProvider (no duplicate room onSnapshot!)
+  // and subscribe ONLY to the active room's scalable projects subcollection.
   useEffect(() => {
     if (!user?.uid || !configured) return
     let active = true
-    let unsubRoom: (() => void) | null = null
     let unsubProjects: (() => void) | null = null
     import('./lib/firebase/sharedRooms')
-      .then(
-        ({
-          subscribeSharedRoom,
-          subscribeRoomProjects,
-          publishSharedRoom,
-        }) => {
-          if (!active) return
-          unsubRoom = subscribeSharedRoom(room.id, (shared) => {
-            if (!active) return
-            if (shared) {
-              setSharedMeta(shared)
-              return
-            }
-            if (
-              room.scene.projects.length === 0 &&
-              room.memberIds.length === 0
-            ) {
-              return
-            }
-            const extraMembers = data.friends
-              .filter((f) => room.memberIds.includes(f.id))
-              .map((f) => ({
-                uid: f.id,
-                email: f.email || '',
-                nickname: f.nickname,
-              }))
-            publishSharedRoom({
-              id: room.id,
-              name: room.name,
-              description: room.description,
-              tier: room.tier === 'premium' ? 'premium' : 'office',
-              ownerUid: user.uid,
-              ownerEmail: user.email || '',
-              ownerNickname:
-                data.nickname || user.displayName || user.email || 'Host',
-              extraMembers,
-              scene: room.scene,
-            }).catch(() => {})
-          })
-          unsubProjects = subscribeRoomProjects(room.id, (list) => {
-            if (active && list.length > 0) setSubProjects(list)
-          })
-        },
-      )
+      .then(({ subscribeRoomProjects, publishSharedRoom }) => {
+        if (!active) return
+        if (
+          !sharedMeta &&
+          (!room.ownerUid || room.ownerUid === user.uid) &&
+          (room.scene.projects.length > 0 || room.memberIds.length > 0)
+        ) {
+          const extraMembers = data.friends
+            .filter((f) => room.memberIds.includes(f.id))
+            .map((f) => ({
+              uid: f.id,
+              email: f.email || '',
+              nickname: f.nickname,
+            }))
+          publishSharedRoom({
+            id: room.id,
+            name: room.name,
+            description: room.description,
+            tier: room.tier === 'premium' ? 'premium' : 'office',
+            ownerUid: user.uid,
+            ownerEmail: user.email || '',
+            ownerNickname:
+              data.nickname || user.displayName || user.email || 'Host',
+            extraMembers,
+            scene: room.scene,
+          }).catch(() => {})
+        }
+        unsubProjects = subscribeRoomProjects(room.id, (list) => {
+          if (active && list.length > 0) setSubProjects(list)
+        })
+      })
       .catch(() => {})
     return () => {
       active = false
-      unsubRoom?.()
       unsubProjects?.()
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps

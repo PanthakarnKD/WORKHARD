@@ -12,7 +12,6 @@ import { useLocalWorkspace } from './localWorkspace'
 import { useLocale } from './locale'
 import { localDate } from './roomProcessDates'
 import type { FriendRequest } from './lib/firebase/friendRequests'
-import type { RoomInvite } from './lib/firebase/roomInvites'
 
 type AlertItem = {
   id: string
@@ -28,19 +27,17 @@ export default function NotificationBell({
   onOpenFriends: () => void
 }) {
   const { user, configured } = useAuth()
-  const { data } = useLocalWorkspace()
+  const { data, incomingRoomInvites: roomInvites } = useLocalWorkspace()
   const { locale } = useLocale()
   const l = (th: string, en: string) => (locale === 'th' ? th : en)
   const navigate = useNavigate()
   const [open, setOpen] = useState(false)
   const [friendReqs, setFriendReqs] = useState<FriendRequest[]>([])
-  const [roomInvites, setRoomInvites] = useState<RoomInvite[]>([])
 
   useEffect(() => {
     if (!user?.uid || !configured) return
     let active = true
     let unsubF: (() => void) | null = null
-    let unsubR: (() => void) | null = null
     import('./lib/firebase/friendRequests')
       .then(({ subscribeIncomingRequests }) => {
         if (!active) return
@@ -49,24 +46,11 @@ export default function NotificationBell({
         })
       })
       .catch(() => {})
-    import('./lib/firebase/roomInvites')
-      .then(({ subscribeIncomingRoomInvites }) => {
-        if (!active) return
-        unsubR = subscribeIncomingRoomInvites(
-          user.uid,
-          (list) => {
-            if (active) setRoomInvites(list)
-          },
-          user.email,
-        )
-      })
-      .catch(() => {})
     return () => {
       active = false
       unsubF?.()
-      unsubR?.()
     }
-  }, [user?.uid, user?.email, configured])
+  }, [user?.uid, configured])
 
   const today = localDate()
   const myEmail = (user?.email ?? '').trim().toLowerCase()

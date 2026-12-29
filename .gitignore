@@ -5,3 +5,6 @@ dist/
 *.local
 playwright-report/
 test-results/
+.vercel
+.wrangler/
+picture/

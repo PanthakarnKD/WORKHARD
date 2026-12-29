@@ -45,13 +45,15 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       const uid = intent.metadata?.uid
       const email = intent.metadata?.email || ''
       const productId = intent.metadata?.productId
-      if (uid && productId) {
+      if (uid && productId && intent.status === 'succeeded') {
         await fulfillPromptPayOrder({
           paymentIntentId: intent.id,
           uid,
           email,
           productId,
           amountThb: Math.round(intent.amount_received / 100),
+          currency: intent.currency,
+          amountReceivedSatang: intent.amount_received,
         })
       }
     }

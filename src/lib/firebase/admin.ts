@@ -40,7 +40,7 @@ export type AdminUserRecord = {
   lastSeen: number
 }
 
-export const ONLINE_WINDOW_MS = 6 * 60 * 1000
+export const ONLINE_WINDOW_MS = 12 * 60 * 1000
 
 export function isUserOnline(lastSeen: number, now = Date.now()) {
   return lastSeen > 0 && now - lastSeen <= ONLINE_WINDOW_MS

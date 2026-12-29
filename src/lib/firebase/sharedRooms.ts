@@ -37,6 +37,7 @@ export type SharedRoomDoc = {
   name: string
   description: string
   tier: 'office' | 'premium'
+  deletedAt: number | null
   memberUids: string[]
   members: Record<string, SharedRoomMember>
   memberRoles: Record<string, OfficeRole>
@@ -89,6 +90,10 @@ function parseSharedRoom(
     name: raw.name,
     description: typeof raw.description === 'string' ? raw.description : '',
     tier: raw.tier === 'premium' ? 'premium' : 'office',
+    deletedAt:
+      typeof raw.deletedAt === 'number' && Number.isFinite(raw.deletedAt)
+        ? raw.deletedAt
+        : null,
     memberUids,
     members,
     memberRoles,
@@ -331,4 +336,20 @@ export async function upgradeSharedRoomTier(roomId: string) {
     tier: 'premium',
     updatedAt: serverTimestamp(),
   })
+}
+
+export async function updateSharedRoomDeletedAt(
+  roomId: string,
+  deletedAt: number | null,
+) {
+  const safeRoomId = assertSafeId(roomId)
+  await updateDoc(doc(getWorkhardFirestore(), 'workhard_rooms', safeRoomId), {
+    deletedAt,
+    updatedAt: serverTimestamp(),
+  })
+}
+
+export async function deleteSharedRoomRemote(roomId: string) {
+  const safeRoomId = assertSafeId(roomId)
+  await deleteDoc(doc(getWorkhardFirestore(), 'workhard_rooms', safeRoomId))
 }

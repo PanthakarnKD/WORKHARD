@@ -83,6 +83,7 @@ service cloud.firestore {
       );
       allow update: if isAdmin() || (
         isOwner(uid)
+        && resource.data.blocked != true
         && !request.resource.data.diff(resource.data).affectedKeys()
           .hasAny(['uid', 'plan', 'blocked', 'goldExpiresAt'])
         && validStr(request.resource.data.email, 160)
@@ -107,6 +108,7 @@ service cloud.firestore {
           // Case 3: Daily login claim (exact 10 Gold/day, 50 Gold every 7th day, 20h server-time lock)
           || (
             'lastDailyClaimDate' in request.resource.data
+            && validStr(request.resource.data.lastDailyClaimDate, 16)
             && (!('lastDailyClaimDate' in resource.data) || request.resource.data.lastDailyClaimDate != resource.data.lastDailyClaimDate)
             && request.resource.data.lastDailyClaimAt == request.time
             && (!('lastDailyClaimAt' in resource.data) || request.time >= resource.data.lastDailyClaimAt + duration.value(20, 'h'))
@@ -250,15 +252,15 @@ service cloud.firestore {
         && (
           // Room owner can manage members, roles, name, description
           resource.data.ownerUid == request.auth.uid
-          // Existing non-owner members cannot modify memberRoles, name, description, or kick/add memberUids
+          // Existing non-owner members cannot modify memberRoles, name, description, memberUids, or deletedAt
           || (
             request.auth.uid in resource.data.memberUids
-            && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['memberRoles', 'name', 'description', 'memberUids'])
+            && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['memberRoles', 'name', 'description', 'memberUids', 'deletedAt'])
           )
           // Invited user accepting invite can ONLY add their own UID to memberUids (supports both UID & external email invites)
           || (
             !(request.auth.uid in resource.data.memberUids)
-            && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['memberRoles', 'name', 'description'])
+            && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['memberRoles', 'name', 'description', 'deletedAt'])
             && (
               (
                 exists(/databases/$(database)/documents/workhard_room_invites/$(roomId + '__' + request.auth.uid))
@@ -319,11 +321,12 @@ service cloud.firestore {
       }
     }
 
-    // Full user workspace with anti-bloat & anti-stuffing bounds
+    // Full user workspace with anti-bloat, anti-stuffing, and server-authoritative plan/gold bounds
     match /workhard_workspaces/{uid} {
       allow get: if (isOwner(uid) && isNotBlocked()) || isAdmin();
       allow create: if isOwner(uid)
         && isNotBlocked()
+        && (!('plan' in request.resource.data) || request.resource.data.plan == 'member' || (request.resource.data.plan == 'gold' && isGoldUser()))
         && request.resource.data.rooms.size() <= 40
         && request.resource.data.friends.size() <= 200
         && request.resource.data.ownedItems.size() <= 11
@@ -334,10 +337,15 @@ service cloud.firestore {
         ])
         && request.resource.data.goldCoins >= 0
         && request.resource.data.goldCoins <= 1000000
+        && (
+          !exists(/databases/$(database)/documents/workhard_users/$(uid))
+          || request.resource.data.goldCoins <= get(/databases/$(database)/documents/workhard_users/$(uid)).data.goldCoins
+        )
         && request.resource.data.updatedAt == request.time;
       allow update: if isAdmin() || (
         isOwner(uid)
         && isNotBlocked()
+        && (!('plan' in request.resource.data) || request.resource.data.plan == 'member' || (request.resource.data.plan == 'gold' && isGoldUser()))
         && request.resource.data.rooms.size() <= 40
         && request.resource.data.friends.size() <= 200
         && request.resource.data.ownedItems.size() <= 200
@@ -351,6 +359,10 @@ service cloud.firestore {
         )
         && request.resource.data.goldCoins >= 0
         && request.resource.data.goldCoins <= 1000000
+        && (
+          !exists(/databases/$(database)/documents/workhard_users/$(uid))
+          || request.resource.data.goldCoins <= get(/databases/$(database)/documents/workhard_users/$(uid)).data.goldCoins
+        )
         && request.resource.data.updatedAt == request.time
       );
       allow list: if false;

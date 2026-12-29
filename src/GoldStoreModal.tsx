@@ -213,8 +213,8 @@ export default function GoldStoreModal({
         if (body.code === 'PAYMENT_NOT_CONFIGURED' || resp.status === 404) {
           setNotice(
             l(
-              `เลือก ${label} (฿${priceThb.toLocaleString()}) — กรุณาตั้งค่า STRIPE_SECRET_KEY และ FIREBASE_SERVICE_ACCOUNT_JSON ใน Vercel ตามคู่มือ PROMPTPAY_SETUP.md เพื่อเปิดรับสแกน PromptPay จริง`,
-              `Selected ${label} (฿${priceThb.toLocaleString()}) — Configure STRIPE_SECRET_KEY & FIREBASE_SERVICE_ACCOUNT_JSON in Vercel (see PROMPTPAY_SETUP.md) to enable live PromptPay QR.`,
+              `ระบบชำระเงิน PromptPay กำลังปรับปรุงชั่วคราว กรุณาลองใหม่อีกครั้งภายหลัง`,
+              `PromptPay payment gateway is temporarily unavailable. Please try again shortly.`,
             ),
           )
         } else {

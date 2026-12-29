@@ -44,6 +44,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         email: user.email,
         productId,
         amountThb,
+        currency: intent.currency,
+        amountReceivedSatang: intent.amount_received,
       })
       res.status(200).json({ status: 'succeeded', fulfilled: true })
       return

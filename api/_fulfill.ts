@@ -44,7 +44,9 @@ function readNum(
 
 /**
  * Idempotent, atomic fulfillment via Cloud Firestore REST API Transactions.
- * Guarantees each Stripe PaymentIntent can credit a user AT MOST ONCE.
+ * Guarantees each Stripe PaymentIntent can credit a user AT MOST ONCE
+ * using both a transaction read AND a storage-level `currentDocument: { exists: false }`
+ * precondition on `workhard_payments/{paymentIntentId}`, plus strict THB amount verification.
  */
 export async function fulfillPromptPayOrder(input: {
   paymentIntentId: string
@@ -52,7 +54,12 @@ export async function fulfillPromptPayOrder(input: {
   email: string
   productId: string
   amountThb: number
+  currency?: string
+  amountReceivedSatang?: number
 }): Promise<FulfillResult> {
+  if (!/^pi_[A-Za-z0-9_]+$/.test(input.paymentIntentId)) {
+    throw new Error('Invalid paymentIntentId')
+  }
   const product = Object.prototype.hasOwnProperty.call(
     STORE_CATALOG,
     input.productId,
@@ -61,6 +68,25 @@ export async function fulfillPromptPayOrder(input: {
     : undefined
   if (!product) {
     throw new Error(`Unknown product: ${input.productId}`)
+  }
+
+  // Strict currency & paid-amount check against authoritative server catalog
+  if (input.currency && input.currency.toLowerCase() !== 'thb') {
+    throw new Error(`Invalid currency: ${input.currency}`)
+  }
+  const expectedSatang = product.priceThb * 100
+  if (
+    typeof input.amountReceivedSatang === 'number' &&
+    input.amountReceivedSatang < expectedSatang
+  ) {
+    throw new Error(
+      `Underpayment detected: received ${input.amountReceivedSatang} satang, expected ${expectedSatang}`,
+    )
+  }
+  if (input.amountThb < product.priceThb) {
+    throw new Error(
+      `Underpayment detected: received ฿${input.amountThb}, expected ฿${product.priceThb}`,
+    )
   }
 
   const { token, projectId } = await getGoogleAccessToken()
@@ -187,6 +213,8 @@ export async function fulfillPromptPayOrder(input: {
             status: { stringValue: 'fulfilled' },
           },
         },
+        // Storage-engine-level guarantee: prevents concurrent Webhook + Poller double-crediting
+        currentDocument: { exists: false },
         updateTransforms: [
           { fieldPath: 'fulfilledAt', setToServerValue: 'REQUEST_TIME' },
         ],
@@ -221,6 +249,15 @@ export async function fulfillPromptPayOrder(input: {
     })
     if (!commitResp.ok) {
       const errText = await commitResp.text().catch(() => '')
+      // If a concurrent request (e.g., Webhook + Poller simultaneously) already created payDoc,
+      // treat ALREADY_EXISTS / FAILED_PRECONDITION as idempotent success without double-crediting.
+      if (
+        commitResp.status === 409 ||
+        errText.includes('ALREADY_EXISTS') ||
+        errText.includes('FAILED_PRECONDITION')
+      ) {
+        return { alreadyFulfilled: true, productId: product.id }
+      }
       throw new Error(`Firestore commit failed (${commitResp.status}): ${errText}`)
     }
 

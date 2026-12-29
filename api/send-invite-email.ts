@@ -1,5 +1,5 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node'
-import { verifyFirebaseIdToken } from './_googleAuth.js'
+import { verifyBearerUser } from './_firebaseAdmin.js'
 
 function escapeHtml(value: string): string {
   return value
@@ -14,18 +14,9 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     return res.status(405).json({ error: 'Method not allowed' })
   }
 
-  const authHeader = req.headers.authorization || ''
-  const idToken = authHeader.startsWith('Bearer ')
-    ? authHeader.slice(7).trim()
-    : ''
-  if (!idToken) {
+  const user = await verifyBearerUser(req)
+  if (!user) {
     return res.status(401).json({ error: 'Unauthorized' })
-  }
-
-  try {
-    await verifyFirebaseIdToken(idToken)
-  } catch {
-    return res.status(401).json({ error: 'Invalid auth token' })
   }
 
   const body = (req.body ?? {}) as Record<string, unknown>
