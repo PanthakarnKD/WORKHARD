@@ -236,13 +236,13 @@ export default function Character({
         <g>
           {gender === 'female' ? (
             <>
-              {/* Feminine curved hips fitted with equipped pants/shorts */}
+              {/* Feminine fuller curved hips fitted with equipped pants/shorts */}
               <polygon
-                points="37,104 75,104 80,122 32,122"
+                points="36,104 76,104 83,124 29,124"
                 fill={bottom.color}
               />
               <polygon
-                points="75,104 81,101 86,119 80,122"
+                points="76,104 82,101 89,121 83,124"
                 fill={bottom.side}
               />
             </>
@@ -282,12 +282,12 @@ export default function Character({
         <polygon points="75,72 81,69 81,104 75,107" fill={top.side} />
         {/* Top Shoulder Highlight */}
         <polygon points="37,72 43,69 81,69 75,72" fill={top.accent} opacity=".35" />
-        {/* Feminine Bust Contour & Fitted Top Highlight */}
+        {/* Feminine Fuller Bust Contour & Fitted Top Highlight */}
         {gender === 'female' && (
           <g>
-            <ellipse cx="48" cy="85" rx="8.5" ry="6.2" fill={top.color} stroke={top.side} strokeWidth="1.2" />
-            <ellipse cx="64" cy="85" rx="8.5" ry="6.2" fill={top.color} stroke={top.side} strokeWidth="1.2" />
-            <path d="M42 89 Q48 93 55 89 M57 89 Q64 93 70 89" fill="none" stroke={top.side} strokeWidth="1.6" strokeLinecap="round" opacity=".7" />
+            <ellipse cx="47" cy="85" rx="9.8" ry="7.4" fill={top.color} stroke={top.side} strokeWidth="1.35" />
+            <ellipse cx="65" cy="85" rx="9.8" ry="7.4" fill={top.color} stroke={top.side} strokeWidth="1.35" />
+            <path d="M40 90 Q47 95 55 90 M57 90 Q65 95 72 90" fill="none" stroke={top.side} strokeWidth="1.8" strokeLinecap="round" opacity=".78" />
           </g>
         )}
 

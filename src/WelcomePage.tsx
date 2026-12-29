@@ -561,21 +561,24 @@ export default function WelcomePage() {
           role="group"
           aria-label={t('language')}
         >
-          <Globe size={17} />
-          <button
-            lang="th"
-            aria-pressed={locale === 'th'}
-            onClick={() => setLocale('th')}
-          >
-            ไทย
-          </button>
-          <button
-            lang="en"
-            aria-pressed={locale === 'en'}
-            onClick={() => setLocale('en')}
-          >
-            EN
-          </button>
+          <Globe size={17} aria-hidden="true" />
+          <span className={`lang-pill-track is-${locale}`}>
+            <span className="lang-pill-thumb" aria-hidden="true" />
+            <button
+              lang="th"
+              aria-pressed={locale === 'th'}
+              onClick={() => setLocale('th')}
+            >
+              ไทย
+            </button>
+            <button
+              lang="en"
+              aria-pressed={locale === 'en'}
+              onClick={() => setLocale('en')}
+            >
+              EN
+            </button>
+          </span>
         </div>
       </header>
       <main className="welcome-layout">

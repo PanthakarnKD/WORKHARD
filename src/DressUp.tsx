@@ -6,9 +6,11 @@ import {
   hairColors,
   hairStyles,
   rarityMeta,
+  rarityOrder,
   skinTones,
   wardrobeCatalog,
   type Outfit,
+  type Rarity,
   type WardrobeCategory,
   type WardrobeItem,
 } from './characterStyle'
@@ -70,6 +72,8 @@ export default function DressUp({
   const [genderFilter, setGenderFilter] = useState<'male' | 'female' | 'all'>(
     data.gender,
   )
+  const [rarityFilter, setRarityFilter] = useState<Rarity | 'all'>('all')
+  const [raritySort, setRaritySort] = useState<'asc' | 'desc'>('asc')
   const [tryOn, setTryOn] = useState<Outfit | null>(null)
   const [comparingCurrent, setComparingCurrent] = useState(false)
   const [notice, setNotice] = useState('')
@@ -109,7 +113,7 @@ export default function DressUp({
     })
   }
 
-  const visibleItems = wardrobeCatalog.filter((item) => {
+  const categoryGenderItems = wardrobeCatalog.filter((item) => {
     if (item.category !== category) return false
     if (mode !== 'shop' && !hasAccess(item)) return false
     if (genderFilter !== 'all' && item.gender && item.gender !== genderFilter) {
@@ -117,6 +121,24 @@ export default function DressUp({
     }
     return true
   })
+
+  const visibleItems = categoryGenderItems
+    .filter((item) => rarityFilter === 'all' || item.rarity === rarityFilter)
+    .sort((a, b) => {
+      const ra = rarityOrder.indexOf(a.rarity)
+      const rb = rarityOrder.indexOf(b.rarity)
+      if (ra !== rb) return raritySort === 'asc' ? ra - rb : rb - ra
+      return a.price - b.price
+    })
+
+  const orderedRarities =
+    raritySort === 'asc' ? [...rarityOrder] : [...rarityOrder].reverse()
+  const groupedByRarity = orderedRarities
+    .map((r) => ({
+      rarity: r,
+      items: visibleItems.filter((item) => item.rarity === r),
+    }))
+    .filter((group) => group.items.length > 0)
 
   return (
     <>
@@ -219,6 +241,7 @@ export default function DressUp({
                     aria-pressed={mode === 'wardrobe'}
                     onClick={() => {
                       setMode('wardrobe')
+                      setRarityFilter('all')
                       setNotice('')
                     }}
                   >
@@ -229,6 +252,7 @@ export default function DressUp({
                     aria-pressed={mode === 'shop'}
                     onClick={() => {
                       setMode('shop')
+                      setRarityFilter('all')
                       setNotice('')
                     }}
                   >
@@ -376,29 +400,85 @@ export default function DressUp({
                           key={cat.id}
                           type="button"
                           aria-pressed={category === cat.id}
-                          onClick={() => setCategory(cat.id)}
+                          onClick={() => {
+                            setCategory(cat.id)
+                            setRarityFilter('all')
+                          }}
                         >
                           {l(cat.th, cat.en)}
                         </button>
                       ))}
                     </div>
-                    <div className="wardrobe-gender-switch" role="group" aria-label={l('กรองตามเพศ', 'Filter by gender')}>
-                      {(
-                        [
-                          ['male', l('ผู้ชาย', 'Male')],
-                          ['female', l('ผู้หญิง', 'Female')],
-                          ['all', l('ทั้งหมด', 'All')],
-                        ] as const
-                      ).map(([g, text]) => (
-                        <button
-                          key={g}
-                          type="button"
-                          aria-pressed={genderFilter === g}
-                          onClick={() => setGenderFilter(g)}
-                        >
-                          {text}
-                        </button>
-                      ))}
+                    <div className="wardrobe-subfilters">
+                      <div
+                        className="wardrobe-gender-switch"
+                        role="group"
+                        aria-label={l('กรองตามเพศ', 'Filter by gender')}
+                      >
+                        {(
+                          [
+                            ['male', l('ผู้ชาย', 'Male')],
+                            ['female', l('ผู้หญิง', 'Female')],
+                            ['all', l('ทั้งหมด', 'All')],
+                          ] as const
+                        ).map(([g, text]) => (
+                          <button
+                            key={g}
+                            type="button"
+                            aria-pressed={genderFilter === g}
+                            onClick={() => setGenderFilter(g)}
+                          >
+                            {text}
+                          </button>
+                        ))}
+                      </div>
+                      <button
+                        type="button"
+                        className="wardrobe-sort-btn"
+                        onClick={() =>
+                          setRaritySort((s) => (s === 'asc' ? 'desc' : 'asc'))
+                        }
+                      >
+                        {raritySort === 'asc'
+                          ? l('เรียง: Common → Mythic', 'Sort: Common → Mythic')
+                          : l('เรียง: Mythic → Common', 'Sort: Mythic → Common')}
+                      </button>
+                    </div>
+                    <div
+                      className="wardrobe-rarity-tabs"
+                      role="group"
+                      aria-label={l('กรองตามความแรร์', 'Filter by rarity')}
+                    >
+                      <button
+                        type="button"
+                        aria-pressed={rarityFilter === 'all'}
+                        onClick={() => setRarityFilter('all')}
+                      >
+                        {l('ทุกระดับ', 'All')} ({categoryGenderItems.length})
+                      </button>
+                      {rarityOrder.map((r) => {
+                        const count = categoryGenderItems.filter(
+                          (i) => i.rarity === r,
+                        ).length
+                        if (count === 0) return null
+                        const meta = rarityMeta[r]
+                        return (
+                          <button
+                            key={r}
+                            type="button"
+                            className={`rarity-pill-${r}`}
+                            aria-pressed={rarityFilter === r}
+                            onClick={() => setRarityFilter(r)}
+                          >
+                            <span
+                              className="rarity-dot"
+                              style={{ background: meta.color }}
+                              aria-hidden="true"
+                            />
+                            {meta.name[0]} ({count})
+                          </button>
+                        )
+                      })}
                     </div>
                   </div>
 
@@ -424,91 +504,117 @@ export default function DressUp({
                       </button>
                     </div>
                   ) : (
-                    <div className="wardrobe-grid">
-                      {visibleItems.map((item) => {
-                        const owned = hasAccess(item)
-                        const equipped = isEquipped(item)
-                        const meta = rarityMeta[item.rarity]
+                    <div className="wardrobe-rarity-sections">
+                      {groupedByRarity.map((group) => {
+                        const groupMeta = rarityMeta[group.rarity]
                         return (
-                          <article
-                            key={item.key}
-                            className={`wardrobe-card rarity-${item.rarity} ${equipped ? 'is-equipped' : ''}`}
+                          <section
+                            key={group.rarity}
+                            className={`wardrobe-rarity-group group-${group.rarity}`}
                           >
-                            {item.goldOnly && (
-                              <span className="gold-item-ribbon">
-                                <Crown size={10} aria-hidden="true" /> GOLD
-                              </span>
-                            )}
-                            <div className="wardrobe-item-art">
-                              <Suspense fallback={null}>
-                                <ItemArtwork item={item} />
-                              </Suspense>
-                            </div>
-                            <strong>{label(item.name)}</strong>
-                            <span className="wardrobe-rarity-label">
-                              {meta.name[0]}
-                            </span>
-                            <div className="wardrobe-card-actions">
-                              {mode === 'shop' ? (
-                                <>
-                                  <button
-                                    type="button"
-                                    className="wardrobe-try-btn"
-                                    onClick={() => handleTryOn(item)}
+                            <header className="wardrobe-rarity-heading">
+                              <span
+                                className="rarity-dot"
+                                style={{ background: groupMeta.color }}
+                                aria-hidden="true"
+                              />
+                              <strong style={{ color: groupMeta.color }}>
+                                {groupMeta.name[0]}
+                              </strong>
+                              <small>{group.items.length}</small>
+                            </header>
+                            <div className="wardrobe-grid">
+                              {group.items.map((item) => {
+                                const owned = hasAccess(item)
+                                const equipped = isEquipped(item)
+                                const meta = rarityMeta[item.rarity]
+                                return (
+                                  <article
+                                    key={item.key}
+                                    className={`wardrobe-card rarity-${item.rarity} ${equipped ? 'is-equipped' : ''}`}
                                   >
-                                    <Eye size={12} /> {l('ลองเทียบ', 'Try on')}
-                                  </button>
-                                  {item.goldOnly ? (
-                                    <button type="button" disabled>
-                                      {isGold
-                                        ? l('มีในตู้แล้ว', 'In wardrobe')
-                                        : l('เฉพาะ Gold', 'Gold only')}
-                                    </button>
-                                  ) : owned ? (
-                                    <button
-                                      type="button"
-                                      onClick={() => toggleEquip(item)}
-                                    >
-                                      {equipped
-                                        ? l('กำลังใส่', 'Equipped')
-                                        : l('สวมใส่', 'Equip')}
-                                    </button>
-                                  ) : (
-                                    <button
-                                      type="button"
-                                      disabled={data.goldCoins < item.price}
-                                      onClick={() => {
-                                        if (
-                                          buyWardrobeItem(item.key, item.price)
-                                        ) {
-                                          setNotice(
-                                            l(
-                                              `ซื้อ ${label(item.name)} แล้ว!`,
-                                              `Purchased ${label(item.name)}!`,
-                                            ),
-                                          )
-                                        }
-                                      }}
-                                    >
-                                      🪙 {item.price.toLocaleString(locale)}
-                                    </button>
-                                  )}
-                                </>
-                              ) : (
-                                <button
-                                  type="button"
-                                  onClick={() => toggleEquip(item)}
-                                >
-                                  {equipped
-                                    ? item.category === 'top' ||
-                                      item.category === 'bottom'
-                                      ? l('กำลังใส่', 'Equipped')
-                                      : l('ถอด', 'Unequip')
-                                    : l('สวมใส่', 'Equip')}
-                                </button>
-                              )}
+                                    {item.goldOnly && (
+                                      <span className="gold-item-ribbon">
+                                        <Crown size={10} aria-hidden="true" /> GOLD
+                                      </span>
+                                    )}
+                                    <div className="wardrobe-item-art">
+                                      <Suspense fallback={null}>
+                                        <ItemArtwork item={item} />
+                                      </Suspense>
+                                    </div>
+                                    <strong>{label(item.name)}</strong>
+                                    <span className="wardrobe-rarity-label">
+                                      {meta.name[0]}
+                                    </span>
+                                    <div className="wardrobe-card-actions">
+                                      {mode === 'shop' ? (
+                                        <>
+                                          <button
+                                            type="button"
+                                            className="wardrobe-try-btn"
+                                            onClick={() => handleTryOn(item)}
+                                          >
+                                            <Eye size={12} /> {l('ลองเทียบ', 'Try on')}
+                                          </button>
+                                          {item.goldOnly ? (
+                                            <button type="button" disabled>
+                                              {isGold
+                                                ? l('มีในตู้แล้ว', 'In wardrobe')
+                                                : l('เฉพาะ Gold', 'Gold only')}
+                                            </button>
+                                          ) : owned ? (
+                                            <button
+                                              type="button"
+                                              onClick={() => toggleEquip(item)}
+                                            >
+                                              {equipped
+                                                ? l('กำลังใส่', 'Equipped')
+                                                : l('สวมใส่', 'Equip')}
+                                            </button>
+                                          ) : (
+                                            <button
+                                              type="button"
+                                              disabled={data.goldCoins < item.price}
+                                              onClick={() => {
+                                                if (
+                                                  buyWardrobeItem(
+                                                    item.key,
+                                                    item.price,
+                                                  )
+                                                ) {
+                                                  setNotice(
+                                                    l(
+                                                      `ซื้อ ${label(item.name)} แล้ว!`,
+                                                      `Purchased ${label(item.name)}!`,
+                                                    ),
+                                                  )
+                                                }
+                                              }}
+                                            >
+                                              🪙 {item.price.toLocaleString(locale)}
+                                            </button>
+                                          )}
+                                        </>
+                                      ) : (
+                                        <button
+                                          type="button"
+                                          onClick={() => toggleEquip(item)}
+                                        >
+                                          {equipped
+                                            ? item.category === 'top' ||
+                                              item.category === 'bottom'
+                                              ? l('กำลังใส่', 'Equipped')
+                                              : l('ถอด', 'Unequip')
+                                            : l('สวมใส่', 'Equip')}
+                                        </button>
+                                      )}
+                                    </div>
+                                  </article>
+                                )
+                              })}
                             </div>
-                          </article>
+                          </section>
                         )
                       })}
                     </div>

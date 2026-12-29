@@ -16,7 +16,13 @@ import type { FriendRequest } from './lib/firebase/friendRequests'
 const Character3D = lazy(() => import('./Character3D'))
 const FRIENDS_PAGE_SIZE = 25
 
-export default function TeamPanel({ onClose }: { onClose: () => void }) {
+export default function TeamPanel({
+  onClose,
+  closable = true,
+}: {
+  onClose: () => void
+  closable?: boolean
+}) {
   const { locale, t } = useLocale()
   const l = (th: string, en: string) => (locale === 'th' ? th : en)
   const { data, addFriend, addFriendsBulk, removeFriend } = useLocalWorkspace()
@@ -261,13 +267,15 @@ export default function TeamPanel({ onClose }: { onClose: () => void }) {
           >
             <UserRoundPlus size={18} />
           </button>
-          <button
-            className="icon-button team-close"
-            onClick={onClose}
-            aria-label={t('hideTeam')}
-          >
-            <X size={18} />
-          </button>
+          {closable && (
+            <button
+              className="icon-button team-close"
+              onClick={onClose}
+              aria-label={t('hideTeam')}
+            >
+              <X size={18} />
+            </button>
+          )}
         </div>
 
         <div className="team-drawer-body">

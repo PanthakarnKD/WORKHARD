@@ -30,6 +30,8 @@ import {
   ShieldCheck,
   Download,
   Share,
+  Building2,
+  Crown,
 } from 'lucide-react'
 import { useLocale, type MessageKey } from './locale'
 import { useSidebarWidth } from './useSidebarWidth'
@@ -185,6 +187,152 @@ function WorkspaceShellWrap({
   )
 }
 
+function GoldBalancePill({
+  coins,
+  locale,
+  onClick,
+}: {
+  coins: number
+  locale: 'th' | 'en'
+  onClick: () => void
+}) {
+  const [displayCoins, setDisplayCoins] = useState(coins)
+  const [gainPop, setGainPop] = useState<{ id: number; amount: number } | null>(
+    null,
+  )
+  const prevCoinsRef = useRef(coins)
+  const animRef = useRef<number | null>(null)
+
+  useEffect(() => {
+    const from = prevCoinsRef.current
+    const to = coins
+    prevCoinsRef.current = to
+    if (from === to) return
+
+    const delta = to - from
+    let popTimer: number | null = null
+    if (delta > 0) {
+      const id = Date.now()
+      const showTimer = window.setTimeout(() => {
+        setGainPop({ id, amount: delta })
+      }, 0)
+      popTimer = window.setTimeout(() => {
+        setGainPop((cur) => (cur?.id === id ? null : cur))
+      }, 1500)
+      void showTimer
+    }
+
+    const duration = 720
+    const startTime = performance.now()
+    if (animRef.current !== null) cancelAnimationFrame(animRef.current)
+    const tick = (now: number) => {
+      const progress = Math.min(1, (now - startTime) / duration)
+      const eased = 1 - Math.pow(1 - progress, 3)
+      const nextVal = Math.round(from + (to - from) * eased)
+      setDisplayCoins(nextVal)
+      if (progress < 1) {
+        animRef.current = requestAnimationFrame(tick)
+      } else {
+        animRef.current = null
+      }
+    }
+    animRef.current = requestAnimationFrame(tick)
+
+    return () => {
+      if (animRef.current !== null) cancelAnimationFrame(animRef.current)
+      if (popTimer !== null) window.clearTimeout(popTimer)
+    }
+  }, [coins])
+
+  return (
+    <div className="topbar-gold-wrap">
+      <button
+        type="button"
+        className={`topbar-gold-pill ${gainPop ? 'is-gaining' : ''}`}
+        onClick={onClick}
+        aria-label={
+          locale === 'th'
+            ? 'เติม Gold และซื้อ Gold Member'
+            : 'Top up Gold & Gold Member'
+        }
+        title={
+          locale === 'th'
+            ? 'คลิกเพื่อเติม Gold หรือซื้อ Gold Member'
+            : 'Click to top up Gold or buy Gold Member'
+        }
+      >
+        <svg
+          className="gold-coin-3d"
+          width="20"
+          height="20"
+          viewBox="0 0 28 28"
+          fill="none"
+          aria-hidden="true"
+        >
+          <defs>
+            <linearGradient id="gcRim" x1="2" y1="2" x2="26" y2="26">
+              <stop offset="0%" stopColor="#fef9c3" />
+              <stop offset="45%" stopColor="#f59e0b" />
+              <stop offset="100%" stopColor="#92400e" />
+            </linearGradient>
+            <radialGradient id="gcFace" cx="35%" cy="30%" r="70%">
+              <stop offset="0%" stopColor="#fffbeb" />
+              <stop offset="32%" stopColor="#fde047" />
+              <stop offset="72%" stopColor="#f59e0b" />
+              <stop offset="100%" stopColor="#b45309" />
+            </radialGradient>
+          </defs>
+          <ellipse cx="14" cy="15.4" rx="11.5" ry="11.2" fill="#92400e" />
+          <circle
+            cx="14"
+            cy="13.5"
+            r="11.5"
+            fill="url(#gcRim)"
+            stroke="#78350f"
+            strokeWidth="0.7"
+          />
+          <circle
+            cx="14"
+            cy="13.5"
+            r="9.2"
+            fill="url(#gcFace)"
+            stroke="#fef08a"
+            strokeWidth="0.9"
+          />
+          <ellipse
+            cx="10.8"
+            cy="9.2"
+            rx="3.4"
+            ry="1.7"
+            transform="rotate(-28 10.8 9.2)"
+            fill="#ffffff"
+            opacity="0.65"
+          />
+          <path
+            d="M14 7.8L15.45 11.1L19 11.45L16.3 13.8L17.1 17.3L14 15.45L10.9 17.3L11.7 13.8L9 11.45L12.55 11.1L14 7.8Z"
+            fill="#b45309"
+            opacity="0.85"
+          />
+          <path
+            d="M14 8.3L15.2 11.1L18.2 11.4L15.9 13.4L16.6 16.4L14 14.8L11.4 16.4L12.1 13.4L9.8 11.4L12.8 11.1L14 8.3Z"
+            fill="#fef08a"
+          />
+        </svg>
+        <strong>{displayCoins.toLocaleString()}</strong>
+        <span>Gold</span>
+        <span className="topbar-gold-plus" aria-hidden="true">
+          +
+        </span>
+      </button>
+      {gainPop && (
+        <span key={gainPop.id} className="gold-gain-float" aria-hidden="true">
+          <span className="gold-gain-coin">🪙</span>+{gainPop.amount.toLocaleString()} Gold
+        </span>
+      )}
+    </div>
+  )
+}
+
 export default function App() {
   const [menuOpen, setMenuOpen] = useState(false)
   const [resizing, setResizing] = useState(false)
@@ -195,7 +343,15 @@ export default function App() {
         ? window.matchMedia('(max-width: 768px)').matches
         : window.innerWidth <= 768),
   )
+  const [isDesktopWide, setIsDesktopWide] = useState(
+    () =>
+      typeof window !== 'undefined' &&
+      (window.matchMedia
+        ? window.matchMedia('(min-width: 1200px)').matches
+        : window.innerWidth >= 1200),
+  )
   const [teamOpen, setTeamOpen] = useState(() => window.innerWidth >= 1200)
+  const effectiveTeamOpen = isDesktopWide || teamOpen
   const { data, cloudLoaded } = useLocalWorkspace()
   const [roomsOpen, setRoomsOpen] = useState(() => data.rooms.length > 0)
   const [calendarPath, setCalendarPath] = useState<string | null>(null)
@@ -213,9 +369,15 @@ export default function App() {
   useEffect(() => {
     if (typeof window === 'undefined' || !window.matchMedia) return
     const mq = window.matchMedia('(max-width: 768px)')
+    const mqDesk = window.matchMedia('(min-width: 1200px)')
     const onChange = (e: MediaQueryListEvent) => setIsMobile(e.matches)
+    const onDeskChange = (e: MediaQueryListEvent) => setIsDesktopWide(e.matches)
     mq.addEventListener('change', onChange)
-    return () => mq.removeEventListener('change', onChange)
+    mqDesk.addEventListener('change', onDeskChange)
+    return () => {
+      mq.removeEventListener('change', onChange)
+      mqDesk.removeEventListener('change', onDeskChange)
+    }
   }, [])
   const { user, loading: authLoading, configured, signOut } = useAuth()
   const location = useLocation()
@@ -355,13 +517,13 @@ export default function App() {
                         label: 'personalTasks',
                         path: '/tasks/personal',
                         icon: UserRound,
-                        color: 'coral',
+                        color: 'ios-coral',
                       },
                       {
                         label: 'assignedTasks',
                         path: '/tasks/assigned',
                         icon: ListChecks,
-                        color: 'blue',
+                        color: 'ios-green',
                       },
                     ] as const
                   ).map(({ label, path, icon: Icon, color }) => (
@@ -382,8 +544,8 @@ export default function App() {
                       title={t(label)}
                       onClick={() => setMenuOpen(false)}
                     >
-                      <span className={`nav-icon ${color}`}>
-                        <Icon size={23} />
+                      <span className={`nav-icon ios-app-icon ${color}`}>
+                        <Icon size={18} strokeWidth={2.3} />
                       </span>
                       <span>{t(label)}</span>
                     </NavLink>
@@ -402,8 +564,8 @@ export default function App() {
                       setRoomsOpen(!roomsOpen)
                     }}
                   >
-                    <span className={'nav-icon ' + color}>
-                      <NavIcon size={21} />
+                    <span className="nav-icon ios-app-icon ios-gold">
+                      <Building2 size={18} strokeWidth={2.3} />
                     </span>
                     <span>{t('workZone')}</span>
                     <span
@@ -432,7 +594,16 @@ export default function App() {
                           }
                           onClick={() => setMenuOpen(false)}
                         >
-                          <DoorOpen size={15} />
+                          <span
+                            className={`zone-room-badge ${room.tier === 'premium' ? 'is-premium' : ''}`}
+                            aria-hidden="true"
+                          >
+                            {room.tier === 'premium' ? (
+                              <Crown size={11} strokeWidth={2.4} />
+                            ) : (
+                              <Building2 size={11} strokeWidth={2.3} />
+                            )}
+                          </span>
                           <span>{room.name}</span>
                         </NavLink>
                       ))}
@@ -455,8 +626,8 @@ export default function App() {
                   title={t(label)}
                   onClick={() => setMenuOpen(false)}
                 >
-                  <span className={`nav-icon ${color}`}>
-                    <NavIcon size={21} />
+                  <span className={`nav-icon ios-app-icon ios-${color}`}>
+                    <NavIcon size={18} strokeWidth={2.3} />
                   </span>
                   <span>{t(label)}</span>
                 </NavLink>
@@ -470,8 +641,8 @@ export default function App() {
                 title="Admin"
                 onClick={() => setMenuOpen(false)}
               >
-                <span className="nav-icon yellow">
-                  <ShieldCheck size={23} />
+                <span className="nav-icon ios-app-icon ios-purple">
+                  <ShieldCheck size={18} strokeWidth={2.3} />
                 </span>
                 <span>Admin</span>
               </NavLink>
@@ -543,91 +714,28 @@ export default function App() {
             >
               <Menu size={21} />
             </button>
-            <span className="topbar-title">{t('workspace')}</span>
+            <div className="topbar-title topbar-brand-banner">
+              <div className="topbar-brand-top">
+                <span className="topbar-tagline-dot" aria-hidden="true" />
+                <strong className="topbar-brand-heading">Office Online</strong>
+                <em className="topbar-brand-italic">
+                  {locale === 'th'
+                    ? 'รวมทีม วางแผน ปิดโปรเจกต์'
+                    : 'Align · Plan · Ship'}
+                </em>
+              </div>
+              <span className="topbar-brand-sub">
+                {locale === 'th'
+                  ? '— จัดการงานได้ครบจบแบบมือโปร'
+                  : '— All-in-one pro workflow management'}
+              </span>
+            </div>
             <div className="topbar-actions">
-              <button
-                type="button"
-                className="topbar-gold-pill"
+              <GoldBalancePill
+                coins={data.goldCoins}
+                locale={locale}
                 onClick={() => setGoldStoreOpen(true)}
-                aria-label={
-                  locale === 'th'
-                    ? 'เติม Gold และซื้อ Gold Member'
-                    : 'Top up Gold & Gold Member'
-                }
-                title={
-                  locale === 'th'
-                    ? 'คลิกเพื่อเติม Gold หรือซื้อ Gold Member'
-                    : 'Click to top up Gold or buy Gold Member'
-                }
-              >
-                <svg
-                  className="gold-coin-3d"
-                  width="20"
-                  height="20"
-                  viewBox="0 0 28 28"
-                  fill="none"
-                  aria-hidden="true"
-                >
-                  <defs>
-                    <linearGradient id="gcRim" x1="2" y1="2" x2="26" y2="26">
-                      <stop offset="0%" stopColor="#fef9c3" />
-                      <stop offset="45%" stopColor="#f59e0b" />
-                      <stop offset="100%" stopColor="#92400e" />
-                    </linearGradient>
-                    <radialGradient id="gcFace" cx="35%" cy="30%" r="70%">
-                      <stop offset="0%" stopColor="#fffbeb" />
-                      <stop offset="32%" stopColor="#fde047" />
-                      <stop offset="72%" stopColor="#f59e0b" />
-                      <stop offset="100%" stopColor="#b45309" />
-                    </radialGradient>
-                  </defs>
-                  {/* 3D thickness edge */}
-                  <ellipse cx="14" cy="15.4" rx="11.5" ry="11.2" fill="#92400e" />
-                  {/* Outer metallic rim */}
-                  <circle
-                    cx="14"
-                    cy="13.5"
-                    r="11.5"
-                    fill="url(#gcRim)"
-                    stroke="#78350f"
-                    strokeWidth="0.7"
-                  />
-                  {/* Inner recessed 3D face */}
-                  <circle
-                    cx="14"
-                    cy="13.5"
-                    r="9.2"
-                    fill="url(#gcFace)"
-                    stroke="#fef08a"
-                    strokeWidth="0.9"
-                  />
-                  {/* Glossy top-left shine */}
-                  <ellipse
-                    cx="10.8"
-                    cy="9.2"
-                    rx="3.4"
-                    ry="1.7"
-                    transform="rotate(-28 10.8 9.2)"
-                    fill="#ffffff"
-                    opacity="0.65"
-                  />
-                  {/* Embossed G / star emblem */}
-                  <path
-                    d="M14 7.8L15.45 11.1L19 11.45L16.3 13.8L17.1 17.3L14 15.45L10.9 17.3L11.7 13.8L9 11.45L12.55 11.1L14 7.8Z"
-                    fill="#b45309"
-                    opacity="0.85"
-                  />
-                  <path
-                    d="M14 8.3L15.2 11.1L18.2 11.4L15.9 13.4L16.6 16.4L14 14.8L11.4 16.4L12.1 13.4L9.8 11.4L12.8 11.1L14 8.3Z"
-                    fill="#fef08a"
-                  />
-                </svg>
-                <strong>{data.goldCoins.toLocaleString()}</strong>
-                <span>Gold</span>
-                <span className="topbar-gold-plus" aria-hidden="true">
-                  +
-                </span>
-              </button>
+              />
               {(pwa.canPrompt || pwa.iosGuideAvailable) && (
                 <button
                   type="button"
@@ -698,30 +806,35 @@ export default function App() {
                 aria-label={t('language')}
               >
                 <Globe size={17} aria-hidden="true" />
-                <button
-                  lang="th"
-                  aria-pressed={locale === 'th'}
-                  onClick={() => setLocale('th')}
-                >
-                  ไทย
-                </button>
-                <button
-                  lang="en"
-                  aria-pressed={locale === 'en'}
-                  onClick={() => setLocale('en')}
-                >
-                  EN
-                </button>
+                <span className={`lang-pill-track is-${locale}`}>
+                  <span className="lang-pill-thumb" aria-hidden="true" />
+                  <button
+                    lang="th"
+                    aria-pressed={locale === 'th'}
+                    onClick={() => setLocale('th')}
+                  >
+                    ไทย
+                  </button>
+                  <button
+                    lang="en"
+                    aria-pressed={locale === 'en'}
+                    onClick={() => setLocale('en')}
+                  >
+                    EN
+                  </button>
+                </span>
               </div>
-              <button
-                className="icon-button team-toggle"
-                onClick={() => setTeamOpen(!teamOpen)}
-                aria-expanded={teamOpen}
-                aria-label={t(teamOpen ? 'hideTeam' : 'showTeam')}
-                title={t(teamOpen ? 'hideTeam' : 'showTeam')}
-              >
-                <Users size={20} />
-              </button>
+              {!isDesktopWide && (
+                <button
+                  className="icon-button team-toggle"
+                  onClick={() => setTeamOpen(!teamOpen)}
+                  aria-expanded={effectiveTeamOpen}
+                  aria-label={t(effectiveTeamOpen ? 'hideTeam' : 'showTeam')}
+                  title={t(effectiveTeamOpen ? 'hideTeam' : 'showTeam')}
+                >
+                  <Users size={20} />
+                </button>
+              )}
             </div>
           </header>
           <div
@@ -782,13 +895,16 @@ export default function App() {
           />
         )}
         <div
-          className={`team-drawer ${teamOpen ? 'visible' : ''}`}
-          aria-hidden={!teamOpen}
-          inert={!teamOpen}
+          className={`team-drawer ${effectiveTeamOpen ? 'visible' : ''} ${isDesktopWide ? 'is-pinned-desktop' : ''}`}
+          aria-hidden={!effectiveTeamOpen}
+          inert={!effectiveTeamOpen}
           onTouchStart={handleSwipeStart}
           onTouchEnd={handleSwipeEnd}
         >
-          <TeamPanel onClose={() => setTeamOpen(false)} />
+          <TeamPanel
+            onClose={() => setTeamOpen(false)}
+            closable={!isDesktopWide}
+          />
         </div>
         {isMobile && (
           <nav
@@ -848,7 +964,7 @@ export default function App() {
                 setMenuOpen(false)
               }}
             >
-              <DoorOpen size={24} aria-hidden="true" />
+              <Building2 size={23} strokeWidth={2.2} aria-hidden="true" />
               <span>Work zone</span>
             </NavLink>
             <NavLink

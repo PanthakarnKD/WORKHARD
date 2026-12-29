@@ -557,11 +557,11 @@ function Character3DInner({
             </>
           )}
 
-          {/* Inner Torso / Undershirt (Slightly slimmer waist for Female) */}
+          {/* Inner Torso / Undershirt (Slimmer hourglass waist for Female) */}
           <VoxelBox
-            w={gender === 'female' ? 36 : 40}
+            w={gender === 'female' ? 34 : 40}
             h={48}
-            d={gender === 'female' ? 20 : 22}
+            d={gender === 'female' ? 19 : 22}
             y={-18}
             front={isLayeredJacket ? '#f8f4ec' : top.color}
             back={top.color}
@@ -569,24 +569,24 @@ function Character3DInner({
             top={top.color}
           />
 
-          {/* 3D OUTER GARMENT SHELL (Real protruding panels + Female bust contouring) */}
+          {/* 3D OUTER GARMENT SHELL (Real protruding panels + Fuller Female bust contouring) */}
           {isLayeredJacket ? (
             <>
               {/* Left & Right Open-Front 3D Jacket Panels */}
-              <VoxelBox w={gender === 'female' ? 13 : 14} h={50} d={28} x={gender === 'female' ? -14 : -16} y={-18} front={top.color} back={top.color} side={top.side} top={top.color} />
-              <VoxelBox w={gender === 'female' ? 13 : 14} h={50} d={28} x={gender === 'female' ? 14 : 16} y={-18} front={top.color} back={top.color} side={top.side} top={top.color} />
+              <VoxelBox w={gender === 'female' ? 13 : 14} h={50} d={28} x={gender === 'female' ? -13 : -16} y={-18} front={top.color} back={top.color} side={top.side} top={top.color} />
+              <VoxelBox w={gender === 'female' ? 13 : 14} h={50} d={28} x={gender === 'female' ? 13 : 16} y={-18} front={top.color} back={top.color} side={top.side} top={top.color} />
               {/* Back Jacket Shell */}
-              <VoxelBox w={gender === 'female' ? 42 : 46} h={50} d={6} y={-18} z={-12} front={top.color} back={top.color} side={top.side} top={top.color} />
-              {/* Female Sculpted Bust Fitted with Jacket & Inner Top */}
+              <VoxelBox w={gender === 'female' ? 40 : 46} h={50} d={6} y={-18} z={-12} front={top.color} back={top.color} side={top.side} top={top.color} />
+              {/* Female Fuller Sculpted Bust Fitted with Jacket & Inner Top */}
               {gender === 'female' && (
                 <>
-                  <VoxelBox w={14} h={13} d={11} x={-9} y={-27} z={13} rx={-12} front={top.color} side={top.side} top={top.color} bottom={top.side} />
-                  <VoxelBox w={14} h={13} d={11} x={9} y={-27} z={13} rx={-12} front={top.color} side={top.side} top={top.color} bottom={top.side} />
-                  <VoxelBox w={8} h={11} d={7} x={0} y={-27} z={12} rx={-10} front="#f8f4ec" side="#e2e8f0" top="#ffffff" />
+                  <VoxelBox w={17} h={16} d={16} x={-9.5} y={-27} z={15} rx={-14} front={top.color} side={top.side} top={top.color} bottom={top.side} />
+                  <VoxelBox w={17} h={16} d={16} x={9.5} y={-27} z={15} rx={-14} front={top.color} side={top.side} top={top.color} bottom={top.side} />
+                  <VoxelBox w={9} h={13} d={10} x={0} y={-27} z={14} rx={-12} front="#f8f4ec" side="#e2e8f0" top="#ffffff" />
                 </>
               )}
               {/* Raised 3D Collar */}
-              <VoxelBox w={gender === 'female' ? 40 : 44} h={8} d={8} y={-44} z={-10} front={top.side} side={top.side} top={top.accent} />
+              <VoxelBox w={gender === 'female' ? 38 : 44} h={8} d={8} y={-44} z={-10} front={top.side} side={top.side} top={top.accent} />
               <VoxelBox w={10} h={10} d={10} x={-14} y={-42} z={8} front={top.color} side={top.side} top={top.accent} />
               <VoxelBox w={10} h={10} d={10} x={14} y={-42} z={8} front={top.color} side={top.side} top={top.accent} />
               {/* Jacket Hem Pockets / Emblem */}
@@ -603,12 +603,12 @@ function Character3DInner({
           ) : (
             <>
               {/* 3D T-Shirt / Crop Top / Polo / Sweater Outer Shell */}
-              <VoxelBox w={gender === 'female' ? 40 : 44} h={48} d={gender === 'female' ? 24 : 26} y={-18} front={top.color} back={top.color} side={top.side} top={top.color} />
-              {/* Female Sculpted Bust Wrapped in Equipped Top */}
+              <VoxelBox w={gender === 'female' ? 38 : 44} h={48} d={gender === 'female' ? 23 : 26} y={-18} front={top.color} back={top.color} side={top.side} top={top.color} />
+              {/* Female Fuller Sculpted Bust Wrapped in Equipped Top */}
               {gender === 'female' && (
                 <>
-                  <VoxelBox w={16} h={14} d={12} x={-9} y={-27} z={13} rx={-12} front={top.color} side={top.side} top={top.color} bottom={top.side} />
-                  <VoxelBox w={16} h={14} d={12} x={9} y={-27} z={13} rx={-12} front={top.color} side={top.side} top={top.color} bottom={top.side} />
+                  <VoxelBox w={19} h={16} d={16} x={-9.5} y={-27} z={15} rx={-14} front={top.color} side={top.side} top={top.color} bottom={top.side} />
+                  <VoxelBox w={19} h={16} d={16} x={9.5} y={-27} z={15} rx={-14} front={top.color} side={top.side} top={top.color} bottom={top.side} />
                 </>
               )}
               {top.detail === 'collar' && (
@@ -717,12 +717,12 @@ function Character3DInner({
           <VoxelBox w={gender === 'female' ? 42 : 45} h={7} d={gender === 'female' ? 25 : 27} y={7} front="#1e293b" side="#0f172a" />
           <VoxelBox w={11} h={8} d={5} y={7} z={gender === 'female' ? 14 : 15} front={bottom.accent} side={bottom.side} />
 
-          {/* Female Sculpted Hips & Glutes Fitted with Equipped Bottom */}
+          {/* Female Fuller Sculpted Hips & Glutes Fitted with Equipped Bottom */}
           {gender === 'female' && (
             <>
-              <VoxelBox w={46} h={13} d={28} y={14} z={-2} front={bottom.color} back={bottom.color} side={bottom.side} top={bottom.color} />
-              <VoxelBox w={18} h={14} d={11} x={-10} y={15} z={-14} rx={10} front={bottom.color} back={bottom.color} side={bottom.side} top={bottom.color} bottom={bottom.side} />
-              <VoxelBox w={18} h={14} d={11} x={10} y={15} z={-14} rx={10} front={bottom.color} back={bottom.color} side={bottom.side} top={bottom.color} bottom={bottom.side} />
+              <VoxelBox w={50} h={15} d={30} y={15} z={-3} front={bottom.color} back={bottom.color} side={bottom.side} top={bottom.color} />
+              <VoxelBox w={21} h={17} d={15} x={-10.5} y={16} z={-16} rx={12} front={bottom.color} back={bottom.color} side={bottom.side} top={bottom.color} bottom={bottom.side} />
+              <VoxelBox w={21} h={17} d={15} x={10.5} y={16} z={-16} rx={12} front={bottom.color} back={bottom.color} side={bottom.side} top={bottom.color} bottom={bottom.side} />
             </>
           )}
 

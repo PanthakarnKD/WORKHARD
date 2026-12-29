@@ -36,7 +36,7 @@ export default function RoomProcessCard({
 }) {
   const { l } = useTrackingText()
   const displayName = assigneeDisplayName || process.assigneeName
-  const [dialog, setDialog] = useState<'update' | 'due' | null>(null)
+  const [dialog, setDialog] = useState<'update' | 'due' | 'detail' | null>(null)
   const [author, setAuthor] = useState('')
   const [text, setText] = useState('')
   const [date, setDate] = useState('')
@@ -103,6 +103,17 @@ export default function RoomProcessCard({
           {statusMeta[savedStatus].label}
         </span>
       </div>
+
+      {process.description?.trim() && (
+        <button
+          type="button"
+          className="process-desc-preview"
+          onClick={() => setDialog('detail')}
+          title={l('คลิกเพื่อดูรายละเอียดเต็ม', 'Click to view full details')}
+        >
+          <span className="process-desc-clamp">{process.description}</span>
+        </button>
+      )}
 
       <div
         className={`process-status-box ${!canToggleCompleted ? 'is-locked' : ''}`}
@@ -272,7 +283,56 @@ export default function RoomProcessCard({
           ))}
         </details>
       )}
-      {dialog && (
+      {dialog === 'detail' && (
+        <Modal
+          title={`${l('ขั้นตอน', 'Process')} ${index + 1}: ${process.name}`}
+          onClose={() => setDialog(null)}
+        >
+          <div style={{ display: 'grid', gap: 14 }}>
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center' }}>
+              <span className={`process-status-current st-${savedStatus}`}>
+                {statusMeta[savedStatus].icon}
+                {statusMeta[savedStatus].label}
+              </span>
+              {displayName && (
+                <span style={{ fontSize: 13, fontWeight: 700, color: '#334155' }}>
+                  {l('ผู้รับผิดชอบ', 'Assignee')}: {displayName}
+                </span>
+              )}
+              {process.dueDate && (
+                <span style={{ fontSize: 13, fontWeight: 600, color: '#475569' }}>
+                  · {l('กำหนดส่ง', 'Due')}: {process.dueDate}
+                </span>
+              )}
+            </div>
+            <div
+              style={{
+                padding: '14px 16px',
+                borderRadius: 14,
+                background: '#f8fafc',
+                border: '1px solid #e2e8f0',
+                color: '#1e293b',
+                fontSize: 14.5,
+                lineHeight: 1.65,
+                whiteSpace: 'pre-wrap',
+                wordBreak: 'break-word',
+              }}
+            >
+              {process.description}
+            </div>
+            <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
+              <button
+                type="button"
+                className="primary-action"
+                onClick={() => setDialog(null)}
+              >
+                {l('ปิด', 'Close')}
+              </button>
+            </div>
+          </div>
+        </Modal>
+      )}
+      {dialog && dialog !== 'detail' && (
         <Modal
           title={
             dialog === 'update'

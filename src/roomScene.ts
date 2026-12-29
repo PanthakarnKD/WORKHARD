@@ -34,6 +34,7 @@ export type ProcessStatus = z.infer<typeof processStatusSchema>
 const projectProcessSchema = z.object({
   id: z.string(),
   name: z.string(),
+  description: z.string().optional(),
   assigneeId: z.string(),
   assigneeName: z.string(),
   assigneeEmail: z.string().default(''),

@@ -1,15 +1,15 @@
 import {
+  useEffect,
   useLayoutEffect,
   useRef,
   useState,
   type DragEvent,
 } from 'react'
-import { Link } from 'react-router-dom'
 import {
   AlertCircle,
   ArrowLeft,
   ArrowRight,
-  ArrowUpRight,
+  CalendarClock,
   CalendarDays,
   CheckCircle2,
   ChevronDown,
@@ -17,9 +17,14 @@ import {
   ChevronRight,
   ClipboardList,
   Clock,
+  Clock3,
+  Crown,
+  Eye,
   GripVertical,
   Layers3,
+  Pencil,
   Plus,
+  Sparkles,
   Trash2,
 } from 'lucide-react'
 import Modal from '../Modal'
@@ -36,6 +41,7 @@ import { useTrackingText } from './ui'
 type DraftStep = {
   id: string
   name: string
+  description: string
   dueDate: string
 }
 
@@ -64,7 +70,7 @@ function formatThaiDue(stamp: number | null): string {
 }
 
 function newDraftStep(): DraftStep {
-  return { id: trackingId(), name: '', dueDate: '' }
+  return { id: trackingId(), name: '', description: '', dueDate: '' }
 }
 
 function InlineCalendarPicker({
@@ -166,28 +172,68 @@ function InlineCalendarPicker({
   )
 }
 
+function msToIsoDate(ms: number | null): string {
+  if (ms === null || !Number.isFinite(ms)) return ''
+  const d = new Date(ms)
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+}
+
 export function PersonalTaskCreator({
   actor,
+  initialTask,
+  maxSteps = 7,
+  onRequestGold,
   onClose,
   onSave,
 }: {
   actor: Actor
+  initialTask?: TrackingTask
+  maxSteps?: number
+  onRequestGold?: () => void
   onClose: () => void
   onSave: (task: TrackingTask) => Promise<void>
 }) {
   const { l } = useTrackingText()
-  const [name, setName] = useState('')
-  const [description, setDescription] = useState('')
-  const [dueDate, setDueDate] = useState('')
-  const [steps, setSteps] = useState<DraftStep[]>(() => [newDraftStep()])
+  const [name, setName] = useState(initialTask?.name ?? '')
+  const [description, setDescription] = useState(initialTask?.description ?? '')
+  const [dueDate, setDueDate] = useState(() =>
+    msToIsoDate(initialTask?.dueDate ?? null),
+  )
+  const [steps, setSteps] = useState<DraftStep[]>(() =>
+    initialTask?.processes.length
+      ? initialTask.processes.map((p) => ({
+          id: p.id,
+          name: p.name,
+          description: p.description ?? '',
+          dueDate: msToIsoDate(p.dueDate),
+        }))
+      : [newDraftStep()],
+  )
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
+  const [goldUpsellOpen, setGoldUpsellOpen] = useState(false)
   const [dragIndex, setDragIndex] = useState<number | null>(null)
   const [dragOverIndex, setDragOverIndex] = useState<number | null>(null)
   const board = useRef<HTMLDivElement>(null)
   const cardRefs = useRef<Map<string, HTMLElement>>(new Map())
   const prevPositions = useRef<Map<string, number> | null>(null)
   const savedScrollLeft = useRef<number | null>(null)
+
+  useEffect(() => {
+    const el = board.current
+    if (!el) return
+    const onWheel = (event: WheelEvent) => {
+      if (el.scrollWidth <= el.clientWidth) return
+      const target = event.target as HTMLElement | null
+      if (target && target.tagName === 'TEXTAREA') return
+      if (Math.abs(event.deltaY) > Math.abs(event.deltaX)) {
+        event.preventDefault()
+        el.scrollLeft += event.deltaY
+      }
+    }
+    el.addEventListener('wheel', onWheel, { passive: false })
+    return () => el.removeEventListener('wheel', onWheel)
+  }, [])
 
   const capturePositions = () => {
     savedScrollLeft.current = board.current?.scrollLeft ?? null
@@ -250,7 +296,11 @@ export function PersonalTaskCreator({
 
   return (
     <Modal
-      title={l('สร้างงาน', 'Create task')}
+      title={
+        initialTask
+          ? l('แก้ไขงาน', 'Edit task')
+          : l('สร้างงาน', 'Create task')
+      }
       onClose={onClose}
       hideClose
       headerActions={
@@ -287,10 +337,20 @@ export function PersonalTaskCreator({
               .filter((s) => s.name.trim())
               .map((s) => {
                 const pDue = toStamp(s.dueDate)
+                const prev = initialTask?.processes.find((p) => p.id === s.id)
+                if (prev) {
+                  return {
+                    ...prev,
+                    name: s.name.trim(),
+                    description: s.description.trim(),
+                    dueDate: pDue,
+                    originalDue: prev.originalDue ?? pDue,
+                  }
+                }
                 return {
                   id: s.id,
                   name: s.name.trim(),
-                  description: '',
+                  description: s.description.trim(),
                   priority: 'MEDIUM',
                   startDate: null,
                   dueDate: pDue,
@@ -338,10 +398,19 @@ export function PersonalTaskCreator({
             }
             await onSave(task)
             onClose()
-          } catch {
-            setError(
-              l('บันทึกงานไม่สำเร็จ กรุณาลองใหม่', 'Could not save task'),
-            )
+          } catch (err) {
+            if (err instanceof Error && err.message === 'PERSONAL_TASK_LIMIT') {
+              setError(
+                l(
+                  'สร้างงานส่วนตัวครบขีดจำกัดแล้ว กรุณาสมัคร Gold Member เพื่อปลดล็อก 30 งาน',
+                  'Personal task limit reached. Upgrade to Gold Member for 30 tasks.',
+                ),
+              )
+            } else {
+              setError(
+                l('บันทึกงานไม่สำเร็จ กรุณาลองใหม่', 'Could not save task'),
+              )
+            }
           } finally {
             setBusy(false)
           }
@@ -464,6 +533,22 @@ export function PersonalTaskCreator({
                     />
                   </label>
 
+                  <label>
+                    {l('รายละเอียดขั้นตอน', 'Step description')}
+                    <textarea
+                      rows={2}
+                      maxLength={500}
+                      value={step.description}
+                      onChange={(e) =>
+                        updateStep(step.id, { description: e.target.value })
+                      }
+                      placeholder={l(
+                        'ระบุรายละเอียดขั้นตอนงาน... (ไม่บังคับ)',
+                        'Add step details... (optional)',
+                      )}
+                    />
+                  </label>
+
                   <div className="step-due-group">
                     <label>
                       <span className="step-field-label">
@@ -525,8 +610,22 @@ export function PersonalTaskCreator({
 
             <button
               type="button"
-              className="step-ghost-add-card personal-step-ghost"
+              className={`step-ghost-add-card personal-step-ghost ${steps.length >= maxSteps && maxSteps <= 7 ? 'is-premium-lock' : ''}`}
               onClick={() => {
+                if (steps.length >= maxSteps) {
+                  if (maxSteps <= 7) {
+                    setGoldUpsellOpen(true)
+                    return
+                  }
+                  setError(
+                    l(
+                      `เพิ่มขั้นตอนได้สูงสุด ${maxSteps} ขั้นตอนต่องาน`,
+                      `Maximum ${maxSteps} steps per task`,
+                    ),
+                  )
+                  return
+                }
+                setError('')
                 setSteps((items) => [...items, newDraftStep()])
                 requestAnimationFrame(() => {
                   if (board.current)
@@ -535,15 +634,143 @@ export function PersonalTaskCreator({
               }}
             >
               <span className="step-ghost-add-inner">
-                <span className="step-ghost-plus" aria-hidden="true">
-                  <Plus size={22} />
-                </span>
-                <strong>{l('เพิ่มขั้นตอน', 'Add process')}</strong>
+                {steps.length >= maxSteps && maxSteps <= 7 ? (
+                  <>
+                    <span className="step-ghost-plus is-gold" aria-hidden="true">
+                      <Crown size={22} />
+                    </span>
+                    <strong className="step-ghost-gold-title">
+                      {l('เพิ่มขั้นตอนที่ 8+', 'Add Step 8+')}
+                    </strong>
+                    <span className="step-ghost-premium-hint">
+                      Gold Member
+                    </span>
+                  </>
+                ) : (
+                  <>
+                    <span className="step-ghost-plus" aria-hidden="true">
+                      <Plus size={22} />
+                    </span>
+                    <strong>{l('เพิ่มขั้นตอน', 'Add process')}</strong>
+                  </>
+                )}
               </span>
             </button>
           </div>
         </section>
       </form>
+      {goldUpsellOpen && (
+        <Modal
+          title={l('ปลดล็อก Gold Member', 'Unlock Gold Member')}
+          onClose={() => setGoldUpsellOpen(false)}
+        >
+          <div style={{ display: 'grid', gap: 16 }}>
+            <div
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                gap: 12,
+                padding: '14px 16px',
+                borderRadius: 16,
+                background:
+                  'linear-gradient(135deg, #fffbeb 0%, #fef3c7 55%, #fde68a 100%)',
+                border: '1px solid #f59e0b',
+              }}
+            >
+              <span
+                style={{
+                  width: 44,
+                  height: 44,
+                  borderRadius: 14,
+                  background: 'linear-gradient(135deg, #f59e0b, #d97706)',
+                  color: '#ffffff',
+                  display: 'grid',
+                  placeItems: 'center',
+                  flexShrink: 0,
+                  boxShadow: '0 6px 14px rgba(217, 119, 6, 0.3)',
+                }}
+              >
+                <Crown size={22} aria-hidden="true" />
+              </span>
+              <div style={{ display: 'grid', gap: 2 }}>
+                <strong style={{ fontSize: 16, color: '#78350f' }}>
+                  {l(
+                    'งานใหญ่ไม่ควรถูกจำกัดแค่ 7 ขั้นตอน!',
+                    'Big goals deserve more than 7 steps!',
+                  )}
+                </strong>
+                <small style={{ color: '#92400e', fontWeight: 600 }}>
+                  {l(
+                    'อัปเกรดเป็น Gold Member เพื่อวางแผนงานส่วนตัวและจัดการโปรเจกต์ได้เต็มพิกัด',
+                    'Upgrade to Gold Member to plan detailed personal tasks without limits.',
+                  )}
+                </small>
+              </div>
+            </div>
+
+            <ul
+              style={{
+                margin: 0,
+                paddingLeft: 20,
+                display: 'grid',
+                gap: 8,
+                color: '#1e293b',
+                fontSize: 14,
+                fontWeight: 600,
+              }}
+            >
+              <li>
+                {l(
+                  'สร้างขั้นตอนงานส่วนตัวได้สูงสุดถึง 30 ขั้นตอนต่องาน (จากเดิม 7)',
+                  'Up to 30 steps per personal task (was 7)',
+                )}
+              </li>
+              <li>
+                {l(
+                  'สร้างงานส่วนตัวได้มากถึง 30 งาน (จากเดิม 7 งาน)',
+                  'Up to 30 personal tasks (was 7)',
+                )}
+              </li>
+              <li>
+                {l(
+                  'พร้อมสิทธิ์สร้าง Premium Office สูงสุด 3 ห้อง (30 โปรเจกต์ / 35 คน)',
+                  'Plus up to 3 Premium Offices (30 projects / 35 members)',
+                )}
+              </li>
+            </ul>
+
+            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10 }}>
+              <button
+                type="button"
+                className="secondary-button"
+                onClick={() => setGoldUpsellOpen(false)}
+              >
+                {l('ไว้ทีหลัง', 'Maybe later')}
+              </button>
+              {onRequestGold && (
+                <button
+                  type="button"
+                  className="primary-action"
+                  style={{
+                    background: 'linear-gradient(135deg, #f59e0b, #d97706)',
+                    borderColor: '#d97706',
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: 6,
+                  }}
+                  onClick={() => {
+                    setGoldUpsellOpen(false)
+                    onRequestGold()
+                  }}
+                >
+                  <Sparkles size={16} aria-hidden="true" />
+                  {l('ปลดล็อก Gold Member เลย', 'Unlock Gold Member')}
+                </button>
+              )}
+            </div>
+          </div>
+        </Modal>
+      )}
     </Modal>
   )
 }
@@ -551,19 +778,45 @@ export function PersonalTaskCreator({
 export function PersonalTaskList({
   tasks,
   now,
-  onToggleProcess,
+  initialExpandedId = null,
+  onEditTask,
+  onDeleteTask,
+  onChangeProcessStatus,
+  onPostponeProcess,
 }: {
   tasks: TrackingTask[]
   now: number
-  onToggleProcess: (
+  initialExpandedId?: string | null
+  onEditTask: (task: TrackingTask) => void
+  onDeleteTask: (task: TrackingTask) => Promise<void>
+  onChangeProcessStatus: (
     task: TrackingTask,
     processId: string,
-    done: boolean,
+    status: 'NOT_STARTED' | 'IN_PROGRESS' | 'COMPLETED',
+  ) => Promise<void>
+  onPostponeProcess: (
+    task: TrackingTask,
+    processId: string,
+    dueDateMs: number | null,
+    reason: string,
   ) => Promise<void>
 }) {
   const { l } = useTrackingText()
-  const [expandedId, setExpandedId] = useState<string | null>(null)
+  const [expandedId, setExpandedId] = useState<string | null>(initialExpandedId)
   const [busyKey, setBusyKey] = useState<string | null>(null)
+  const [pendingStatuses, setPendingStatuses] = useState<
+    Record<string, 'NOT_STARTED' | 'IN_PROGRESS' | 'COMPLETED'>
+  >({})
+  const [dueDialog, setDueDialog] = useState<{
+    task: TrackingTask
+    proc: TrackingProcess
+  } | null>(null)
+  const [detailDialog, setDetailDialog] = useState<{
+    index: number
+    proc: TrackingProcess
+  } | null>(null)
+  const [dueInput, setDueInput] = useState('')
+  const [dueReason, setDueReason] = useState('')
 
   const totalCount = tasks.length
   const completedCount = tasks.filter(
@@ -713,16 +966,39 @@ export function PersonalTaskList({
                         </div>
                         <div className="ptask-steps-grid">
                           {task.processes.map((proc, sIdx) => {
-                            const done = proc.status === 'COMPLETED'
+                            const savedStatus:
+                              | 'NOT_STARTED'
+                              | 'IN_PROGRESS'
+                              | 'COMPLETED' =
+                              proc.status === 'COMPLETED'
+                                ? 'COMPLETED'
+                                : proc.status === 'IN_PROGRESS'
+                                  ? 'IN_PROGRESS'
+                                  : 'NOT_STARTED'
+                            const key = `${task.id}:${proc.id}`
+                            const draftStatus =
+                              pendingStatuses[key] ?? savedStatus
+                            const statusClass =
+                              savedStatus === 'COMPLETED'
+                                ? 'st-completed'
+                                : savedStatus === 'IN_PROGRESS'
+                                  ? 'st-in_progress'
+                                  : 'st-acknowledged'
+                            const draftClass =
+                              draftStatus === 'COMPLETED'
+                                ? 'st-completed'
+                                : draftStatus === 'IN_PROGRESS'
+                                  ? 'st-in_progress'
+                                  : 'st-acknowledged'
+                            const done = savedStatus === 'COMPLETED'
                             const pLate =
                               !done &&
                               proc.dueDate !== null &&
                               proc.dueDate < now
-                            const key = `${task.id}:${proc.id}`
                             return (
                               <div
                                 key={proc.id}
-                                className={`room-process-card is-polished ${done ? 'is-done' : pLate ? 'is-overdue' : `is-step-${sIdx % 5}`}`}
+                                className={`room-process-card is-polished ${done ? 'is-done' : pLate ? 'is-overdue' : savedStatus === 'IN_PROGRESS' ? 'is-status-progress' : `is-step-${sIdx % 5}`}`}
                               >
                                 <div className="process-card-heading">
                                   <div className="process-title-block">
@@ -731,45 +1007,103 @@ export function PersonalTaskList({
                                     </span>
                                     <h3>{proc.name}</h3>
                                   </div>
-                                  <label
-                                    className={`process-check-pill ${done ? 'is-checked' : ''}`}
+                                  <span
+                                    className={`process-status-current ${statusClass}`}
                                   >
-                                    <input
-                                      type="checkbox"
-                                      checked={done}
+                                    {savedStatus === 'COMPLETED' ? (
+                                      <>
+                                        <CheckCircle2 size={13} aria-hidden="true" />
+                                        {l('งานสำเร็จ', 'Completed')}
+                                      </>
+                                    ) : savedStatus === 'IN_PROGRESS' ? (
+                                      <>
+                                        <Clock3 size={13} aria-hidden="true" />
+                                        {l('กำลังดำเนินการ', 'In progress')}
+                                      </>
+                                    ) : (
+                                      <>
+                                        <Eye size={13} aria-hidden="true" />
+                                        {l('รับทราบงาน', 'Acknowledged')}
+                                      </>
+                                    )}
+                                  </span>
+                                </div>
+
+                                {proc.description?.trim() && (
+                                  <button
+                                    type="button"
+                                    className="process-desc-preview"
+                                    onClick={() =>
+                                      setDetailDialog({
+                                        index: sIdx,
+                                        proc,
+                                      })
+                                    }
+                                    title={l(
+                                      'คลิกเพื่อดูรายละเอียดเต็ม',
+                                      'Click to view full details',
+                                    )}
+                                  >
+                                    <span className="process-desc-clamp">
+                                      {proc.description}
+                                    </span>
+                                  </button>
+                                )}
+
+                                <div className="process-status-box">
+                                  <div className="process-status-controls">
+                                    <select
+                                      className={`process-status-select ${draftClass}`}
+                                      aria-label={l('สถานะงาน', 'Task status')}
+                                      value={draftStatus}
                                       disabled={busyKey === key}
-                                      onChange={async (e) => {
+                                      onChange={(e) =>
+                                        setPendingStatuses((prev) => ({
+                                          ...prev,
+                                          [key]: e.target.value as
+                                            | 'NOT_STARTED'
+                                            | 'IN_PROGRESS'
+                                            | 'COMPLETED',
+                                        }))
+                                      }
+                                    >
+                                      <option value="NOT_STARTED">
+                                        {l('รับทราบงาน', 'Acknowledged')}
+                                      </option>
+                                      <option value="IN_PROGRESS">
+                                        {l('กำลังดำเนินการ', 'In progress')}
+                                      </option>
+                                      <option value="COMPLETED">
+                                        {l('งานสำเร็จ', 'Completed')}
+                                      </option>
+                                    </select>
+                                    <button
+                                      type="button"
+                                      className={`process-status-submit ${draftClass}`}
+                                      disabled={busyKey === key}
+                                      onClick={async () => {
                                         setBusyKey(key)
                                         try {
-                                          await onToggleProcess(
+                                          await onChangeProcessStatus(
                                             task,
                                             proc.id,
-                                            e.target.checked,
+                                            draftStatus,
                                           )
+                                          setPendingStatuses((prev) => {
+                                            const next = { ...prev }
+                                            delete next[key]
+                                            return next
+                                          })
                                         } finally {
                                           setBusyKey(null)
                                         }
                                       }}
-                                    />
-                                    <span
-                                      className="process-check-visual"
-                                      aria-hidden="true"
                                     >
-                                      <svg viewBox="0 0 16 16" fill="none">
-                                        <path
-                                          d="M3.5 8.4L6.6 11.4L12.6 4.8"
-                                          stroke="currentColor"
-                                          strokeWidth="2.2"
-                                          strokeLinecap="round"
-                                          strokeLinejoin="round"
-                                        />
-                                      </svg>
-                                    </span>
-                                    <span className="process-check-label">
-                                      {l('เสร็จแล้ว', 'Completed')}
-                                    </span>
-                                  </label>
+                                      Submit
+                                    </button>
+                                  </div>
                                 </div>
+
                                 <div
                                   className={`process-due ${done ? 'is-done' : pLate ? 'changed' : ''}`}
                                 >
@@ -794,6 +1128,24 @@ export function PersonalTaskList({
                                     )}
                                   </div>
                                 </div>
+
+                                <div className="process-card-actions">
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setDueInput(msToIsoDate(proc.dueDate))
+                                      setDueReason('')
+                                      setDueDialog({ task, proc })
+                                    }}
+                                  >
+                                    <CalendarClock size={13} aria-hidden="true" />
+                                    <span>
+                                      {proc.dueDate !== null
+                                        ? l('เลื่อนกำหนดส่ง', 'Postpone')
+                                        : l('ตั้งกำหนดส่ง', 'Set due date')}
+                                    </span>
+                                  </button>
+                                </div>
                               </div>
                             )
                           })}
@@ -805,16 +1157,51 @@ export function PersonalTaskList({
                       </p>
                     )}
 
-                    <div className="ptask-drawer-foot">
-                      <Link
-                        className="ptask-detail-link"
-                        to={`/tasks/${task.id}`}
+                    <div
+                      className="ptask-drawer-foot"
+                      style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}
+                    >
+                      <button
+                        type="button"
+                        className="secondary-button"
+                        style={{
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          gap: 6,
+                          padding: '6px 12px',
+                          fontSize: 13,
+                        }}
+                        onClick={() => onEditTask(task)}
                       >
-                        <span>
-                          {l('ดูรายละเอียดทั้งหมด', 'Open full details')}
-                        </span>
-                        <ArrowUpRight size={14} aria-hidden="true" />
-                      </Link>
+                        <Pencil size={14} aria-hidden="true" />
+                        {l('แก้ไขงาน', 'Edit task')}
+                      </button>
+                      <button
+                        type="button"
+                        className="secondary-button"
+                        style={{
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          gap: 6,
+                          padding: '6px 12px',
+                          fontSize: 13,
+                          color: '#dc2626',
+                          borderColor: '#fecaca',
+                          background: '#fef2f2',
+                        }}
+                        onClick={() => {
+                          const ok = window.confirm(
+                            l(
+                              `ยืนยันลบงาน "${task.name}" หรือไม่?`,
+                              `Delete task "${task.name}"?`,
+                            ),
+                          )
+                          if (ok) void onDeleteTask(task)
+                        }}
+                      >
+                        <Trash2 size={14} aria-hidden="true" />
+                        {l('ลบงาน', 'Delete')}
+                      </button>
                     </div>
                   </div>
                 </div>
@@ -822,6 +1209,98 @@ export function PersonalTaskList({
             )
           })}
         </div>
+      )}
+      {detailDialog && (
+        <Modal
+          title={`${l('ขั้นตอน', 'Process')} ${detailDialog.index + 1}: ${detailDialog.proc.name}`}
+          onClose={() => setDetailDialog(null)}
+        >
+          <div style={{ display: 'grid', gap: 14 }}>
+            {detailDialog.proc.dueDate !== null && (
+              <small style={{ color: '#475569', fontWeight: 700 }}>
+                {l('กำหนดส่ง', 'Due')}: {formatThaiDue(detailDialog.proc.dueDate)}
+              </small>
+            )}
+            <div
+              style={{
+                padding: '14px 16px',
+                borderRadius: 14,
+                background: '#f8fafc',
+                border: '1px solid #e2e8f0',
+                color: '#1e293b',
+                fontSize: 14.5,
+                lineHeight: 1.65,
+                whiteSpace: 'pre-wrap',
+                wordBreak: 'break-word',
+              }}
+            >
+              {detailDialog.proc.description}
+            </div>
+            <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
+              <button
+                type="button"
+                className="primary-action"
+                onClick={() => setDetailDialog(null)}
+              >
+                {l('ปิด', 'Close')}
+              </button>
+            </div>
+          </div>
+        </Modal>
+      )}
+      {dueDialog && (
+        <Modal
+          title={l('เปลี่ยนกำหนดส่งขั้นตอน', 'Change step deadline')}
+          onClose={() => setDueDialog(null)}
+        >
+          <form
+            style={{ display: 'grid', gap: 12 }}
+            onSubmit={async (e) => {
+              e.preventDefault()
+              const ms = dueInput
+                ? new Date(`${dueInput}T23:59:59`).getTime()
+                : null
+              await onPostponeProcess(
+                dueDialog.task,
+                dueDialog.proc.id,
+                ms,
+                dueReason.trim(),
+              )
+              setDueDialog(null)
+            }}
+          >
+            <label style={{ display: 'grid', gap: 6 }}>
+              <span>{l('กำหนดส่งใหม่', 'New due date')}</span>
+              <input
+                type="date"
+                value={dueInput}
+                onChange={(e) => setDueInput(e.target.value)}
+              />
+            </label>
+            <label style={{ display: 'grid', gap: 6 }}>
+              <span>{l('เหตุผล (ไม่บังคับ)', 'Reason (optional)')}</span>
+              <input
+                type="text"
+                maxLength={120}
+                value={dueReason}
+                onChange={(e) => setDueReason(e.target.value)}
+                placeholder={l('ระบุเหตุผล...', 'Optional reason...')}
+              />
+            </label>
+            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
+              <button
+                type="button"
+                className="secondary-button"
+                onClick={() => setDueDialog(null)}
+              >
+                {l('ยกเลิก', 'Cancel')}
+              </button>
+              <button type="submit" className="primary-action">
+                {l('บันทึก', 'Save')}
+              </button>
+            </div>
+          </form>
+        </Modal>
       )}
     </div>
   )

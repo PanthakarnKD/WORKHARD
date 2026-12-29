@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { lazy, Suspense, useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import {
   AlertTriangle,
@@ -34,6 +34,8 @@ import RoomInviteModal from './RoomInviteModal'
 import RoomProjects from './RoomProjects'
 import RoomCalendar from './RoomCalendar'
 
+const GoldStoreModal = lazy(() => import('./GoldStoreModal'))
+
 type Room = ReturnType<typeof useLocalWorkspace>['data']['rooms'][number]
 
 export default function RoomPage() {
@@ -68,6 +70,7 @@ function RoomInterior({ room }: { room: Room }) {
   const [rosterOpen, setRosterOpen] = useState(false)
   const [upgradeOpen, setUpgradeOpen] = useState(false)
   const [upgradeError, setUpgradeError] = useState('')
+  const [goldStoreOpen, setGoldStoreOpen] = useState(false)
   const [sharedMeta, setSharedMeta] = useState<SharedRoomDoc | null>(null)
   const [subProjects, setSubProjects] = useState<RoomScene['projects'] | null>(
     null,
@@ -346,6 +349,10 @@ function RoomInterior({ room }: { room: Room }) {
                 fontWeight: 800,
               }}
               onClick={() => {
+                if (data.plan !== 'gold') {
+                  setGoldStoreOpen(true)
+                  return
+                }
                 setUpgradeError('')
                 setUpgradeOpen(true)
               }}
@@ -453,6 +460,14 @@ function RoomInterior({ room }: { room: Room }) {
         maxProjects={maxProjects}
         maxProcesses={maxProcesses}
         isExpiredPremium={isExpiredPremium}
+        onRequestUpgrade={() => {
+          if (data.plan !== 'gold') {
+            setGoldStoreOpen(true)
+          } else {
+            setUpgradeError('')
+            setUpgradeOpen(true)
+          }
+        }}
         currentUserEmail={user?.email ?? ''}
         currentUserUid={user?.uid ?? ''}
         onChange={(projects, changedProject) => {
@@ -580,7 +595,6 @@ function RoomInterior({ room }: { room: Room }) {
               <button
                 type="button"
                 className="primary-action"
-                disabled={data.plan !== 'gold'}
                 style={{
                   background: 'linear-gradient(135deg, #f59e0b, #d97706)',
                   borderColor: '#d97706',
@@ -589,6 +603,11 @@ function RoomInterior({ room }: { room: Room }) {
                   gap: 6,
                 }}
                 onClick={() => {
+                  if (data.plan !== 'gold') {
+                    setUpgradeOpen(false)
+                    setGoldStoreOpen(true)
+                    return
+                  }
                   const res = upgradeRoomToPremium(room.id)
                   if (res.ok) {
                     setUpgradeOpen(false)
@@ -602,12 +621,8 @@ function RoomInterior({ room }: { room: Room }) {
                       ),
                     )
                   } else if (res.reason === 'not_gold') {
-                    setUpgradeError(
-                      l(
-                        'ต้องเป็นสมาชิก Gold Member ก่อนจึงจะอัปเกรดได้',
-                        'Gold Member is required to upgrade.',
-                      ),
-                    )
+                    setUpgradeOpen(false)
+                    setGoldStoreOpen(true)
                   } else {
                     setUpgradeError(
                       l('ไม่สามารถอัปเกรดห้องนี้ได้', 'Could not upgrade this room.'),
@@ -616,11 +631,21 @@ function RoomInterior({ room }: { room: Room }) {
                 }}
               >
                 <Crown size={15} aria-hidden="true" />
-                {l('ยืนยันอัปเกรดเป็น Premium', 'Confirm Upgrade')}
+                {data.plan !== 'gold'
+                  ? l('สมัคร Gold Member', 'Buy Gold Member')
+                  : l('ยืนยันอัปเกรดเป็น Premium', 'Confirm Upgrade')}
               </button>
             </div>
           </div>
         </Modal>
+      )}
+      {goldStoreOpen && (
+        <Suspense fallback={null}>
+          <GoldStoreModal
+            initialTab="member"
+            onClose={() => setGoldStoreOpen(false)}
+          />
+        </Suspense>
       )}
     </div>
   )

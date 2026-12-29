@@ -12,6 +12,7 @@ import {
   ChevronDown,
   ChevronLeft,
   ChevronRight,
+  Crown,
   FolderKanban,
   GripVertical,
   Layers3,
@@ -40,6 +41,7 @@ function newProcess(): Process {
   return {
     id: sceneId(),
     name: '',
+    description: '',
     assigneeId: '',
     assigneeName: '',
     assigneeEmail: '',
@@ -60,6 +62,7 @@ export default function RoomProjects({
   maxProjects = 7,
   maxProcesses = 7,
   isExpiredPremium = false,
+  onRequestUpgrade,
   currentUserEmail = '',
   currentUserUid = '',
   onChange,
@@ -72,6 +75,7 @@ export default function RoomProjects({
   maxProjects?: number
   maxProcesses?: number
   isExpiredPremium?: boolean
+  onRequestUpgrade?: () => void
   currentUserEmail?: string
   currentUserUid?: string
   onChange: (
@@ -481,6 +485,7 @@ export default function RoomProjects({
           people={people}
           maxProcesses={maxProcesses}
           isExpiredPremium={isExpiredPremium}
+          onRequestUpgrade={onRequestUpgrade}
           onClose={() => setEditing(null)}
           onSave={(project) => {
             onChange(
@@ -610,6 +615,7 @@ function ProjectEditor({
   people,
   maxProcesses = 7,
   isExpiredPremium = false,
+  onRequestUpgrade,
   onClose,
   onSave,
 }: {
@@ -617,6 +623,7 @@ function ProjectEditor({
   people: Person[]
   maxProcesses?: number
   isExpiredPremium?: boolean
+  onRequestUpgrade?: () => void
   onClose: () => void
   onSave: (project: RoomProject) => void
 }) {
@@ -629,6 +636,7 @@ function ProjectEditor({
     () => project?.processes.map((p) => ({ ...p })) ?? [newProcess()],
   )
   const [error, setError] = useState('')
+  const [premiumUpsellOpen, setPremiumUpsellOpen] = useState(false)
   const [lookupStatus, setLookupStatus] = useState<Record<string, string>>({})
   const [inviteChecked, setInviteChecked] = useState<Record<string, boolean>>(
     () => {
@@ -961,6 +969,22 @@ function ProjectEditor({
                     />
                   </label>
 
+                  <label>
+                    {l('รายละเอียดขั้นตอน', 'Step description')}
+                    <textarea
+                      rows={2}
+                      maxLength={500}
+                      value={process.description ?? ''}
+                      onChange={(e) =>
+                        update(process.id, { description: e.target.value })
+                      }
+                      placeholder={l(
+                        'ระบุรายละเอียดขั้นตอนงาน... (ไม่บังคับ)',
+                        'Add step details... (optional)',
+                      )}
+                    />
+                  </label>
+
                   <div className="step-assignee-slot">
                     <label>
                       <span className="step-field-label">
@@ -1181,19 +1205,18 @@ function ProjectEditor({
             })}
             <button
               type="button"
-              className="step-ghost-add-card"
+              className={`step-ghost-add-card ${processes.length >= maxProcesses && maxProcesses <= 7 ? 'is-premium-lock' : ''}`}
               onClick={() => {
                 if (processes.length >= maxProcesses) {
+                  if (maxProcesses <= 7) {
+                    setPremiumUpsellOpen(true)
+                    return
+                  }
                   setError(
-                    isExpiredPremium
-                      ? l(
-                        'ตอนนี้ Gold Member หมดอายุ จึงเพิ่มขั้นตอนได้ไม่เกิน 7 ขั้นตอนต่อโปรเจกต์',
-                        'Gold Member expired. Maximum 7 steps per project.',
-                      )
-                      : l(
-                        `เพิ่มขั้นตอนได้สูงสุด ${maxProcesses} ขั้นตอนต่อโปรเจกต์`,
-                        `Maximum ${maxProcesses} steps per project`,
-                      ),
+                    l(
+                      `เพิ่มขั้นตอนได้สูงสุด ${maxProcesses} ขั้นตอนต่อโปรเจกต์`,
+                      `Maximum ${maxProcesses} steps per project`,
+                    ),
                   )
                   return
                 }
@@ -1206,15 +1229,148 @@ function ProjectEditor({
               }}
             >
               <span className="step-ghost-add-inner">
-                <span className="step-ghost-plus" aria-hidden="true">
-                  <Plus size={22} />
-                </span>
-                <strong>{l('เพิ่มขั้นตอน', 'Add process')}</strong>
+                {processes.length >= maxProcesses && maxProcesses <= 7 ? (
+                  <>
+                    <span className="step-ghost-plus is-gold" aria-hidden="true">
+                      <Crown size={22} />
+                    </span>
+                    <strong className="step-ghost-gold-title">
+                      {l('เพิ่มขั้นตอนที่ 8+', 'Add Step 8+')}
+                    </strong>
+                    <span className="step-ghost-premium-hint">
+                      Premium Office
+                    </span>
+                  </>
+                ) : (
+                  <>
+                    <span className="step-ghost-plus" aria-hidden="true">
+                      <Plus size={22} />
+                    </span>
+                    <strong>{l('เพิ่มขั้นตอน', 'Add process')}</strong>
+                  </>
+                )}
               </span>
             </button>
           </div>
         </section>
       </form>
+      {premiumUpsellOpen && (
+        <Modal
+          title={l('ปลดล็อก Premium Office', 'Unlock Premium Office')}
+          onClose={() => setPremiumUpsellOpen(false)}
+        >
+          <div style={{ display: 'grid', gap: 16 }}>
+            <div
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                gap: 12,
+                padding: '14px 16px',
+                borderRadius: 16,
+                background:
+                  'linear-gradient(135deg, #fffbeb 0%, #fef3c7 55%, #fde68a 100%)',
+                border: '1px solid #f59e0b',
+              }}
+            >
+              <span
+                style={{
+                  width: 44,
+                  height: 44,
+                  borderRadius: 14,
+                  background: 'linear-gradient(135deg, #f59e0b, #d97706)',
+                  color: '#ffffff',
+                  display: 'grid',
+                  placeItems: 'center',
+                  flexShrink: 0,
+                  boxShadow: '0 6px 14px rgba(217, 119, 6, 0.3)',
+                }}
+              >
+                <Crown size={22} aria-hidden="true" />
+              </span>
+              <div style={{ display: 'grid', gap: 2 }}>
+                <strong style={{ fontSize: 16, color: '#78350f' }}>
+                  {l(
+                    'งานใหญ่ไม่ควรถูกจำกัดแค่ 7 ขั้นตอน!',
+                    'Big projects deserve more than 7 steps!',
+                  )}
+                </strong>
+                <small style={{ color: '#92400e', fontWeight: 600 }}>
+                  {isExpiredPremium
+                    ? l(
+                        'Gold Member ของห้องนี้หมดอายุแล้ว ต่ออายุเพื่อปลดล็อกกลับสู่ 30 ขั้นตอนทันที',
+                        'Gold Member expired. Renew to restore up to 30 steps immediately.',
+                      )
+                    : l(
+                        'ปลดล็อก Premium Office เพื่อวางแผนงานระดับมืออาชีพได้อย่างไร้ขีดจำกัด',
+                        'Upgrade to Premium Office to plan complex workflows without limits.',
+                      )}
+                </small>
+              </div>
+            </div>
+
+            <ul
+              style={{
+                margin: 0,
+                paddingLeft: 20,
+                display: 'grid',
+                gap: 8,
+                color: '#1e293b',
+                fontSize: 14,
+                fontWeight: 600,
+              }}
+            >
+              <li>
+                {l(
+                  'สร้างขั้นตอนการทำงานละเอียดสูงสุดถึง 30 ขั้นตอนต่อโปรเจกต์',
+                  'Build up to 30 detailed workflow steps per project',
+                )}
+              </li>
+              <li>
+                {l(
+                  'บริหารได้สูงสุดถึง 30 โปรเจกต์พร้อมกันในห้องเดียว',
+                  'Manage up to 30 active projects in a single Office',
+                )}
+              </li>
+              <li>
+                {l(
+                  'รองรับทีมงานขนาดใหญ่สูงสุดถึง 35 คน',
+                  'Collaborate with up to 35 team members',
+                )}
+              </li>
+            </ul>
+
+            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10 }}>
+              <button
+                type="button"
+                className="secondary-button"
+                onClick={() => setPremiumUpsellOpen(false)}
+              >
+                {l('ไว้ทีหลัง', 'Maybe later')}
+              </button>
+              {onRequestUpgrade && (
+                <button
+                  type="button"
+                  className="primary-action"
+                  style={{
+                    background: 'linear-gradient(135deg, #f59e0b, #d97706)',
+                    borderColor: '#d97706',
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: 6,
+                  }}
+                  onClick={() => {
+                    setPremiumUpsellOpen(false)
+                    onRequestUpgrade()
+                  }}
+                >
+                  <Sparkles size={16} aria-hidden="true" />
+                  {l('ปลดล็อก Premium Office เลย', 'Unlock Premium Office')}
+                </button>
+              )}
+            </div>
+          </div>
+        </Modal>
+      )}
     </Modal>
   )
 }

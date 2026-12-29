@@ -456,3 +456,487 @@
   justify-content: center;
   margin-top: 16px;
 }
+
+/* Smooth Sliding Language Toggle (ไทย / EN) */
+.lang-pill-track {
+  position: relative;
+  display: inline-grid;
+  grid-template-columns: 1fr 1fr;
+  align-items: center;
+  isolation: isolate;
+}
+.lang-pill-thumb {
+  position: absolute;
+  z-index: 0;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: 50%;
+  border-radius: 8px;
+  background: #ffffff;
+  box-shadow: 0 2px 6px rgba(37, 50, 74, 0.16);
+  transition: transform 280ms cubic-bezier(0.22, 1.15, 0.36, 1);
+  pointer-events: none;
+}
+.lang-pill-track.is-en .lang-pill-thumb {
+  transform: translateX(100%);
+}
+.lang-pill-track button {
+  position: relative;
+  z-index: 1;
+  background: transparent !important;
+  box-shadow: none !important;
+  min-width: 44px;
+  text-align: center;
+  transition: color 200ms ease;
+}
+
+/* Gold Gain Floating Popup & Pill Pulse */
+.topbar-gold-wrap {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+}
+.topbar-gold-pill.is-gaining {
+  animation: gold-pill-pulse 680ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+.gold-gain-float {
+  position: absolute;
+  left: 50%;
+  top: calc(100% + 6px);
+  z-index: 80;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 12px;
+  border-radius: 999px;
+  background: rgba(254, 243, 199, 0.92);
+  border: 1px solid rgba(245, 158, 11, 0.72);
+  color: #92400e;
+  font-size: 13px;
+  font-weight: 800;
+  white-space: nowrap;
+  pointer-events: none;
+  box-shadow: 0 8px 20px rgba(245, 158, 11, 0.28);
+  animation: gold-float-pop 1450ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+.gold-gain-coin {
+  font-size: 14px;
+  line-height: 1;
+}
+
+@keyframes gold-pill-pulse {
+  0% {
+    transform: scale(1);
+    box-shadow: 0 0 0 0 rgba(245, 158, 11, 0.55);
+  }
+  40% {
+    transform: scale(1.08);
+    box-shadow: 0 0 0 10px rgba(245, 158, 11, 0);
+  }
+  100% {
+    transform: scale(1);
+    box-shadow: 0 0 0 0 rgba(245, 158, 11, 0);
+  }
+}
+@keyframes gold-float-pop {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, 6px) scale(0.72);
+  }
+  18% {
+    opacity: 0.94;
+    transform: translate(-50%, 0) scale(1.06);
+  }
+  45% {
+    opacity: 0.88;
+    transform: translate(-50%, -4px) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-50%, -22px) scale(0.95);
+  }
+}
+
+/* ==========================================================================
+   Fixed Desktop Friends Drawer + iPhone / iOS-Inspired Modern Menu Polish
+   ========================================================================== */
+
+/* Keep Friends sidebar fixed while scrolling the center content on desktop */
+@media (min-width: 1200px) {
+  .team-drawer.is-pinned-desktop {
+    position: sticky;
+    top: 0;
+    align-self: flex-start;
+    height: 100vh;
+    max-height: 100vh;
+    overflow: hidden;
+    background: rgba(255, 255, 255, 0.86);
+    backdrop-filter: blur(24px) saturate(185%);
+    -webkit-backdrop-filter: blur(24px) saturate(185%);
+    border-left: 1px solid rgba(148, 163, 184, 0.24);
+    box-shadow: -4px 0 24px rgba(15, 23, 42, 0.04);
+  }
+  .team-drawer.is-pinned-desktop .team-panel {
+    height: 100vh;
+    display: flex;
+    flex-direction: column;
+    background: transparent;
+    border-left: 0;
+  }
+  .team-drawer.is-pinned-desktop .team-drawer-body {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+  .sidebar {
+    position: sticky;
+    top: 0;
+    align-self: flex-start;
+    height: 100vh;
+    max-height: 100vh;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+}
+
+/* iOS Frosted Glass Topbar */
+.app-shell .topbar {
+  position: sticky;
+  top: 0;
+  z-index: 30;
+  background: rgba(255, 255, 255, 0.82);
+  backdrop-filter: blur(22px) saturate(185%);
+  -webkit-backdrop-filter: blur(22px) saturate(185%);
+  border-bottom: 1px solid rgba(148, 163, 184, 0.22);
+  box-shadow: 0 1px 12px rgba(15, 23, 42, 0.03);
+}
+
+.app-shell .topbar .icon-button {
+  border-radius: 12px;
+  border: 1px solid rgba(148, 163, 184, 0.24);
+  background: rgba(248, 250, 252, 0.9);
+  transition:
+    transform 160ms cubic-bezier(0.22, 1, 0.36, 1),
+    background-color 160ms ease,
+    box-shadow 160ms ease;
+}
+.app-shell .topbar .icon-button:hover {
+  background: #ffffff;
+  box-shadow: 0 4px 12px rgba(15, 23, 42, 0.08);
+  transform: translateY(-1px);
+}
+.app-shell .topbar .icon-button:active {
+  transform: scale(0.93);
+}
+
+.app-shell .language-switch {
+  border-radius: 13px;
+  background: rgba(226, 232, 240, 0.65);
+  border: 1px solid rgba(148, 163, 184, 0.22);
+  padding: 3px;
+}
+
+/* iPhone / iOS-Inspired Modern Sidebar Menu */
+.app-shell .sidebar {
+  background: linear-gradient(180deg, #16233a 0%, #0f192b 100%);
+  border-right: 1px solid rgba(255, 255, 255, 0.08);
+  box-shadow: 8px 0 32px rgba(10, 18, 34, 0.16);
+}
+
+.app-shell .sidebar .nav-caption {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: rgba(186, 204, 232, 0.62);
+  padding-left: 10px;
+}
+
+.app-shell .sidebar nav {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.app-shell .sidebar nav a,
+.app-shell .sidebar .zone-trigger {
+  border-radius: 14px !important;
+  padding: 9px 11px !important;
+  font-size: 14px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  color: rgba(226, 236, 250, 0.88);
+  border: 1px solid transparent;
+  transition:
+    background-color 180ms ease,
+    border-color 180ms ease,
+    color 180ms ease,
+    transform 150ms cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 200ms ease;
+}
+
+.app-shell .sidebar nav a:hover,
+.app-shell .sidebar .zone-trigger:hover {
+  background: rgba(255, 255, 255, 0.08) !important;
+  color: #ffffff;
+}
+
+.app-shell .sidebar nav a:active,
+.app-shell .sidebar .zone-trigger:active {
+  transform: scale(0.97);
+}
+
+.app-shell .sidebar nav a.active,
+.app-shell .sidebar .zone-trigger.active {
+  background: linear-gradient(
+    135deg,
+    rgba(59, 130, 246, 0.34) 0%,
+    rgba(37, 99, 235, 0.22) 100%
+  ) !important;
+  border-color: rgba(147, 197, 253, 0.34) !important;
+  color: #ffffff !important;
+  box-shadow:
+    0 6px 18px rgba(15, 23, 42, 0.22),
+    inset 0 1px 0 rgba(255, 255, 255, 0.18);
+}
+
+/* iOS Squircle App Icon Badges */
+.app-shell .sidebar .nav-icon {
+  border-radius: 11px !important;
+  box-shadow:
+    0 2px 8px rgba(15, 23, 42, 0.18),
+    inset 0 1px 0 rgba(255, 255, 255, 0.45);
+}
+
+.app-shell .sidebar .zone-dropdown {
+  margin-top: 2px;
+  padding-left: 12px;
+  border-left: 1.5px solid rgba(148, 163, 184, 0.2);
+  margin-left: 18px;
+}
+
+.app-shell .sidebar .zone-dropdown a {
+  border-radius: 11px !important;
+  padding: 7px 10px !important;
+  font-size: 13px;
+  color: rgba(203, 218, 240, 0.84);
+}
+
+.app-shell .sidebar .zone-dropdown a.active {
+  background: rgba(255, 255, 255, 0.12) !important;
+  border-color: rgba(255, 255, 255, 0.18) !important;
+  color: #ffffff !important;
+}
+
+.app-shell .sidebar .collapse-button {
+  border-radius: 13px;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  color: rgba(226, 236, 250, 0.85);
+}
+.app-shell .sidebar .collapse-button:hover {
+  background: rgba(255, 255, 255, 0.12);
+  color: #ffffff;
+}
+
+/* Topbar Office Online Banner */
+.topbar-brand-banner {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 2px;
+  min-width: 0;
+  padding: 4px 12px;
+  border-radius: 13px;
+  background: linear-gradient(
+    90deg,
+    rgba(239, 246, 255, 0.78) 0%,
+    rgba(248, 250, 252, 0.25) 100%
+  );
+  border-left: 3px solid #2563eb;
+}
+.topbar-brand-top {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  line-height: 1.15;
+}
+.topbar-tagline-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+  flex-shrink: 0;
+  background: linear-gradient(135deg, #2563eb, #0ea5e9);
+  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.16);
+}
+.topbar-brand-heading {
+  font-size: 14.5px;
+  font-weight: 850;
+  letter-spacing: -0.02em;
+  background: linear-gradient(135deg, #152542 0%, #1d4ed8 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  white-space: nowrap;
+}
+.topbar-brand-italic {
+  font-style: italic;
+  font-size: 11.5px;
+  font-weight: 700;
+  color: #1d4ed8;
+  background: rgba(219, 234, 254, 0.72);
+  border: 1px solid rgba(147, 197, 253, 0.6);
+  padding: 1px 8px;
+  border-radius: 999px;
+  white-space: nowrap;
+}
+.topbar-brand-sub {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: #475569;
+  letter-spacing: -0.005em;
+  line-height: 1.2;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+@media (max-width: 1080px) {
+  .topbar-brand-banner {
+    display: none;
+  }
+}
+
+/* Apple iOS Liquid Glass Squircle Sidebar Icons */
+.app-shell .sidebar .nav-icon.ios-app-icon {
+  width: 34px;
+  height: 34px;
+  border-radius: 11px !important;
+  color: #ffffff !important;
+  display: inline-grid;
+  place-items: center;
+  flex-shrink: 0;
+  position: relative;
+  overflow: hidden;
+  border: 1px solid rgba(255, 255, 255, 0.34);
+  backdrop-filter: blur(14px) saturate(185%);
+  -webkit-backdrop-filter: blur(14px) saturate(185%);
+  box-shadow:
+    0 6px 16px rgba(0, 0, 0, 0.28),
+    inset 0 1.5px 1px rgba(255, 255, 255, 0.55),
+    inset 0 -1.5px 2px rgba(255, 255, 255, 0.16);
+}
+.app-shell .sidebar .nav-icon.ios-app-icon::after {
+  content: '';
+  position: absolute;
+  top: -40%;
+  left: -20%;
+  width: 140%;
+  height: 88%;
+  border-radius: 50%;
+  background: linear-gradient(
+    180deg,
+    rgba(255, 255, 255, 0.42) 0%,
+    rgba(255, 255, 255, 0.08) 65%,
+    rgba(255, 255, 255, 0) 100%
+  );
+  pointer-events: none;
+}
+.app-shell .sidebar .nav-icon.ios-app-icon svg {
+  color: #ffffff !important;
+  stroke: #ffffff !important;
+  position: relative;
+  z-index: 1;
+  filter: drop-shadow(0 1px 3px rgba(0, 0, 0, 0.32));
+}
+.app-shell .sidebar .nav-icon.ios-blue {
+  background: linear-gradient(
+    145deg,
+    rgba(56, 189, 248, 0.52) 0%,
+    rgba(0, 122, 255, 0.36) 100%
+  ) !important;
+  border-color: rgba(125, 211, 252, 0.52);
+  box-shadow:
+    0 6px 16px rgba(0, 122, 255, 0.28),
+    inset 0 1.5px 1px rgba(255, 255, 255, 0.58),
+    inset 0 -1.5px 2px rgba(125, 211, 252, 0.24);
+}
+.app-shell .sidebar .nav-icon.ios-coral {
+  background: linear-gradient(
+    145deg,
+    rgba(255, 159, 67, 0.52) 0%,
+    rgba(255, 59, 48, 0.38) 100%
+  ) !important;
+  border-color: rgba(253, 186, 116, 0.52);
+  box-shadow:
+    0 6px 16px rgba(255, 59, 48, 0.26),
+    inset 0 1.5px 1px rgba(255, 255, 255, 0.58),
+    inset 0 -1.5px 2px rgba(253, 186, 116, 0.24);
+}
+.app-shell .sidebar .nav-icon.ios-green {
+  background: linear-gradient(
+    145deg,
+    rgba(52, 211, 153, 0.5) 0%,
+    rgba(16, 185, 129, 0.34) 100%
+  ) !important;
+  border-color: rgba(110, 231, 183, 0.52);
+  box-shadow:
+    0 6px 16px rgba(16, 185, 129, 0.26),
+    inset 0 1.5px 1px rgba(255, 255, 255, 0.58),
+    inset 0 -1.5px 2px rgba(110, 231, 183, 0.24);
+}
+.app-shell .sidebar .nav-icon.ios-gold {
+  background: linear-gradient(
+    145deg,
+    rgba(251, 191, 36, 0.54) 0%,
+    rgba(234, 88, 12, 0.38) 100%
+  ) !important;
+  border-color: rgba(253, 224, 71, 0.56);
+  box-shadow:
+    0 6px 16px rgba(245, 158, 11, 0.28),
+    inset 0 1.5px 1px rgba(255, 255, 255, 0.6),
+    inset 0 -1.5px 2px rgba(253, 224, 71, 0.26);
+}
+.app-shell .sidebar .nav-icon.ios-purple {
+  background: linear-gradient(
+    145deg,
+    rgba(167, 139, 250, 0.52) 0%,
+    rgba(124, 58, 237, 0.38) 100%
+  ) !important;
+  border-color: rgba(196, 181, 253, 0.54);
+  box-shadow:
+    0 6px 16px rgba(124, 58, 237, 0.28),
+    inset 0 1.5px 1px rgba(255, 255, 255, 0.58),
+    inset 0 -1.5px 2px rgba(196, 181, 253, 0.24);
+}
+
+/* Mini Liquid Glass Badges for Work zone Sub-rooms */
+.zone-room-badge {
+  width: 22px;
+  height: 22px;
+  border-radius: 7px;
+  display: inline-grid;
+  place-items: center;
+  flex-shrink: 0;
+  color: #ffffff;
+  border: 1px solid rgba(147, 197, 253, 0.45);
+  background: linear-gradient(
+    145deg,
+    rgba(96, 165, 250, 0.45) 0%,
+    rgba(37, 99, 235, 0.3) 100%
+  );
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  box-shadow:
+    0 3px 8px rgba(0, 0, 0, 0.2),
+    inset 0 1px 0 rgba(255, 255, 255, 0.5);
+}
+.zone-room-badge.is-premium {
+  border-color: rgba(253, 224, 71, 0.55);
+  background: linear-gradient(
+    145deg,
+    rgba(251, 191, 36, 0.48) 0%,
+    rgba(217, 119, 6, 0.32) 100%
+  );
+}

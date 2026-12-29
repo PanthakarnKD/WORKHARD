@@ -22,6 +22,7 @@ import {
 import { useAuth } from './authContext'
 import { useEmailProfiles } from './useEmailNicknames'
 import { checkActionRateLimit, sanitizeEmailInput } from './lib/security'
+import { getAppOrigin } from './lib/appUrl'
 import type { RoomInvite } from './lib/firebase/roomInvites'
 
 type Room = ReturnType<typeof useLocalWorkspace>['data']['rooms'][number]
@@ -195,10 +196,7 @@ export default function RoomInviteModal({
           text: l('เชิญสำเร็จ', 'Invitation sent!'),
         })
       } else {
-        const origin =
-          typeof window !== 'undefined'
-            ? window.location.origin
-            : 'https://workhard-eta.vercel.app'
+        const origin = getAppOrigin()
         const inviteUrl = `${origin}/welcome?invite=${encodeURIComponent(inviteId)}&room=${encodeURIComponent(room.name)}&email=${encodeURIComponent(clean)}`
         let emailSent = false
         try {

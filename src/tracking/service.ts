@@ -2,7 +2,6 @@ import {
   collection,
   doc,
   getDoc,
-  getCountFromServer,
   getDocs,
   limit,
   orderBy,
@@ -174,18 +173,16 @@ export async function createTask(
     'workhard_task_tracking',
     assertSafeId(workspaceId),
   )
-  // Existing tracking tasks predate the counter and are personal tasks.
-  const previous = await getDoc(counter)
-  const initialCount =
-    typeof previous.data()?.personalTaskCount === 'number'
-      ? (previous.data()!.personalTaskCount as number)
-      : (await getCountFromServer(tasks(workspaceId))).data().count
+  // Count actual active (non-CANCELLED) tasks so deleting tasks frees up slots accurately.
+  const existingSnap = await getDocs(tasks(workspaceId))
+  const activeCount = existingSnap.docs.filter(
+    (d) => d.data()?.state !== 'CANCELLED',
+  ).length
+  if (!canCreatePersonalTask(plan, activeCount)) {
+    throw new Error('PERSONAL_TASK_LIMIT')
+  }
   await runTransaction(getWorkhardFirestore(), async (tx) => {
-    const snapshot = await tx.get(counter)
-    const count = Number(snapshot.data()?.personalTaskCount ?? initialCount)
-    if (!canCreatePersonalTask(plan, count))
-      throw new Error('PERSONAL_TASK_LIMIT')
-    tx.set(counter, { personalTaskCount: count + 1 }, { merge: true })
+    tx.set(counter, { personalTaskCount: activeCount + 1 }, { merge: true })
     tx.set(target, task)
     tx.set(log, { ...event, recordedAt: serverTimestamp() })
   })

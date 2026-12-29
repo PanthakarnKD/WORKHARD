@@ -37,13 +37,16 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   }
 
   try {
+    const appUrl =
+      process.env.APP_URL?.trim().replace(/\/+$/, '') ||
+      (req.headers.host ? `https://${req.headers.host}` : 'https://workhard-eta.vercel.app')
     const stripe = new Stripe(secretKey.trim())
     const intent = await stripe.paymentIntents.create({
       amount: product.priceThb * 100, // THB satang
       currency: 'thb',
       allowed_payment_method_types: ['promptpay'],
       confirm: true,
-      return_url: 'https://workhard-eta.vercel.app/dashboard',
+      return_url: `${appUrl}/dashboard`,
       payment_method_data: {
         type: 'promptpay',
         billing_details: {

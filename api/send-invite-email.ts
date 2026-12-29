@@ -40,11 +40,30 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   const inviteUrl =
     typeof body.inviteUrl === 'string' ? body.inviteUrl.trim() : ''
 
+  const allowedOrigins = new Set<string>(['https://workhard-eta.vercel.app'])
+  const configuredAppUrl = process.env.APP_URL?.trim().replace(/\/+$/, '')
+  if (configuredAppUrl && configuredAppUrl.startsWith('https://')) {
+    allowedOrigins.add(configuredAppUrl)
+  }
+  if (req.headers.host) {
+    allowedOrigins.add(`https://${req.headers.host}`)
+  }
+
+  let parsedInviteUrl: URL | null
+  try {
+    parsedInviteUrl = new URL(inviteUrl)
+  } catch {
+    parsedInviteUrl = null
+  }
+
   if (
     !toEmail ||
     !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(toEmail) ||
     !roomName ||
-    !inviteUrl.startsWith('https://')
+    !parsedInviteUrl ||
+    parsedInviteUrl.protocol !== 'https:' ||
+    !allowedOrigins.has(parsedInviteUrl.origin) ||
+    parsedInviteUrl.pathname !== '/welcome'
   ) {
     return res.status(400).json({ error: 'Invalid invite payload' })
   }
