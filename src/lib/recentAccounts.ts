@@ -21,6 +21,7 @@ export function loadRecentAccounts(): RecentAccount[] {
           Boolean(item) &&
           typeof item.email === 'string' &&
           item.email.includes('@') &&
+          typeof item.displayName === 'string' &&
           (item.provider === 'google' || item.provider === 'password'),
       )
       .slice(0, MAX_ACCOUNTS)

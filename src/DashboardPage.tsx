@@ -25,7 +25,7 @@ import { localDate, overdueDays, type RoomProcess } from './roomProcessDates'
 
 export default function DashboardPage() {
   const { data, updateRoomScene } = useLocalWorkspace()
-  const { user } = useAuth()
+  const { user, configured } = useAuth()
   const workspaceId = user?.uid ?? data.id
   const { l } = useTrackingText()
   const [today, setToday] = useState(localDate)
@@ -35,6 +35,7 @@ export default function DashboardPage() {
   }, [])
   const personal = useInfiniteQuery({
     queryKey: ['tracking-list', workspaceId],
+    enabled: Boolean(user) || !configured,
     initialPageParam: undefined as DocumentSnapshot | undefined,
     queryFn: ({ pageParam }) => listTasks(workspaceId, pageParam),
     getNextPageParam: (page) => page.cursor,
@@ -54,7 +55,7 @@ export default function DashboardPage() {
   }, [hasNextPage, isFetchingNextPage, isFetchNextPageError, fetchNextPage])
   const items = dashboardItems(
     data.rooms,
-    data.id,
+    workspaceId,
     personal.data?.pages.flatMap((p) => p.items) ?? [],
     user?.email ?? '',
   )

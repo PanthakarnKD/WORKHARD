@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Crown } from 'lucide-react'
 import Character from './Character'
 import { useLocalWorkspace } from './localWorkspace'
@@ -17,6 +17,10 @@ export default function AppSplashScreen({
   const { data } = useLocalWorkspace()
   const { locale } = useLocale()
   const [fading, setFading] = useState(false)
+  const onCompleteRef = useRef(onComplete)
+  useEffect(() => {
+    onCompleteRef.current = onComplete
+  }, [onComplete])
 
   useEffect(() => {
     const fadeTimer = window.setTimeout(
@@ -24,13 +28,13 @@ export default function AppSplashScreen({
       SPLASH_DURATION_MS - 360,
     )
     const doneTimer = window.setTimeout(() => {
-      onComplete()
+      onCompleteRef.current()
     }, SPLASH_DURATION_MS)
     return () => {
       window.clearTimeout(fadeTimer)
       window.clearTimeout(doneTimer)
     }
-  }, [onComplete])
+  }, [])
 
   const displayName =
     data.nickname?.trim() ||

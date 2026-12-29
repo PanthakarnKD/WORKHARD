@@ -76,6 +76,7 @@ type PaidSuccess = {
   amountThb: number
   goldAdded: number
   daysAdded: number
+  goldExpiresAt?: number | null
 }
 
 type LastPaymentRecord = {
@@ -86,7 +87,9 @@ type LastPaymentRecord = {
   createdAt: number
 }
 
-const LAST_PAYMENT_KEY = 'workhard-last-payment-v1'
+function lastPaymentKeyFor(uid?: string) {
+  return uid ? `workhard-last-payment-v1:${uid}` : 'workhard-last-payment-v1'
+}
 
 const COIN_SHOWER = [
   { left: '6%', delay: '0s', dur: '2.2s', size: 22, drift: '14px' },
@@ -109,9 +112,9 @@ const COIN_SHOWER = [
   { left: '88%', delay: '1.35s', dur: '2.4s', size: 17, drift: '10px' },
 ] as const
 
-function loadLastPayment(): LastPaymentRecord | null {
+function loadLastPayment(uid?: string): LastPaymentRecord | null {
   try {
-    const raw = localStorage.getItem(LAST_PAYMENT_KEY)
+    const raw = localStorage.getItem(lastPaymentKeyFor(uid))
     if (!raw) return null
     const parsed = JSON.parse(raw) as Partial<LastPaymentRecord>
     if (
@@ -160,7 +163,7 @@ export default function GoldStoreModal({
   const [remainingMs, setRemainingMs] = useState(0)
   const [notice, setNotice] = useState('')
   const [lastPayment, setLastPayment] = useState<LastPaymentRecord | null>(() =>
-    loadLastPayment(),
+    loadLastPayment(user?.uid),
   )
   const [supportBusy, setSupportBusy] = useState(false)
   const [supportSent, setSupportSent] = useState<{
@@ -201,15 +204,18 @@ export default function GoldStoreModal({
   useEffect(() => {
     if (!qrOrder || !user) return
     let active = true
+    let expired = false
     const tick = () => {
       const left = Math.max(0, qrOrder.expiresAt - Date.now())
       setRemainingMs(left)
+      if (left <= 0 && !expired) {
+        expired = true
+        window.clearInterval(poller)
+      }
     }
-    tick()
-    const clock = window.setInterval(tick, 1000)
 
     const poll = async () => {
-      if (!active) return
+      if (!active || expired) return
       try {
         const { getCurrentIdToken } = await import('./lib/firebase/auth')
         const token = await getCurrentIdToken()
@@ -222,6 +228,7 @@ export default function GoldStoreModal({
         const body = (await resp.json()) as {
           status?: string
           fulfilled?: boolean
+          goldExpiresAt?: number | null
         }
         if (body.status === 'succeeded' && active) {
           setPaidSuccess({
@@ -231,6 +238,7 @@ export default function GoldStoreModal({
             amountThb: qrOrder.amountThb,
             goldAdded: qrOrder.goldAdded,
             daysAdded: qrOrder.daysAdded,
+            goldExpiresAt: body.goldExpiresAt ?? null,
           })
           setQrOrder(null)
         } else if (body.status === 'canceled' && active) {
@@ -247,6 +255,8 @@ export default function GoldStoreModal({
     }
 
     const poller = window.setInterval(() => void poll(), 3000)
+    tick()
+    const clock = window.setInterval(tick, 1000)
     return () => {
       active = false
       window.clearInterval(clock)
@@ -255,6 +265,7 @@ export default function GoldStoreModal({
   }, [qrOrder, user, locale])
 
   const handleSmoothConfirm = () => {
+    if (closing) return
     const celebrateGold =
       paidSuccess?.kind === 'gold' ? paidSuccess.goldAdded : 0
     setClosing(true)
@@ -325,11 +336,10 @@ export default function GoldStoreModal({
       }
       if (!resp.ok) {
         setNotice(
-          body.error ||
-            l(
-              'ไม่สามารถส่งเรื่องแจ้งเจ้าหน้าที่ได้ กรุณาลองใหม่อีกครั้ง',
-              'Could not submit support request. Please try again.',
-            ),
+          l(
+            'ไม่สามารถส่งเรื่องแจ้งเจ้าหน้าที่ได้ กรุณาลองใหม่อีกครั้ง',
+            'Could not submit support request. Please try again.',
+          ),
         )
         return
       }
@@ -406,8 +416,10 @@ export default function GoldStoreModal({
           )
         } else {
           setNotice(
-            body.error ||
-              l('ไม่สามารถสร้าง PromptPay QR ได้ กรุณาลองใหม่', 'Could not generate PromptPay QR.'),
+            l(
+              'ไม่สามารถสร้าง PromptPay QR ได้ กรุณาลองใหม่อีกครั้ง',
+              'Could not generate PromptPay QR. Please try again.',
+            ),
           )
         }
         return
@@ -430,7 +442,7 @@ export default function GoldStoreModal({
       }
       setLastPayment(record)
       try {
-        localStorage.setItem(LAST_PAYMENT_KEY, JSON.stringify(record))
+        localStorage.setItem(lastPaymentKeyFor(user?.uid), JSON.stringify(record))
       } catch {
         // ignore
       }
@@ -554,13 +566,15 @@ export default function GoldStoreModal({
                       `Your ${paidSuccess.daysAdded}-day VIP membership is active! Enjoy all your unlocked perks.`,
                     )}
                   </p>
-                  {data.goldExpiresAt && (
+                  {(paidSuccess.goldExpiresAt ?? data.goldExpiresAt) && (
                     <div className="promptpay-wow-pill is-member">
                       <Crown size={15} aria-hidden="true" />
                       <span>
                         {l('ใช้งานได้ถึง', 'Valid until')}{' '}
                         <strong>
-                          {new Date(data.goldExpiresAt).toLocaleDateString(
+                          {new Date(
+                            paidSuccess.goldExpiresAt ?? data.goldExpiresAt ?? 0,
+                          ).toLocaleDateString(
                             locale === 'th' ? 'th-TH' : 'en-US',
                             { year: 'numeric', month: 'short', day: 'numeric' },
                           )}
@@ -602,6 +616,7 @@ export default function GoldStoreModal({
               <button
                 type="button"
                 className="gold-wow-ok-btn"
+                disabled={closing}
                 onClick={handleSmoothConfirm}
               >
                 {l('ตกลง', 'OK')}
@@ -631,11 +646,26 @@ export default function GoldStoreModal({
               </div>
 
               <div className="promptpay-qr-frame">
-                <img
-                  src={qrOrder.qrImage}
-                  alt="PromptPay QR Code"
-                  className="promptpay-qr-img"
-                />
+                {remainingMs > 0 ? (
+                  <img
+                    src={qrOrder.qrImage}
+                    alt="PromptPay QR Code"
+                    className="promptpay-qr-img"
+                  />
+                ) : (
+                  <div style={{ padding: '24px 12px', textAlign: 'center' }}>
+                    <p style={{ margin: '0 0 10px', fontWeight: 700, color: '#b91c1c' }}>
+                      {l('QR Code หมดเวลาแล้ว', 'QR Code Expired')}
+                    </p>
+                    <button
+                      type="button"
+                      className="gold-buy-btn is-primary"
+                      onClick={() => setQrOrder(null)}
+                    >
+                      {l('สร้าง QR ใหม่', 'Generate New QR')}
+                    </button>
+                  </div>
+                )}
               </div>
 
               <div className="promptpay-status-pill" role="status">

@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useState, type FormEvent } from 'react'
+import { lazy, Suspense, useEffect, useRef, useState, type FormEvent } from 'react'
 import { Check, Copy, Crown, RefreshCw, Search, Trash2, UserRoundPlus, Users, X } from 'lucide-react'
 import { useLocale } from './locale'
 import { useLocalWorkspace } from './localWorkspace'
@@ -68,6 +68,11 @@ export default function TeamPanel({
     }
   }, [selectedFriend?.email, user, configured])
 
+  const addFriendsBulkRef = useRef(addFriendsBulk)
+  useEffect(() => {
+    addFriendsBulkRef.current = addFriendsBulk
+  }, [addFriendsBulk])
+
   useEffect(() => {
     if (!user?.uid || !configured) return
     let active = true
@@ -80,10 +85,15 @@ export default function TeamPanel({
           if (active) setIncoming(list)
         })
         unsubOut = subscribeAcceptedOutgoing(user.uid, (accepted) => {
-          if (!active) return
-          for (const req of accepted) {
-            addFriend(req.toUid, req.toNickname, 'member', req.toEmail)
-          }
+          if (!active || accepted.length === 0) return
+          addFriendsBulkRef.current(
+            accepted.map((req) => ({
+              id: req.toUid,
+              nickname: req.toNickname,
+              plan: 'member' as const,
+              email: req.toEmail,
+            })),
+          )
         })
       })
       .catch(() => {})
@@ -92,7 +102,6 @@ export default function TeamPanel({
       unsubIn?.()
       unsubOut?.()
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [user?.uid, configured])
 
   const openAdd = () => {

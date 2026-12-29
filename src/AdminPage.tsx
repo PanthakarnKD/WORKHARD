@@ -320,7 +320,7 @@ export default function AdminPage() {
               }
               await Promise.all([
                 queryClient.invalidateQueries({ queryKey: ['admin-users'] }),
-                queryClient.invalidateQueries({ queryKey: ['admin-total-count'] }),
+                queryClient.invalidateQueries({ queryKey: ['admin-users-count'] }),
               ])
             })()
           }}
@@ -795,6 +795,13 @@ export default function AdminPage() {
 
           {supportQuery.isLoading ? (
             <p className="admin-empty">{l('กำลังโหลดรายการ…', 'Loading tickets…')}</p>
+          ) : supportQuery.isError ? (
+            <p className="form-error" role="alert">
+              {l(
+                'ไม่สามารถโหลดรายการแจ้งปัญหาได้ กรุณากดรีเฟรชอีกครั้ง',
+                'Could not load payment support tickets. Please refresh.',
+              )}
+            </p>
           ) : (supportQuery.data ?? []).length === 0 ? (
             <p className="admin-empty">
               {l('ยังไม่มีรายการแจ้งปัญหาชำระเงิน', 'No payment support tickets yet.')}
@@ -900,11 +907,13 @@ export default function AdminPage() {
                     </div>
 
                     <div className="admin-support-actions">
-                      {ticket.stripeDashboardUrl && (
+                      {ticket.stripeDashboardUrl.startsWith(
+                        'https://dashboard.stripe.com/',
+                      ) && (
                         <a
                           href={ticket.stripeDashboardUrl}
                           target="_blank"
-                          rel="noreferrer"
+                          rel="noopener noreferrer"
                           className="admin-btn"
                         >
                           <ExternalLink size={14} aria-hidden="true" />
@@ -1468,7 +1477,11 @@ export default function AdminPage() {
                       void runAction(
                         target.uid,
                         async () => {
-                          await setUserBlocked(target.uid, nextBlocked)
+                          await setUserBlocked(
+                            target.uid,
+                            nextBlocked,
+                            target.email,
+                          )
                           setManagingUser({ ...target, blocked: nextBlocked })
                         },
                         nextBlocked

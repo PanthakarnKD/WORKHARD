@@ -43,10 +43,9 @@ export function useEmailProfiles(emails: string[]) {
   const { data } = useLocalWorkspace()
   const today = localDate()
   const myEmail = user?.email ? norm(user.email) : ''
-  const friendEmails = data.friends.flatMap((f) => (f.email ? [f.email] : []))
   const unique = [
     ...new Set(
-      [...emails, ...friendEmails]
+      emails
         .map(norm)
         .filter(
           (e) => e && e !== myEmail && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e),
@@ -64,7 +63,7 @@ export function useEmailProfiles(emails: string[]) {
       queryFn: async () => {
         const { lookupUserByEmail } =
           await import('./lib/firebase/userDirectory')
-        return lookupUserByEmail(email)
+        return lookupUserByEmail(email, { forceFresh: true })
       },
     })),
   })

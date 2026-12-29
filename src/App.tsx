@@ -383,7 +383,7 @@ export default function App() {
   )
   const [teamOpen, setTeamOpen] = useState(() => window.innerWidth >= 1200)
   const effectiveTeamOpen = isDesktopWide || teamOpen
-  const { data, cloudLoaded } = useLocalWorkspace()
+  const { data, cloudLoaded, blocked } = useLocalWorkspace()
   const [roomsOpen, setRoomsOpen] = useState(() => data.rooms.length > 0)
   const [calendarPath, setCalendarPath] = useState<string | null>(null)
   const [goldStoreOpen, setGoldStoreOpen] = useState(false)
@@ -483,6 +483,15 @@ export default function App() {
       </div>
     )
   if (configured && user && user.emailVerified && !splashDone) {
+    // Preserve invite link query params so already-signed-in users land on /rooms?invites=1
+    const params = new URLSearchParams(location.search)
+    if (params.get('invite') === '1' || params.get('room')) {
+      try {
+        sessionStorage.setItem('workhard-pending-invite', '1')
+      } catch {
+        // ignore
+      }
+    }
     return (
       <AppSplashScreen
         user={user}
@@ -493,7 +502,20 @@ export default function App() {
             // ignore storage errors
           }
           setSplashDone(true)
-          if (location.pathname === '/' || location.pathname === '/welcome') {
+          let hasInvite: boolean
+          try {
+            hasInvite = Boolean(
+              sessionStorage.getItem('workhard-pending-invite'),
+            )
+          } catch {
+            hasInvite = false
+          }
+          if (hasInvite) {
+            navigate('/rooms?invites=1', { replace: true })
+          } else if (
+            location.pathname === '/' ||
+            location.pathname === '/welcome'
+          ) {
             navigate('/dashboard', { replace: true })
           }
         }}
@@ -504,6 +526,48 @@ export default function App() {
     return <WelcomePage />
   if (configured && (!user || !user.emailVerified))
     return <Navigate to="/welcome" replace />
+  if (configured && user && blocked) {
+    return (
+      <div
+        className="content"
+        role="alert"
+        style={{
+          minHeight: '100vh',
+          display: 'grid',
+          placeItems: 'center',
+          padding: 24,
+          textAlign: 'center',
+        }}
+      >
+        <div
+          style={{
+            maxWidth: 420,
+            padding: '28px 24px',
+            borderRadius: 20,
+            background: '#ffffff',
+            border: '1px solid #fecaca',
+            boxShadow: '0 12px 32px rgba(15,23,42,0.08)',
+          }}
+        >
+          <h1 style={{ margin: '0 0 8px', color: '#991b1b', fontSize: 22 }}>
+            {locale === 'th' ? 'บัญชีถูกระงับการใช้งาน' : 'Account Suspended'}
+          </h1>
+          <p style={{ margin: '0 0 18px', color: '#475569', fontSize: 14 }}>
+            {locale === 'th'
+              ? 'บัญชีนี้ถูกระงับโดยผู้ดูแลระบบ กรุณาติดต่อฝ่ายสนับสนุนหากคุณเชื่อว่าเป็นข้อผิดพลาด'
+              : 'This account has been suspended by an administrator. Please contact support if you believe this is an error.'}
+          </p>
+          <button
+            type="button"
+            className="primary-action"
+            onClick={() => void signOut().then(() => navigate('/welcome'))}
+          >
+            {t('signOut')}
+          </button>
+        </div>
+      </div>
+    )
+  }
   return (
     <WorkspaceShellWrap onClickCapture={clickMotion} exiting={appExiting}>
         {menuOpen && (
@@ -763,6 +827,7 @@ export default function App() {
             </div>
             <div className="topbar-actions">
               <GoldBalancePill
+                key={user?.uid ?? 'guest'}
                 coins={data.goldCoins}
                 locale={locale}
                 onClick={() => setGoldStoreOpen(true)}
@@ -893,9 +958,17 @@ export default function App() {
                       label === 'tasks' ? (
                         <TrackingPage />
                       ) : label === 'demoAdmin' ? (
-                        <DemoAdminPage />
+                        isAdminUid(user?.uid) ? (
+                          <DemoAdminPage />
+                        ) : (
+                          <Navigate to="/dashboard" replace />
+                        )
                       ) : label === 'database' ? (
-                        <FirebasePage />
+                        isAdminUid(user?.uid) ? (
+                          <FirebasePage />
+                        ) : (
+                          <Navigate to="/dashboard" replace />
+                        )
                       ) : label === 'rooms' || label === 'friends' ? (
                         <LocalWorkspacePage section={label} />
                       ) : (
@@ -1149,6 +1222,7 @@ export default function App() {
                     try {
                       try {
                         sessionStorage.removeItem('workhard-splash-done')
+                        sessionStorage.removeItem('workhard-pending-invite')
                         sessionStorage.setItem('workhard-welcome-enter-anim', '1')
                       } catch {
                         // ignore
@@ -1156,11 +1230,12 @@ export default function App() {
                       await new Promise((resolve) =>
                         window.setTimeout(resolve, 360),
                       )
-                      setSplashDone(false)
                       if (user) await signOut()
-                      setAppExiting(false)
+                      setSplashDone(false)
+                      setGoldStoreOpen(false)
                       navigate('/welcome')
                     } finally {
+                      setAppExiting(false)
                       setSigningOut(false)
                     }
                   }}

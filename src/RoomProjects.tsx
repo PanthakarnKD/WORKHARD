@@ -63,6 +63,7 @@ export default function RoomProjects({
   maxProcesses = 7,
   isExpiredPremium = false,
   onRequestUpgrade,
+  onDeleteProject,
   currentUserEmail = '',
   currentUserUid = '',
   onChange,
@@ -76,6 +77,7 @@ export default function RoomProjects({
   maxProcesses?: number
   isExpiredPremium?: boolean
   onRequestUpgrade?: () => void
+  onDeleteProject?: (projectId: string) => void
   currentUserEmail?: string
   currentUserUid?: string
   onChange: (
@@ -237,6 +239,20 @@ export default function RoomProjects({
                         type="button"
                         className="btn-restore-proj"
                         onClick={() => {
+                          if (active.length >= maxProjects) {
+                            setLimitNotice(
+                              isExpiredPremium
+                                ? l(
+                                    'ตอนนี้ Gold Member หมดอายุ จึงไม่สามารถมีโปรเจกต์ที่กำลังทำเกิน 7 โปรเจกต์ได้',
+                                    'Gold Member expired. Active projects are capped at 7.',
+                                  )
+                                : l(
+                                    `ครบจำนวนโปรเจกต์สูงสุด (${maxProjects} โปรเจกต์) แล้ว`,
+                                    `Maximum active projects reached (${maxProjects}).`,
+                                  ),
+                            )
+                            return
+                          }
                           const restored: RoomProject = {
                             ...project,
                             deletedAt: '',
@@ -252,23 +268,26 @@ export default function RoomProjects({
                         <RotateCcw size={14} aria-hidden="true" />
                         {l('กู้คืน', 'Restore')}
                       </button>
-                      <button
-                        type="button"
-                        className="btn-perm-del-proj"
-                        onClick={() => {
-                          const ok = window.confirm(
-                            l(
-                              `ลบโปรเจกต์ "${project.name}" ถาวรทันทีหรือไม่?`,
-                              `Permanently delete "${project.name}" now?`,
-                            ),
-                          )
-                          if (!ok) return
-                          onChange(projects.filter((p) => p.id !== project.id))
-                        }}
-                      >
-                        <Trash2 size={14} aria-hidden="true" />
-                        {l('ลบถาวร', 'Delete now')}
-                      </button>
+                      {isOwner && (
+                        <button
+                          type="button"
+                          className="btn-perm-del-proj"
+                          onClick={() => {
+                            const ok = window.confirm(
+                              l(
+                                `ลบโปรเจกต์ "${project.name}" ถาวรทันทีหรือไม่?`,
+                                `Permanently delete "${project.name}" now?`,
+                              ),
+                            )
+                            if (!ok) return
+                            onDeleteProject?.(project.id)
+                            onChange(projects.filter((p) => p.id !== project.id))
+                          }}
+                        >
+                          <Trash2 size={14} aria-hidden="true" />
+                          {l('ลบถาวร', 'Delete now')}
+                        </button>
+                      )}
                     </div>
                   )}
                 </div>

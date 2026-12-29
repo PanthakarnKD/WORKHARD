@@ -55,7 +55,7 @@ export default function RoomCalendar({
     const list: string[] = []
     for (const p of people) if (p.email) list.push(p.email)
     for (const proj of scene.projects) {
-      if (proj.archivedAt) continue
+      if (proj.archivedAt || proj.deletedAt) continue
       for (const proc of proj.processes) {
         if (proc.assigneeEmail) list.push(proc.assigneeEmail)
       }
@@ -74,7 +74,7 @@ export default function RoomCalendar({
       map.set(task.dueDate, list)
     }
     for (const proj of scene.projects) {
-      if (proj.archivedAt) continue
+      if (proj.archivedAt || proj.deletedAt) continue
       for (const proc of proj.processes) {
         const assignee = getProfile(
           proc.assigneeEmail,
@@ -130,7 +130,7 @@ export default function RoomCalendar({
       addLeave(person.email, person.name, person.id)
     }
     for (const proj of scene.projects) {
-      if (proj.archivedAt) continue
+      if (proj.archivedAt || proj.deletedAt) continue
       for (const proc of proj.processes) {
         addLeave(proc.assigneeEmail, proc.assigneeName, proc.assigneeId)
       }

@@ -217,7 +217,11 @@ export default function RoomProcessCard({
       </div>
 
       <div className="process-card-actions">
-        <button type="button" onClick={() => open('update')}>
+        <button
+          type="button"
+          disabled={!canToggleCompleted}
+          onClick={() => open('update')}
+        >
           <Pencil size={13} aria-hidden="true" />
           <span>
             {compact
@@ -225,7 +229,11 @@ export default function RoomProcessCard({
               : l('อัปเดตงาน', 'Post update')}
           </span>
         </button>
-        <button type="button" onClick={() => open('due')}>
+        <button
+          type="button"
+          disabled={!canToggleCompleted}
+          onClick={() => open('due')}
+        >
           <CalendarClock size={13} aria-hidden="true" />
           <span>
             {process.dueDate

@@ -67,7 +67,11 @@ export async function createPaymentSupportTicket(input: {
   let stripeStatus = cleanPi ? 'unknown' : 'no_payment_id'
   let moneyReceived = false
   let amountReceivedThb = 0
-  let amountExpectedThb = catalogProduct?.priceThb ?? Math.max(0, Math.round(input.amountThb || 0))
+  const safeInputAmount =
+    typeof input.amountThb === 'number' && Number.isFinite(input.amountThb)
+      ? Math.min(1_000_000, Math.max(0, Math.round(input.amountThb)))
+      : 0
+  let amountExpectedThb = catalogProduct?.priceThb ?? safeInputAmount
   let currency = 'thb'
   let chargeId = ''
   let refunded = false
@@ -76,8 +80,15 @@ export async function createPaymentSupportTicket(input: {
   let lastPaymentError = ''
   let stripeCreatedAt = ''
   let livemode = true
-  let resolvedProductId = input.productId || ''
-  let resolvedProductLabel = catalogProduct?.labelTh || input.productLabel || input.productId || '-'
+  let resolvedProductId = (input.productId || '').trim().slice(0, 64)
+  let resolvedProductLabel = (
+    catalogProduct?.labelTh ||
+    input.productLabel ||
+    resolvedProductId ||
+    '-'
+  )
+    .trim()
+    .slice(0, 120)
 
   // 1. Inspect live Stripe PaymentIntent + Charge if paymentIntentId was provided
   if (cleanPi && input.stripeSecretKey?.trim()) {
@@ -86,10 +97,11 @@ export async function createPaymentSupportTicket(input: {
       const intent = await stripe.paymentIntents.retrieve(cleanPi, {
         expand: ['latest_charge'],
       })
-      // Enforce ownership so users cannot inspect another customer's payment
+      // Enforce ownership strictly so users cannot probe another customer's payment
       if (intent.metadata?.uid && intent.metadata.uid !== input.uid) {
-        stripeStatus = 'owner_mismatch'
-      } else {
+        throw new Error('OWNER_MISMATCH')
+      }
+      {
         stripeStatus = intent.status
         livemode = Boolean(intent.livemode)
         currency = intent.currency || 'thb'
@@ -128,6 +140,9 @@ export async function createPaymentSupportTicket(input: {
         }
       }
     } catch (err) {
+      if (err instanceof Error && err.message === 'OWNER_MISMATCH') {
+        throw err
+      }
       stripeStatus = 'lookup_error'
       lastPaymentError =
         err instanceof Error ? err.message.slice(0, 300) : 'Stripe lookup failed'

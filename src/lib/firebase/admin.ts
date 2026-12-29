@@ -262,8 +262,7 @@ export async function spendOwnGoldAtomic(
   amount: number,
 ): Promise<{ spent: boolean; goldCoins: number }> {
   const safeUid = assertSafeId(uid)
-  const cost = Math.max(0, Math.floor(amount))
-  if (cost <= 0) return { spent: true, goldCoins: 0 }
+  const cost = Math.floor(amount)
   const db = getWorkhardFirestore()
   const userRef = doc(db, 'workhard_users', safeUid)
   return runTransaction(db, async (tx) => {
@@ -274,6 +273,9 @@ export async function spendOwnGoldAtomic(
       typeof raw.goldCoins === 'number' && Number.isFinite(raw.goldCoins)
         ? Math.max(0, Math.floor(raw.goldCoins))
         : 0
+    if (!Number.isFinite(cost) || cost <= 0) {
+      return { spent: true, goldCoins: current }
+    }
     if (current < cost) {
       return { spent: false, goldCoins: current }
     }
@@ -517,17 +519,27 @@ export async function adjustUserGold(input: {
 }) {
   const safeUid = assertSafeId(input.uid)
   const cleanAmount = Math.max(0, Math.min(1_000_000, Math.floor(input.amount)))
-  const nextGold =
-    input.mode === 'add'
-      ? Math.min(1_000_000, input.currentGold + cleanAmount)
-      : input.mode === 'subtract'
-        ? Math.max(0, input.currentGold - cleanAmount)
-        : cleanAmount
   const db = getWorkhardFirestore()
-  // Update both workhard_users (for Admin display) and workhard_workspaces (live user balance)
-  await updateDoc(doc(db, 'workhard_users', safeUid), {
-    goldCoins: nextGold,
-    updatedAt: serverTimestamp(),
+  const userRef = doc(db, 'workhard_users', safeUid)
+  // Atomic transaction so Admin adjustment never overwrites concurrent user purchases/payments
+  const { prevGold, nextGold } = await runTransaction(db, async (tx) => {
+    const snap = await tx.get(userRef)
+    const raw = snap.exists() ? snap.data() : null
+    const serverGold =
+      typeof raw?.goldCoins === 'number' && Number.isFinite(raw.goldCoins)
+        ? Math.max(0, Math.floor(raw.goldCoins))
+        : Math.max(0, Math.floor(input.currentGold))
+    const computed =
+      input.mode === 'add'
+        ? Math.min(1_000_000, serverGold + cleanAmount)
+        : input.mode === 'subtract'
+          ? Math.max(0, serverGold - cleanAmount)
+          : cleanAmount
+    tx.update(userRef, {
+      goldCoins: computed,
+      updatedAt: serverTimestamp(),
+    })
+    return { prevGold: serverGold, nextGold: computed }
   })
   try {
     await updateDoc(doc(db, 'workhard_workspaces', safeUid), {
@@ -547,7 +559,7 @@ export async function adjustUserGold(input: {
     actorUid: ADMIN_UID,
     actorEmail: input.targetEmail || safeUid,
     action: 'gold_adjusted',
-    detail: `Admin adjusted Gold (${opLabel}) for ${input.targetEmail || safeUid}: ${input.currentGold} -> ${nextGold}`,
+    detail: `Admin adjusted Gold (${opLabel}) for ${input.targetEmail || safeUid}: ${prevGold} -> ${nextGold}`,
   })
   return nextGold
 }

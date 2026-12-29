@@ -83,7 +83,16 @@ export default function DressUp({
     name[locale === 'th' ? 1 : 0]
   const isGold = data.plan === 'gold'
 
-  const displayedOutfit = comparingCurrent || !tryOn ? data.outfit : tryOn
+  const displayedOutfit =
+    comparingCurrent || !tryOn
+      ? data.outfit
+      : {
+          ...tryOn,
+          face: data.outfit.face,
+          skin: data.outfit.skin,
+          hairStyle: data.outfit.hairStyle,
+          hairColor: data.outfit.hairColor,
+        }
 
   const hasAccess = (item: WardrobeItem) =>
     item.goldOnly ? isGold : data.ownedItems.includes(item.key)

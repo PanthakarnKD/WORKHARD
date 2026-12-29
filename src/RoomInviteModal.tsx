@@ -96,7 +96,7 @@ export default function RoomInviteModal({
       })
       return
     }
-    if (!clean || !clean.includes('@')) {
+    if (!clean || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(clean)) {
       setFeedback({
         type: 'error',
         text: l('กรุณากรอกอีเมลให้ถูกต้อง', 'Please enter a valid email'),
@@ -166,17 +166,20 @@ export default function RoomInviteModal({
           nickname: f.nickname,
         }))
       const hostName = data.nickname || user.displayName || user.email || 'Host'
-      await publishSharedRoom({
-        id: room.id,
-        name: room.name,
-        description: room.description,
-        tier: room.tier === 'premium' ? 'premium' : 'office',
-        ownerUid: user.uid,
-        ownerEmail: user.email || '',
-        ownerNickname: hostName,
-        extraMembers,
-        scene: room.scene,
-      })
+      const isRoomOwner = !room.ownerUid || room.ownerUid === user.uid
+      if (isRoomOwner) {
+        await publishSharedRoom({
+          id: room.id,
+          name: room.name,
+          description: room.description,
+          tier: room.tier === 'premium' ? 'premium' : 'office',
+          ownerUid: user.uid,
+          ownerEmail: user.email || '',
+          ownerNickname: hostName,
+          extraMembers,
+          scene: room.scene,
+        })
+      }
       const inviteId = await sendRoomInvite({
         roomId: room.id,
         roomName: room.name,

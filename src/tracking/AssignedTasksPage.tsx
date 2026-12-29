@@ -19,8 +19,13 @@ export default function AssignedTasksPage() {
   const { l } = useTrackingText()
   const [filter, setFilter] = useState<'all' | 'open' | 'completed'>('all')
   const [search, setSearch] = useState('')
-  const processes = assignedRoomProcesses(data.rooms, data.id, user?.email ?? '')
-  const tasks = assignedRoomTasks(data.rooms, data.id)
+  const currentUserId = user?.uid ?? data.id
+  const processes = assignedRoomProcesses(
+    data.rooms,
+    currentUserId,
+    user?.email ?? '',
+  )
+  const tasks = assignedRoomTasks(data.rooms, currentUserId)
   const entries = [
     ...processes.map(({ room, project, process }) => ({
       key: [room.id, project.id, process.id].join(':'),
@@ -38,7 +43,13 @@ export default function AssignedTasksPage() {
               ? {
                 ...p,
                 processes: p.processes.map((step) =>
-                  step.id === process.id ? { ...step, completed } : step,
+                  step.id === process.id
+                    ? {
+                        ...step,
+                        completed,
+                        status: completed ? 'completed' : 'acknowledged',
+                      }
+                    : step,
                 ),
               }
               : p,

@@ -19,8 +19,24 @@ export interface Env {
 function json(data: unknown, status = 200): Response {
   return new Response(JSON.stringify(data), {
     status,
-    headers: { 'Content-Type': 'application/json; charset=utf-8' },
+    headers: {
+      'Content-Type': 'application/json; charset=utf-8',
+      'X-Content-Type-Options': 'nosniff',
+      'X-Frame-Options': 'DENY',
+      'Cache-Control': 'no-store',
+    },
   })
+}
+
+function sanitizeHeaderValue(value: string): string {
+  return Array.from(value)
+    .map((ch) => {
+      const code = ch.charCodeAt(0)
+      return code < 32 || code === 127 ? ' ' : ch
+    })
+    .join('')
+    .replace(/\s+/g, ' ')
+    .trim()
 }
 
 function escapeHtml(value: string): string {
@@ -205,7 +221,7 @@ async function handlePromptPayStatus(request: Request, env: Env): Promise<Respon
     if (intent.status === 'succeeded') {
       const productId = intent.metadata?.productId || ''
       const amountThb = Math.round(intent.amount_received / 100)
-      await fulfillPromptPayOrder({
+      const fulfilled = await fulfillPromptPayOrder({
         paymentIntentId: intent.id,
         uid: user.uid,
         email: user.email,
@@ -214,7 +230,12 @@ async function handlePromptPayStatus(request: Request, env: Env): Promise<Respon
         currency: intent.currency,
         amountReceivedSatang: intent.amount_received,
       })
-      return json({ status: 'succeeded', fulfilled: true })
+      return json({
+        status: 'succeeded',
+        fulfilled: true,
+        goldCoins: fulfilled.goldCoins,
+        goldExpiresAt: fulfilled.goldExpiresAt ?? null,
+      })
     }
 
     if (intent.status === 'canceled') {
@@ -226,7 +247,7 @@ async function handlePromptPayStatus(request: Request, env: Env): Promise<Respon
     const message =
       err instanceof Error ? err.message : 'Failed to verify payment status'
     console.error('[promptpay-status]', message)
-    return json({ error: message }, 500)
+    return json({ error: 'Unable to verify payment status right now.' }, 500)
   }
 }
 
@@ -246,16 +267,24 @@ async function handlePromptPayWebhook(request: Request, env: Env): Promise<Respo
     return json({ error: 'Missing stripe-signature header' }, 400)
   }
 
+  let event: Stripe.Event
   try {
-    ensureProcessEnv(env)
     const rawBody = await request.text()
     const stripe = new Stripe(secretKey)
-    const event = await stripe.webhooks.constructEventAsync(
+    event = await stripe.webhooks.constructEventAsync(
       rawBody,
       sig,
       webhookSecret,
     )
+  } catch (err) {
+    const message =
+      err instanceof Error ? err.message : 'Webhook signature verification failed'
+    console.error('[promptpay-webhook:sig]', message)
+    return json({ error: 'Invalid webhook signature' }, 400)
+  }
 
+  try {
+    ensureProcessEnv(env)
     if (event.type === 'payment_intent.succeeded') {
       const intent = event.data.object as Stripe.PaymentIntent
       const uid = intent.metadata?.uid
@@ -277,9 +306,9 @@ async function handlePromptPayWebhook(request: Request, env: Env): Promise<Respo
     return json({ received: true })
   } catch (err) {
     const message =
-      err instanceof Error ? err.message : 'Webhook signature verification failed'
-    console.error('[promptpay-webhook]', message)
-    return json({ error: message }, 400)
+      err instanceof Error ? err.message : 'Webhook fulfillment failed'
+    console.error('[promptpay-webhook:fulfill]', message)
+    return json({ error: 'Fulfillment failed' }, 500)
   }
 }
 
@@ -367,7 +396,7 @@ async function handleSendInviteEmail(request: Request, env: Env): Promise<Respon
       body: JSON.stringify({
         from: fromAddress,
         to: [toEmail],
-        subject: `${fromName} เชิญคุณเข้าร่วมห้อง "${roomName}" บน WORKHARD`,
+        subject: `${sanitizeHeaderValue(fromName)} เชิญคุณเข้าร่วมห้อง "${sanitizeHeaderValue(roomName)}" บน WORKHARD`,
         html: `
           <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; max-width: 520px; margin: 0 auto; padding: 28px; background: #f8fbff; border-radius: 18px; border: 1px solid #dbe6f5;">
             <h2 style="margin: 0 0 8px; color: #192842; font-size: 22px;">WORKHARD</h2>
@@ -441,10 +470,13 @@ async function handlePaymentSupport(request: Request, env: Env): Promise<Respons
     })
     return json({ ok: true, ticketId: result.ticketId })
   } catch (err) {
+    if (err instanceof Error && err.message === 'OWNER_MISMATCH') {
+      return json({ error: 'Forbidden' }, 403)
+    }
     const message =
       err instanceof Error ? err.message : 'Failed to submit support request'
     console.error('[payment-support]', message)
-    return json({ error: message }, 500)
+    return json({ error: 'Unable to submit support request right now.' }, 500)
   }
 }
 

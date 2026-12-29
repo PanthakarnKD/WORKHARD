@@ -5,6 +5,8 @@ import {
   deleteDoc,
   deleteField,
   doc,
+  getDoc,
+  getDocs,
   onSnapshot,
   query,
   serverTimestamp,
@@ -135,30 +137,35 @@ export async function publishSharedRoom(input: {
     }
     if (m.uid !== ownerUid) memberRoles[m.uid] = 'member'
   }
+  const db = getWorkhardFirestore()
+  const roomRef = doc(db, 'workhard_rooms', roomId)
+  // Never overwrite an already-published shared room's memberRoles or teammates' subcollection projects!
+  const existingSnap = await getDoc(roomRef)
+  if (existingSnap.exists()) {
+    return
+  }
+
   // Store lightweight scene without unbounded project history inside main room doc,
   // while migrating projects into the scalable subcollection below.
   const leanScene: RoomScene = {
     ...input.scene,
     projects: [],
   }
-  await setDoc(
-    doc(getWorkhardFirestore(), 'workhard_rooms', roomId),
-    {
-      id: roomId,
-      ownerUid,
-      ownerEmail: input.ownerEmail.trim().toLowerCase(),
-      ownerNickname: input.ownerNickname.trim().slice(0, 40) || input.ownerEmail,
-      name: input.name.trim().slice(0, 100),
-      description: input.description.trim().slice(0, 240),
-      tier: input.tier === 'premium' ? 'premium' : 'office',
-      memberUids: [...uidSet],
-      members,
-      memberRoles,
-      scene: leanScene,
-      updatedAt: serverTimestamp(),
-    },
-    { merge: true },
-  )
+  await setDoc(roomRef, {
+    id: roomId,
+    ownerUid,
+    ownerEmail: input.ownerEmail.trim().toLowerCase(),
+    ownerNickname: input.ownerNickname.trim().slice(0, 40) || input.ownerEmail,
+    name: input.name.trim().slice(0, 100),
+    description: input.description.trim().slice(0, 240),
+    tier: input.tier === 'premium' ? 'premium' : 'office',
+    memberUids: [...uidSet],
+    members,
+    memberRoles,
+    deletedAt: null,
+    scene: leanScene,
+    updatedAt: serverTimestamp(),
+  })
   // Migrate any inline projects into scalable subcollection docs
   if (input.scene.projects.length > 0) {
     await Promise.all(
@@ -173,6 +180,8 @@ export async function joinSharedRoom(
 ) {
   const safeRoomId = assertSafeId(roomId)
   const safeUid = assertSafeId(member.uid)
+  // Do NOT touch `memberRoles` here (missing role defaults to 'member' in parseSharedRoom)
+  // so Firestore rules strictly allow invited users to add ONLY themselves to `memberUids` & `members`.
   await updateDoc(doc(getWorkhardFirestore(), 'workhard_rooms', safeRoomId), {
     memberUids: arrayUnion(safeUid),
     [`members.${safeUid}`]: {
@@ -180,9 +189,24 @@ export async function joinSharedRoom(
       email: member.email.trim().toLowerCase(),
       nickname: member.nickname.trim().slice(0, 40) || member.email,
     },
-    [`memberRoles.${safeUid}`]: 'member',
     updatedAt: serverTimestamp(),
   })
+}
+
+export async function listRoomProjectsOnce(
+  roomId: string,
+): Promise<RoomProject[]> {
+  const safeRoomId = assertSafeId(roomId)
+  const snap = await getDocs(
+    collection(getWorkhardFirestore(), 'workhard_rooms', safeRoomId, 'projects'),
+  )
+  return snap.docs
+    .map((d) => {
+      const parsed = roomSceneSchema.shape.projects.safeParse([d.data()])
+      return parsed.success ? (parsed.data[0] ?? null) : null
+    })
+    .filter((p): p is RoomProject => p !== null)
+    .sort((a, b) => a.createdAt.localeCompare(b.createdAt))
 }
 
 export async function updateRoomMemberRole(

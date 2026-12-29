@@ -169,9 +169,19 @@ export default function WelcomePage() {
     return () => window.clearTimeout(timer)
   }, [configured, user, finishAuth])
 
+  const checkedVerifiedUidRef = useRef<string | null>(null)
   useEffect(() => {
     if (!user || user.emailVerified) return
     if (!window.location.search.includes('verified=1')) return
+    if (checkedVerifiedUidRef.current === user.uid) return
+    checkedVerifiedUidRef.current = user.uid
+    try {
+      const url = new URL(window.location.href)
+      url.searchParams.delete('verified')
+      window.history.replaceState({}, '', url.pathname + url.search)
+    } catch {
+      // ignore
+    }
     void refreshUser().then((updated) => {
       if (updated?.emailVerified) finishAuth()
     })

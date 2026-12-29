@@ -83,13 +83,16 @@ export default function NotificationBell({
     }
     for (const room of data.rooms) {
       if (room.deletedAt) continue
+      const isRoomOwner = !room.ownerUid || room.ownerUid === user?.uid
       for (const proj of room.scene.projects) {
         if (proj.archivedAt || proj.deletedAt) continue
         for (const proc of proj.processes) {
           if (proc.completed || !proc.dueDate) continue
           const isMine =
-            proc.assigneeId === 'owner' ||
-            (myEmail && proc.assigneeEmail.trim().toLowerCase() === myEmail)
+            (isRoomOwner && proc.assigneeId === 'owner') ||
+            (Boolean(user?.uid) && proc.assigneeId === user?.uid) ||
+            (myEmail &&
+              (proc.assigneeEmail ?? '').trim().toLowerCase() === myEmail)
           if (!isMine) continue
           if (proc.dueDate < today) {
             list.push({
@@ -118,7 +121,7 @@ export default function NotificationBell({
       }
     }
     return list
-  }, [friendReqs, roomInvites, data.rooms, myEmail, today, locale])
+  }, [friendReqs, roomInvites, data.rooms, myEmail, today, locale, user?.uid])
 
   return (
     <div className="topbar-notif-wrap">

@@ -81,16 +81,33 @@ function RoomInterior({ room }: { room: Room }) {
     : room.scene
   const inactivity = getRoomInactivityWarning(room)
   const deleteCountdown = getRoomDeleteCountdown(room)
-  const myRole: OfficeRole =
-    !user?.uid || !sharedMeta || sharedMeta.ownerUid === user.uid
-      ? 'owner'
-      : (sharedMeta.memberRoles[user.uid] ?? 'member')
+  const isOwnRoom = !user?.uid
+    ? true
+    : sharedMeta
+      ? sharedMeta.ownerUid === user.uid
+      : !room.ownerUid || room.ownerUid === user.uid
+  const myRole: OfficeRole = isOwnRoom
+    ? 'owner'
+    : sharedMeta
+      ? (sharedMeta.memberRoles[user?.uid ?? ''] ?? 'member')
+      : 'member'
   const canManageProjects = myRole === 'owner' || myRole === 'manager'
   const canEditRoom = myRole === 'owner'
   const isPremium = room.tier === 'premium'
-  const members = data.friends.filter((friend) =>
-    room.memberIds.includes(friend.id),
-  )
+  const members = sharedMeta
+    ? sharedMeta.memberUids
+        .filter((mUid) => mUid !== sharedMeta.ownerUid)
+        .map((mUid) => {
+          const info = sharedMeta.members[mUid]
+          const friend = data.friends.find((f) => f.id === mUid)
+          return {
+            id: mUid,
+            nickname: info?.nickname || friend?.nickname || info?.email || mUid,
+            email: info?.email || friend?.email,
+            plan: friend?.plan ?? ('member' as DemoPlan),
+          }
+        })
+    : data.friends.filter((friend) => room.memberIds.includes(friend.id))
   const ownerEmailForProfile =
     sharedMeta && sharedMeta.ownerUid !== user?.uid
       ? sharedMeta.ownerEmail
@@ -100,13 +117,15 @@ function RoomInterior({ room }: { room: Room }) {
     ...(ownerEmailForProfile ? [ownerEmailForProfile] : []),
   ])
   const ownerPlan: DemoPlan =
-    !sharedMeta || !user?.uid || sharedMeta.ownerUid === user.uid
+    isOwnRoom
       ? data.plan
-      : getProfile(
-          sharedMeta.ownerEmail,
-          sharedMeta.ownerNickname,
-          sharedMeta.ownerUid,
-        ).plan
+      : sharedMeta
+        ? getProfile(
+            sharedMeta.ownerEmail,
+            sharedMeta.ownerNickname,
+            sharedMeta.ownerUid,
+          ).plan
+        : 'member'
   const isExpiredPremium = isRoomPremiumExpired(room.tier, ownerPlan)
   const roomCap = getRoomPeopleLimit(room.tier, ownerPlan)
   const maxProjects = getRoomProjectLimit(room.tier, ownerPlan)
@@ -147,7 +166,7 @@ function RoomInterior({ room }: { room: Room }) {
           }).catch(() => {})
         }
         unsubProjects = subscribeRoomProjects(room.id, (list) => {
-          if (active && list.length > 0) setSubProjects(list)
+          if (active) setSubProjects(list)
         })
       })
       .catch(() => {})
@@ -158,15 +177,41 @@ function RoomInterior({ room }: { room: Room }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [room.id, user?.uid, configured])
 
+  const ownerLive =
+    sharedMeta && !isOwnRoom
+      ? getProfile(
+          sharedMeta.ownerEmail,
+          sharedMeta.ownerNickname,
+          sharedMeta.ownerUid,
+        )
+      : null
   const people = [
-    {
-      id: 'owner',
-      name: data.nickname || user?.displayName || t('owner'),
-      email: user?.email ?? '',
-      gender: data.gender,
-      outfit: data.outfit,
-    },
+    sharedMeta && !isOwnRoom
+      ? {
+          id: sharedMeta.ownerUid,
+          name: ownerLive?.nickname || sharedMeta.ownerNickname || t('owner'),
+          email: sharedMeta.ownerEmail,
+          gender: ownerLive?.gender ?? ('male' as const),
+          outfit: ownerLive?.outfit ?? data.outfit,
+        }
+      : {
+          id: 'owner',
+          name: data.nickname || user?.displayName || t('owner'),
+          email: user?.email ?? '',
+          gender: data.gender,
+          outfit: data.outfit,
+        },
     ...members.map((friend) => {
+      const isMe = Boolean(user?.uid) && friend.id === user?.uid
+      if (isMe) {
+        return {
+          id: friend.id,
+          name: data.nickname || user?.displayName || friend.nickname,
+          email: user?.email ?? friend.email ?? '',
+          gender: data.gender,
+          outfit: data.outfit,
+        }
+      }
       const live = getProfile(friend.email, friend.nickname, friend.id)
       return {
         id: friend.id,
@@ -447,16 +492,29 @@ function RoomInterior({ room }: { room: Room }) {
         maxProjects={maxProjects}
         maxProcesses={maxProcesses}
         isExpiredPremium={isExpiredPremium}
-        onRequestUpgrade={() => {
-          if (data.plan !== 'gold') {
-            setGoldStoreOpen(true)
-          } else {
-            setUpgradeError('')
-            setUpgradeOpen(true)
-          }
-        }}
+        onRequestUpgrade={
+          canEditRoom
+            ? () => {
+                if (data.plan !== 'gold') {
+                  setGoldStoreOpen(true)
+                } else {
+                  setUpgradeError('')
+                  setUpgradeOpen(true)
+                }
+              }
+            : undefined
+        }
         currentUserEmail={user?.email ?? ''}
         currentUserUid={user?.uid ?? ''}
+        onDeleteProject={(projectId) => {
+          if (user?.uid && configured) {
+            import('./lib/firebase/sharedRooms')
+              .then(({ deleteRoomProject }) =>
+                deleteRoomProject(room.id, projectId),
+              )
+              .catch(() => {})
+          }
+        }}
         onChange={(projects, changedProject) => {
           setSubProjects(projects)
           commit({ ...scene, projects })

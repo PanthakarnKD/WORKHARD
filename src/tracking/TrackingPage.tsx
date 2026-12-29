@@ -61,6 +61,7 @@ function TaskList({
   }, [])
   const result = useInfiniteQuery({
     queryKey: ['tracking-list', workspaceId],
+    enabled: signedIn || !authNote,
     initialPageParam: undefined as DocumentSnapshot | undefined,
     queryFn: ({ pageParam }) => listTasks(workspaceId, pageParam),
     getNextPageParam: (page) => page.cursor,
@@ -131,13 +132,11 @@ function TaskList({
         </p>
       )}
       {result.isLoading && (
-        <p role="status">
-          {l('กำลังโหลดจาก Firestore', 'Loading from Firestore')}
-        </p>
+        <p role="status">{l('กำลังโหลดงาน...', 'Loading tasks...')}</p>
       )}
       {result.isError && (
         <div role="alert" className="form-error">
-          {l('เชื่อมต่อหรืออ่าน Firestore ไม่สำเร็จ', 'Could not read Firestore')}{' '}
+          {l('โหลดข้อมูลงานไม่สำเร็จ', 'Could not load tasks')}{' '}
           <button onClick={() => result.refetch()}>
             {l('ลองใหม่', 'Retry')}
           </button>
@@ -292,15 +291,31 @@ function TaskList({
                 editing.id,
                 actor,
                 { type: 'task_edited', text: task.name },
-                (current, stamp) => ({
-                  ...current,
-                  name: task.name,
-                  description: task.description,
-                  dueDate: task.dueDate,
-                  originalDue: current.originalDue ?? task.dueDate,
-                  processes: task.processes,
-                  updatedAt: stamp,
-                }),
+                (current, stamp) => {
+                  const allDone =
+                    task.processes.length > 0 &&
+                    task.processes.every((p) => p.status === 'COMPLETED')
+                  const nextState =
+                    current.state === 'CANCELLED'
+                      ? 'CANCELLED'
+                      : allDone
+                        ? 'CLOSED'
+                        : 'OPEN'
+                  return {
+                    ...current,
+                    name: task.name,
+                    description: task.description,
+                    dueDate: task.dueDate,
+                    originalDue: current.originalDue ?? task.dueDate,
+                    processes: task.processes,
+                    state: nextState,
+                    closedAt:
+                      nextState === 'CLOSED'
+                        ? (current.closedAt ?? stamp)
+                        : null,
+                    updatedAt: stamp,
+                  }
+                },
               )
             }
             await client.invalidateQueries({

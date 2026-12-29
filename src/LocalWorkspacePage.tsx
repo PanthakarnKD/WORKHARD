@@ -222,22 +222,20 @@ export default function LocalWorkspacePage({
     decision: 'accepted' | 'rejected',
   ) => {
     setBusyInviteId(invite.id)
+    setError('')
     try {
+      if (decision === 'accepted' && user?.uid && configured) {
+        const { joinSharedRoom } = await import('./lib/firebase/sharedRooms')
+        await joinSharedRoom(invite.roomId, {
+          uid: user.uid,
+          email: user.email || '',
+          nickname:
+            data.nickname || user.displayName || user.email || 'Member',
+        })
+      }
       const { respondRoomInvite } = await import('./lib/firebase/roomInvites')
       await respondRoomInvite(invite.id, decision, user?.uid)
       if (decision === 'accepted') {
-        if (user?.uid && configured) {
-          import('./lib/firebase/sharedRooms')
-            .then(({ joinSharedRoom }) =>
-              joinSharedRoom(invite.roomId, {
-                uid: user.uid,
-                email: user.email || '',
-                nickname:
-                  data.nickname || user.displayName || user.email || 'Member',
-              }),
-            )
-            .catch(() => {})
-        }
         joinInvitedRoom({
           roomId: invite.roomId,
           roomName: invite.roomName,
@@ -246,16 +244,28 @@ export default function LocalWorkspacePage({
           ownerUid: invite.fromUid,
         })
       }
+    } catch {
+      setError(
+        l(
+          'ไม่สามารถเข้าร่วมห้องนี้ได้ (ห้องอาจเต็ม ถูกลบ หรือสิทธิ์หมดอายุแล้ว)',
+          'Could not join this Office (it may be full, deleted, or expired).',
+        ),
+      )
     } finally {
       setBusyInviteId(null)
     }
   }
 
   const limits = demoLimits[data.plan]
-  const usedOffice = data.rooms.filter(
+  const ownedActiveRooms = data.rooms.filter(
+    (r) => !r.deletedAt && (!r.ownerUid || !user?.uid || r.ownerUid === user.uid),
+  )
+  const usedOffice = ownedActiveRooms.filter(
     (r) => (r.tier ?? 'office') === 'office',
   ).length
-  const usedPremium = data.rooms.filter((r) => r.tier === 'premium').length
+  const usedPremium = ownedActiveRooms.filter(
+    (r) => r.tier === 'premium',
+  ).length
   const canCreateOffice = usedOffice < limits.officeRooms
   const canCreatePremium = usedPremium < limits.premiumRooms
   const canCreateAnyRoom = canCreateOffice || canCreatePremium

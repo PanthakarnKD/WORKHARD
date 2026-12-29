@@ -266,6 +266,7 @@ type WorkspaceContextValue = {
   data: Workspace
   persistent: boolean
   cloudLoaded: boolean
+  blocked: boolean
   sharedRoomsById: Record<string, SharedRoomDoc>
   incomingRoomInvites: RoomInvite[]
   setProfile: (
@@ -375,12 +376,21 @@ function LocalWorkspaceSession({
     loadWorkspace(storageKey, displayName),
   )
   const [cloudLoaded, setCloudLoaded] = useState(() => !(uid && configured))
+  const [blocked, setBlocked] = useState(false)
   const [sharedRoomsById, setSharedRoomsById] = useState<
     Record<string, SharedRoomDoc>
   >({})
   const [incomingRoomInvites, setIncomingRoomInvites] = useState<RoomInvite[]>(
     [],
   )
+  const serverAuthRef = useRef<{
+    plan: DemoPlan
+    goldExpiresAt: number | null
+    goldCoins: number
+    loginStreak: number
+    lastDailyClaimDate: string
+  } | null>(null)
+  const hydratedProjectRoomsRef = useRef<Set<string>>(new Set())
   const stateRef = useRef(state)
   const saveTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const pendingWorkspaceFlush = useRef<(() => void) | null>(null)
@@ -469,6 +479,7 @@ function LocalWorkspaceSession({
         if (!active) return
         unsubUser = subscribeOwnUserRecord(uid, (record) => {
           if (!active || !record) return
+          setBlocked(record.blocked === true)
           const serverPlan = effectivePlan(record)
           const cur = stateRef.current.data
           const serverDate = record.lastDailyClaimDate || ''
@@ -480,11 +491,18 @@ function LocalWorkspaceSession({
               ? Math.max(0, Math.floor(record.goldCoins))
               : cur.goldCoins
           const nextStreak = shouldSyncClaim
-            ? Math.max(record.loginStreak, cur.loginStreak)
+            ? record.loginStreak
             : cur.loginStreak
           const nextClaimDate = shouldSyncClaim
             ? serverDate
             : cur.lastDailyClaimDate
+          serverAuthRef.current = {
+            plan: serverPlan,
+            goldExpiresAt: record.goldExpiresAt,
+            goldCoins: nextGold,
+            loginStreak: nextStreak,
+            lastDailyClaimDate: nextClaimDate,
+          }
           let nextOutfit = cur.outfit
           if (serverPlan === 'member') {
             const cleaned = { ...cur.outfit }
@@ -503,8 +521,9 @@ function LocalWorkspaceSession({
               nextOutfit = cleaned
             }
           }
+          const planChanged = cur.plan !== serverPlan
           if (
-            cur.plan !== serverPlan ||
+            planChanged ||
             cur.goldExpiresAt !== record.goldExpiresAt ||
             cur.goldCoins !== nextGold ||
             cur.loginStreak !== nextStreak ||
@@ -530,6 +549,19 @@ function LocalWorkspaceSession({
             }
             stateRef.current = next
             setState(next)
+            if (planChanged || nextOutfit !== cur.outfit) {
+              import('./lib/firebase/userDirectory')
+                .then(({ publishUserProfile }) =>
+                  publishUserProfile({
+                    uid,
+                    email,
+                    nickname: next.data.nickname || displayName,
+                    plan: serverPlan,
+                    outfit: nextOutfit,
+                  }),
+                )
+                .catch(() => {})
+            }
           }
         })
       })
@@ -580,17 +612,32 @@ function LocalWorkspaceSession({
           uid,
           (remote) => {
             if (!active) return
-            setCloudLoaded(true)
             const parsed = workspaceSchema.safeParse(remote)
             if (!parsed.success) return
+            setCloudLoaded(true)
             const isLegacyEstablished =
               !parsed.data.profileSetupDone &&
               (Boolean(parsed.data.nicknameChangedAt) ||
                 parsed.data.rooms.length > 0 ||
                 parsed.data.friends.length > 0)
-            const normalized = isLegacyEstablished
-              ? { ...parsed.data, profileSetupDone: true }
-              : parsed.data
+            const authOverlay = serverAuthRef.current
+            const normalized: Workspace = {
+              ...parsed.data,
+              ...(isLegacyEstablished ? { profileSetupDone: true } : {}),
+              // Never allow stale workspace doc to clobber authoritative Gold/Plan from workhard_users
+              ...(authOverlay
+                ? {
+                    plan: authOverlay.plan,
+                    goldExpiresAt: authOverlay.goldExpiresAt,
+                    goldCoins: authOverlay.goldCoins,
+                    loginStreak: authOverlay.loginStreak,
+                    lastDailyClaimDate: authOverlay.lastDailyClaimDate,
+                  }
+                : {}),
+              ownedItems: Array.from(
+                new Set([...parsed.data.ownedItems, ...STARTER_OWNED_ITEMS]),
+              ),
+            }
             const serialized = JSON.stringify(normalized)
             if (serialized === JSON.stringify(stateRef.current.data)) return
             try {
@@ -609,8 +656,8 @@ function LocalWorkspaceSession({
             void saveWorkspaceRemote(uid, stateRef.current.data).catch(() => { })
           },
           () => {
-            if (active) setCloudLoaded(true)
-            // Keep working from local cache if offline or rules deny.
+            // Keep working from local cache if offline or rules deny; do NOT flip cloudLoaded
+            // so FirstLoginSetupModal will never overwrite an existing cloud workspace on transient error.
           },
         )
       })
@@ -737,14 +784,13 @@ function LocalWorkspaceSession({
     let active = true
     let unsubscribe: (() => void) | null = null
     import('./lib/firebase/sharedRooms')
-      .then(({ subscribeMySharedRooms }) => {
+      .then(({ subscribeMySharedRooms, listRoomProjectsOnce }) => {
         if (!active) return
         unsubscribe = subscribeMySharedRooms(uid, (sharedList) => {
           if (!active) return
           const mapObj: Record<string, SharedRoomDoc> = {}
           for (const s of sharedList) mapObj[s.id] = s
           setSharedRoomsById(mapObj)
-          if (!sharedList.length) return
           const current = stateRef.current.data
           let changed = false
           let nextFriends = [...current.friends]
@@ -822,17 +868,27 @@ function LocalWorkspaceSession({
             }
           }
 
-          const mergedRooms = current.rooms.map((localRoom) => {
+          const mergedRooms: Workspace['rooms'] = []
+          for (const localRoom of current.rooms) {
             const shared = byId.get(localRoom.id)
-            if (!shared) return localRoom
+            if (!shared) {
+              // Prune invited rooms if owner deleted them or kicked this user
+              if (localRoom.ownerUid && localRoom.ownerUid !== uid) {
+                changed = true
+                continue
+              }
+              mergedRooms.push(localRoom)
+              continue
+            }
             byId.delete(localRoom.id)
             const synced = syncSharedToLocal(shared, localRoom)
             if (JSON.stringify(synced) !== JSON.stringify(localRoom)) {
               changed = true
-              return synced
+              mergedRooms.push(synced)
+            } else {
+              mergedRooms.push(localRoom)
             }
-            return localRoom
-          })
+          }
 
           for (const shared of byId.values()) {
             if (
@@ -866,6 +922,42 @@ function LocalWorkspaceSession({
             const nextState = { data: nextData, persistent: true }
             stateRef.current = nextState
             setState(nextState)
+          }
+
+          // Hydrate subcollection projects once per shared room so Dashboard / Assigned Tasks / Work Zone
+          // show accurate projects for invited members and owners on new devices without extra live listeners.
+          for (const shared of sharedList) {
+            if (hydratedProjectRoomsRef.current.has(shared.id)) continue
+            hydratedProjectRoomsRef.current.add(shared.id)
+            void listRoomProjectsOnce(shared.id)
+              .then((projList) => {
+                if (!active || projList.length === 0) return
+                const latest = stateRef.current.data
+                const idx = latest.rooms.findIndex((r) => r.id === shared.id)
+                if (idx < 0) return
+                const target = latest.rooms[idx]
+                if (
+                  JSON.stringify(target.scene.projects) ===
+                  JSON.stringify(projList)
+                ) {
+                  return
+                }
+                const nextRooms = latest.rooms.map((r) =>
+                  r.id === shared.id
+                    ? { ...r, scene: { ...r.scene, projects: projList } }
+                    : r,
+                )
+                const nextData: Workspace = { ...latest, rooms: nextRooms }
+                try {
+                  localStorage.setItem(storageKey, JSON.stringify(nextData))
+                } catch {
+                  // ignore
+                }
+                const nextState = { data: nextData, persistent: true }
+                stateRef.current = nextState
+                setState(nextState)
+              })
+              .catch(() => {})
           }
         })
       })
@@ -953,6 +1045,7 @@ function LocalWorkspaceSession({
   const value: WorkspaceContextValue = {
     data,
     cloudLoaded,
+    blocked,
     sharedRoomsById,
     incomingRoomInvites,
     collectGift: (coins) => {
@@ -1039,7 +1132,18 @@ function LocalWorkspaceSession({
       if (!(date in data.leaveDays)) return
       const updated = { ...data.leaveDays }
       delete updated[date]
-      save({ ...data, leaveDays: updated })
+      const today = localDate()
+      const isClearingTodayLeave =
+        date === today &&
+        data.status?.date === today &&
+        (data.status.value === 'vacation' ||
+          data.status.value === 'sickLeave' ||
+          data.status.value === 'personalLeave')
+      save({
+        ...data,
+        leaveDays: updated,
+        ...(isClearingTodayLeave ? { status: null } : {}),
+      })
     },
     setOutfit: (outfit) =>
       save({ ...data, outfit: outfitSchema.parse(outfit) }),
@@ -1180,7 +1284,23 @@ function LocalWorkspaceSession({
               )
               .catch(() => {})
           })
-          .catch(() => {})
+          .catch(() => {
+            // Roll back optimistic item on network/permission failure so unpaid items never persist
+            const cur = stateRef.current.data
+            const rolledBack: Workspace = {
+              ...cur,
+              goldCoins: cur.goldCoins + cleanPrice,
+              ownedItems: cur.ownedItems.filter((k) => k !== itemKey),
+            }
+            try {
+              localStorage.setItem(storageKey, JSON.stringify(rolledBack))
+            } catch {
+              // ignore
+            }
+            const rbState = { data: rolledBack, persistent: stateRef.current.persistent }
+            stateRef.current = rbState
+            setState(rbState)
+          })
       } else {
         save(optimistic)
       }
@@ -1246,7 +1366,24 @@ function LocalWorkspaceSession({
               )
               .catch(() => {})
           })
-          .catch(() => {})
+          .catch(() => {
+            // Roll back optimistic daily claim if Firestore 20h server-time lock or network rejected it
+            const cur = stateRef.current.data
+            const rolledBack: Workspace = {
+              ...cur,
+              goldCoins: Math.max(0, cur.goldCoins - coins),
+              loginStreak: data.loginStreak,
+              lastDailyClaimDate: data.lastDailyClaimDate,
+            }
+            try {
+              localStorage.setItem(storageKey, JSON.stringify(rolledBack))
+            } catch {
+              // ignore
+            }
+            const rbState = { data: rolledBack, persistent: stateRef.current.persistent }
+            stateRef.current = rbState
+            setState(rbState)
+          })
       } else {
         save(optimistic)
       }
@@ -1361,21 +1498,27 @@ function LocalWorkspaceSession({
       }),
     createRoom: (name, description, tier = 'office') => {
       const limits = demoLimits[data.plan]
-      const usedOffice = data.rooms.filter(
+      const ownedActive = data.rooms.filter(
+        (r) => !r.deletedAt && (!r.ownerUid || !uid || r.ownerUid === uid),
+      )
+      const usedOffice = ownedActive.filter(
         (r) => (r.tier ?? 'office') === 'office',
       ).length
-      const usedPremium = data.rooms.filter((r) => r.tier === 'premium').length
+      const usedPremium = ownedActive.filter(
+        (r) => r.tier === 'premium',
+      ).length
       if (tier === 'premium') {
         if (usedPremium >= limits.premiumRooms) return false
       } else {
         if (usedOffice >= limits.officeRooms) return false
       }
-      if (data.rooms.length >= limits.rooms) return false
+      if (ownedActive.length >= limits.rooms) return false
       const newRoom = {
         id: `ROOM-${uniqueId()}`,
         name,
         description,
         tier,
+        ...(uid ? { ownerUid: uid } : {}),
         createdAt: new Date().toISOString(),
         lastActivityAt: new Date().toISOString(),
         memberIds: [],
@@ -1595,14 +1738,21 @@ function LocalWorkspaceSession({
       }
     },
     updateRoomScene: (roomId, scene) => {
-      const target = data.rooms.find((r) => r.id === roomId)
+      const curData = stateRef.current.data
+      const target = curData.rooms.find((r) => r.id === roomId)
       const reconciled = reconcileScene(
         roomSceneSchema.parse(scene),
         target?.memberIds ?? [],
       )
+      // Detect any project edited from Dashboard / Assigned Tasks / RoomPage so subcollection stays synced!
+      const prevProjects = target?.scene.projects ?? []
+      const changedProjects = reconciled.projects.filter((proj) => {
+        const old = prevProjects.find((p) => p.id === proj.id)
+        return !old || JSON.stringify(old) !== JSON.stringify(proj)
+      })
       save({
-        ...data,
-        rooms: data.rooms.map((room) =>
+        ...curData,
+        rooms: curData.rooms.map((room) =>
           room.id === roomId
             ? {
               ...room,
@@ -1612,6 +1762,15 @@ function LocalWorkspaceSession({
         ),
       })
       if (uid && configured) {
+        if (changedProjects.length > 0) {
+          import('./lib/firebase/sharedRooms')
+            .then(({ saveRoomProject }) =>
+              Promise.all(
+                changedProjects.map((proj) => saveRoomProject(roomId, proj)),
+              ),
+            )
+            .catch(() => {})
+        }
         const existingTimer = sharedSceneTimers.current.get(roomId)
         if (existingTimer) clearTimeout(existingTimer)
         const flushScene = () => {
