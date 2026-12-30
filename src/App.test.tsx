@@ -83,8 +83,14 @@ test('buys and equips items from the empty wardrobe shop', async () => {
   )
   fireEvent.click(screen.getByRole('button', { name: 'EN' }))
   fireEvent.click(screen.getByRole('button', { name: 'Edit profile' }))
-  fireEvent.click(await screen.findByRole('button', { name: 'Wardrobe' }))
-  const dialog = await screen.findByRole('dialog', { name: 'Dress-Up Mode' })
+  fireEvent.click(
+    await screen.findByRole('button', { name: 'Wardrobe' }, { timeout: 5000 }),
+  )
+  const dialog = await screen.findByRole(
+    'dialog',
+    { name: 'Dress-Up Mode' },
+    { timeout: 5000 },
+  )
   expect(
     within(dialog).getByText(
       'This wardrobe category is empty. Visit the shop to buy outfits!',
@@ -378,7 +384,7 @@ test('opens a room and saves projects, updates, deadlines, and history', async (
   expect(
     await screen.findByRole('heading', { name: 'Studio' }, { timeout: 5000 }),
   ).toBeTruthy()
-  expect(screen.queryByRole('button', { name: 'Manage room' })).toBeNull()
+  expect(screen.queryByRole('button', { name: 'Manage room' })).toBeTruthy()
   fireEvent.click(screen.getByRole('button', { name: 'Create project' }))
   const projectDialog = screen.getByRole('dialog', { name: 'Create project' })
   fireEvent.change(within(projectDialog).getByLabelText('Project name'), {
@@ -497,7 +503,13 @@ test('schedules 7-day room deletion with countdown, enforces restore quota, and 
   )
   fireEvent.click(screen.getByRole('button', { name: 'EN' }))
   fireEvent.click(await screen.findByRole('link', { name: 'Open room Team' }))
-  fireEvent.click(await screen.findByRole('button', { name: 'Delete room' }))
+  fireEvent.click(await screen.findByRole('button', { name: 'Manage room' }))
+  const manageModal = await screen.findByRole('dialog', {
+    name: 'Manage Office',
+  })
+  fireEvent.click(
+    within(manageModal).getByRole('button', { name: 'Delete room' }),
+  )
   const confirmModal = await screen.findByRole('dialog', {
     name: 'Confirm Room Deletion',
   })

@@ -9,6 +9,7 @@ import {
   AlertCircle,
   ArrowLeft,
   ArrowRight,
+  BookmarkPlus,
   CalendarClock,
   CalendarDays,
   CheckCircle2,
@@ -39,6 +40,7 @@ import {
 } from './model'
 import { useTrackingText } from './ui'
 import { useFlipList } from '../useFlipList'
+import type { ProjectTemplate } from '../projectTemplates'
 
 type DraftStep = {
   id: string
@@ -187,6 +189,7 @@ function msToIsoDate(ms: number | null): string {
 export function PersonalTaskCreator({
   actor,
   initialTask,
+  initialTemplate,
   maxSteps = 5,
   onRequestGold,
   onClose,
@@ -194,27 +197,41 @@ export function PersonalTaskCreator({
 }: {
   actor: Actor
   initialTask?: TrackingTask
+  initialTemplate?: ProjectTemplate | null
   maxSteps?: number
   onRequestGold?: () => void
   onClose: () => void
   onSave: (task: TrackingTask) => Promise<void>
 }) {
   const { l } = useTrackingText()
-  const [name, setName] = useState(initialTask?.name ?? '')
-  const [description, setDescription] = useState(initialTask?.description ?? '')
+  const [name, setName] = useState(
+    initialTask?.name ?? initialTemplate?.name ?? '',
+  )
+  const [description, setDescription] = useState(
+    initialTask?.description ?? initialTemplate?.description ?? '',
+  )
   const [dueDate, setDueDate] = useState(() =>
     msToIsoDate(initialTask?.dueDate ?? null),
   )
-  const [steps, setSteps] = useState<DraftStep[]>(() =>
-    initialTask?.processes.length
-      ? initialTask.processes.map((p) => ({
-          id: p.id,
-          name: p.name,
-          description: p.description ?? '',
-          dueDate: msToIsoDate(p.dueDate),
-        }))
-      : [newDraftStep()],
-  )
+  const [steps, setSteps] = useState<DraftStep[]>(() => {
+    if (initialTask?.processes.length) {
+      return initialTask.processes.map((p) => ({
+        id: p.id,
+        name: p.name,
+        description: p.description ?? '',
+        dueDate: msToIsoDate(p.dueDate),
+      }))
+    }
+    if (initialTemplate?.steps.length) {
+      return initialTemplate.steps.slice(0, maxSteps).map((s) => ({
+        id: trackingId(),
+        name: s.name,
+        description: s.description ?? '',
+        dueDate: '',
+      }))
+    }
+    return [newDraftStep()]
+  })
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   const [goldUpsellOpen, setGoldUpsellOpen] = useState(false)
@@ -788,6 +805,7 @@ export function PersonalTaskList({
   initialExpandedId = null,
   starredIds = [],
   onToggleStar,
+  onSaveAsTemplate,
   onEditTask,
   onDeleteTask,
   onChangeProcessStatus,
@@ -798,6 +816,7 @@ export function PersonalTaskList({
   initialExpandedId?: string | null
   starredIds?: string[]
   onToggleStar?: (taskId: string) => void
+  onSaveAsTemplate?: (task: TrackingTask) => void
   onEditTask: (task: TrackingTask) => void
   onDeleteTask: (task: TrackingTask) => Promise<void>
   onChangeProcessStatus: (
@@ -1209,8 +1228,25 @@ export function PersonalTaskList({
 
                     <div
                       className="ptask-drawer-foot"
-                      style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}
+                      style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, flexWrap: 'wrap' }}
                     >
+                      {onSaveAsTemplate && (
+                        <button
+                          type="button"
+                          className="secondary-button"
+                          style={{
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            gap: 6,
+                            padding: '6px 12px',
+                            fontSize: 13,
+                          }}
+                          onClick={() => onSaveAsTemplate(task)}
+                        >
+                          <BookmarkPlus size={14} aria-hidden="true" />
+                          {l('บันทึกเป็นเทมเพลต', 'Save as template')}
+                        </button>
+                      )}
                       <button
                         type="button"
                         className="secondary-button"

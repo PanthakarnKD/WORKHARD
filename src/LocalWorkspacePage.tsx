@@ -410,9 +410,6 @@ export default function LocalWorkspacePage({
                   aria-label={t('searchRooms')}
                 />
               </label>
-              <span className="room-count-badge">
-                {matchingRooms.length} / {data.rooms.length}
-              </span>
             </div>
             {matchingRooms.length === 0 && (
               <p role="status">{t('noMatchingRooms')}</p>

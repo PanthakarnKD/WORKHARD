@@ -8,11 +8,14 @@ import {
 import {
   ArrowLeft,
   ArrowRight,
+  BookmarkPlus,
   CalendarDays,
+  CheckCircle2,
   ChevronDown,
   ChevronLeft,
   ChevronRight,
   Crown,
+  FileStack,
   FolderKanban,
   GripVertical,
   Layers3,
@@ -36,6 +39,11 @@ import { useEmailNicknames } from './useEmailNicknames'
 import { useAuth } from './authContext'
 import { useLocalWorkspace } from './localWorkspace'
 import { useFlipList } from './useFlipList'
+import ProjectTemplatesModal from './ProjectTemplatesModal'
+import {
+  MAX_PROJECT_TEMPLATES,
+  type ProjectTemplate,
+} from './projectTemplates'
 
 type Person = { id: string; name: string; email?: string }
 type Process = RoomProject['processes'][number]
@@ -60,11 +68,15 @@ export default function RoomProjects({
   projects,
   people,
   historyOpen,
+  onCloseHistory,
   canManage = true,
   isOwner = true,
   maxProjects = 3,
   maxProcesses = 7,
   isExpiredPremium = false,
+  templates = [],
+  canUseTemplates = false,
+  onSaveTemplates,
   onRequestUpgrade,
   onDeleteProject,
   onPatchProcess,
@@ -75,11 +87,15 @@ export default function RoomProjects({
   projects: RoomProject[]
   people: Person[]
   historyOpen: boolean
+  onCloseHistory?: () => void
   canManage?: boolean
   isOwner?: boolean
   maxProjects?: number
   maxProcesses?: number
   isExpiredPremium?: boolean
+  templates?: ProjectTemplate[]
+  canUseTemplates?: boolean
+  onSaveTemplates?: (next: ProjectTemplate[]) => Promise<void> | void
   onRequestUpgrade?: () => void
   onDeleteProject?: (projectId: string) => void
   onPatchProcess?: (projectId: string, next: Process) => void
@@ -94,7 +110,17 @@ export default function RoomProjects({
   const { data: workspaceData, toggleStarProject } = useLocalWorkspace()
   const starredProjectIds = workspaceData.starredProjectIds
   const [editing, setEditing] = useState<RoomProject | 'new' | null>(null)
+  const [templatePrefill, setTemplatePrefill] =
+    useState<ProjectTemplate | null>(null)
+  const [templatesModalOpen, setTemplatesModalOpen] = useState(false)
+  const [templateDraft, setTemplateDraft] = useState<{
+    name: string
+    description: string
+    steps: { name: string; description: string }[]
+  } | null>(null)
   const [limitNotice, setLimitNotice] = useState('')
+  const [historyTab, setHistoryTab] = useState<'completed' | 'trash'>('completed')
+  const [expandedHistoryId, setExpandedHistoryId] = useState<string | null>(null)
   const [celebrating, setCelebrating] = useState<string | null>(null)
   const [expandedId, setExpandedId] = useState<string | null>(null)
   const [confirmProjectAction, setConfirmProjectAction] = useState<{
@@ -167,149 +193,387 @@ export default function RoomProjects({
           </p>
         </div>
         {canManage && (
-          <button
-            className="primary-action"
-            onClick={() => {
-              if (active.length >= maxProjects) {
-                setLimitNotice(
-                  isExpiredPremium
-                    ? l(
-                      'ตอนนี้ Gold Member หมดอายุ จึงไม่สามารถสร้างโปรเจกต์เกิน 3 โปรเจกต์ได้ กรุณาต่ออายุ Gold Member',
-                      'Gold Member has expired. You cannot create more than 3 projects until renewed.',
-                    )
-                    : l(
-                      `สร้างโปรเจกต์ครบโควต้าห้องแล้ว (${active.length}/${maxProjects} โปรเจกต์)`,
-                      `Project limit reached (${active.length}/${maxProjects} projects)`,
-                    ),
-                )
-                return
-              }
-              setLimitNotice('')
-              setEditing('new')
-            }}
-          >
-            <Plus size={17} /> {l('สร้างโปรเจกต์', 'Create project')}
-          </button>
+          <div style={{ display: 'inline-flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+            <button
+              type="button"
+              className={`tpl-trigger-btn ${!canUseTemplates ? 'is-locked' : ''}`}
+              onClick={() => {
+                setTemplateDraft(null)
+                setTemplatesModalOpen(true)
+              }}
+            >
+              {canUseTemplates ? (
+                <FileStack size={15} aria-hidden="true" />
+              ) : (
+                <Crown size={15} aria-hidden="true" />
+              )}
+              {l('เทมเพลต', 'Templates')} ({templates.length}/{MAX_PROJECT_TEMPLATES})
+            </button>
+            <button
+              className="primary-action"
+              onClick={() => {
+                if (active.length >= maxProjects) {
+                  setLimitNotice(
+                    isExpiredPremium
+                      ? l(
+                        'ตอนนี้ Gold Member หมดอายุ จึงไม่สามารถสร้างโปรเจกต์เกิน 3 โปรเจกต์ได้ กรุณาต่ออายุ Gold Member',
+                        'Gold Member has expired. You cannot create more than 3 projects until renewed.',
+                      )
+                      : l(
+                        `สร้างโปรเจกต์ครบโควต้าห้องแล้ว (${active.length}/${maxProjects} โปรเจกต์)`,
+                        `Project limit reached (${active.length}/${maxProjects} projects)`,
+                      ),
+                  )
+                  return
+                }
+                setLimitNotice('')
+                setTemplatePrefill(null)
+                setEditing('new')
+              }}
+            >
+              <Plus size={17} /> {l('สร้างโปรเจกต์', 'Create project')}
+            </button>
+          </div>
         )}
       </div>
       {limitNotice && (
-        <p className="form-error" role="alert" style={{ marginTop: 8 }}>
-          {limitNotice}
-        </p>
-      )}
-      <section
-        id="room-project-history"
-        className="project-history"
-        hidden={!historyOpen}
-      >
-        <h2>
-          {l('ประวัติโปรเจกต์ที่เสร็จแล้ว', 'Completed Projects')} (
-          {history.length})
-        </h2>
-        {history.length === 0 && (
-          <p>{l('ยังไม่มีโปรเจกต์ที่ปิดแล้ว', 'No closed projects yet')}</p>
-        )}
-        {history.map((project) => (
-          <article className="room-project-card" key={project.id}>
-            <h3>{project.name}</h3>
-            <ul>
-              {project.processes.map((process) => (
-                <li key={process.id}>
-                  <strong>{process.name}</strong> ·{' '}
-                  {resolveNickname(
-                    process.assigneeEmail,
-                    process.assigneeName,
-                    process.assigneeId,
-                  )}
-                  {process.assigneeEmail ? ` (${process.assigneeEmail})` : ''}
-                </li>
-              ))}
-            </ul>
-          </article>
-        ))}
-
-        <div className="project-trash-section">
-          <h2>
-            <Trash2 size={16} aria-hidden="true" />{' '}
-            {l('โปรเจกต์ที่ลบ (เก็บไว้ 7 วัน)', 'Deleted Projects (7-day Trash)')}{' '}
-            ({trashed.length})
-          </h2>
-          {trashed.length === 0 ? (
-            <p>{l('ไม่มีโปรเจกต์ในถังขยะ', 'Trash is empty')}</p>
-          ) : (
-            trashed.map((project) => (
-              <article
-                className="room-project-card project-trash-card"
-                key={project.id}
+        <Modal
+          title={l('ครบโควต้าโปรเจกต์แล้ว', 'Project Limit Reached')}
+          onClose={() => setLimitNotice('')}
+        >
+          <div className="quota-alert-body" role="alert">
+            <div className="quota-alert-icon">
+              <Crown size={24} aria-hidden="true" />
+            </div>
+            <h3>
+              {l(
+                `สร้างโปรเจกต์ครบโควต้าห้องแล้ว (${active.length}/${maxProjects} โปรเจกต์)`,
+                `Project limit reached (${active.length}/${maxProjects} projects)`,
+              )}
+            </h3>
+            <p>{limitNotice}</p>
+            <div className="quota-alert-actions">
+              <button
+                type="button"
+                className="secondary-button"
+                onClick={() => setLimitNotice('')}
               >
-                <div className="project-trash-row">
-                  <div>
-                    <h3>{project.name}</h3>
-                    <small>
-                      {l(
-                        `จะลบถาวรอัตโนมัติในอีก ${trashDaysLeft(project.deletedAt)} วัน`,
-                        `Permanently deleted in ${trashDaysLeft(project.deletedAt)} day(s)`,
-                      )}
-                    </small>
-                  </div>
-                  {canManage && (
-                    <div className="project-trash-actions">
-                      <button
-                        type="button"
-                        className="btn-restore-proj"
-                        onClick={() => {
-                          if (active.length >= maxProjects) {
-                            setLimitNotice(
-                              isExpiredPremium
-                                ? l(
-                                    'ตอนนี้ Gold Member หมดอายุ จึงไม่สามารถมีโปรเจกต์ที่กำลังทำเกิน 3 โปรเจกต์ได้',
-                                    'Gold Member expired. Active projects are capped at 3.',
+                {l('ปิดหน้าต่าง', 'Close')}
+              </button>
+              {maxProjects < 30 && onRequestUpgrade && (
+                <button
+                  type="button"
+                  className="tpl-upgrade-btn"
+                  onClick={() => {
+                    setLimitNotice('')
+                    onRequestUpgrade()
+                  }}
+                >
+                  <Crown size={15} aria-hidden="true" />
+                  {isExpiredPremium
+                    ? l('ต่ออายุ Gold Member', 'Renew Gold Member')
+                    : l('ปลดล็อก 30 โปรเจกต์ · Premium', 'Unlock 30 projects · Premium')}
+                </button>
+              )}
+            </div>
+          </div>
+        </Modal>
+      )}
+      {historyOpen && (
+        <Modal
+          wide
+          title={l('ประวัติโปรเจกต์', 'Project History')}
+          onClose={() => onCloseHistory?.()}
+        >
+          <div id="room-project-history" className="history-modal-body">
+            <div className="history-tabs" role="tablist">
+              <button
+                type="button"
+                role="tab"
+                aria-selected={historyTab === 'completed'}
+                className={`history-tab-btn ${historyTab === 'completed' ? 'is-active' : ''}`}
+                onClick={() => setHistoryTab('completed')}
+              >
+                <CheckCircle2 size={14} aria-hidden="true" />
+                {l('โปรเจกต์ที่เสร็จแล้ว', 'Completed')} ({history.length})
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={historyTab === 'trash'}
+                className={`history-tab-btn ${historyTab === 'trash' ? 'is-active' : ''}`}
+                onClick={() => setHistoryTab('trash')}
+              >
+                <Trash2 size={14} aria-hidden="true" />
+                {l('ถังขยะ (เก็บไว้ 7 วัน)', 'Trash (7 days)')} ({trashed.length})
+              </button>
+            </div>
+
+            {historyTab === 'completed' ? (
+              <div className="history-list">
+                <h3 style={{ margin: '0 0 2px', fontSize: 14, color: '#334155' }}>
+                  {l('ประวัติโปรเจกต์ที่เสร็จแล้ว', 'Completed Projects')} (
+                  {history.length})
+                </h3>
+                {history.length === 0 ? (
+                  <p className="history-empty">
+                    {l('ยังไม่มีโปรเจกต์ที่ปิดแล้ว', 'No closed projects yet')}
+                  </p>
+                ) : (
+                  history.map((project) => {
+                    const isExpanded = expandedHistoryId === project.id
+                    return (
+                      <article className="history-item-card" key={project.id}>
+                        <div className="history-item-head">
+                          <button
+                            type="button"
+                            className="history-item-trigger"
+                            aria-expanded={isExpanded}
+                            onClick={() =>
+                              setExpandedHistoryId(isExpanded ? null : project.id)
+                            }
+                          >
+                            <div className="history-item-title-block">
+                              <div className="history-item-title-row">
+                                <h3>{project.name}</h3>
+                                <span className="history-badge is-done">
+                                  <CheckCircle2 size={12} aria-hidden="true" />
+                                  {l('เสร็จสมบูรณ์', 'Completed')}
+                                </span>
+                                <span className="history-badge is-steps">
+                                  {project.processes.length} {l('ขั้นตอน', 'steps')}
+                                </span>
+                              </div>
+                              <div className="history-item-meta">
+                                {project.dueDate && (
+                                  <span>
+                                    {l('กำหนดส่ง', 'Due')}: <b>{project.dueDate}</b>
+                                  </span>
+                                )}
+                                {project.archivedAt && (
+                                  <span>
+                                    {l('ปิดงานเมื่อ', 'Closed')}:{' '}
+                                    {new Date(project.archivedAt).toLocaleDateString()}
+                                  </span>
+                                )}
+                              </div>
+                            </div>
+                            <ChevronDown
+                              size={17}
+                              className={`history-item-chevron ${isExpanded ? 'is-open' : ''}`}
+                              aria-hidden="true"
+                            />
+                          </button>
+                        </div>
+
+                        {isExpanded && (
+                          <div className="history-item-body">
+                            {project.description && (
+                              <p className="history-item-desc">
+                                {project.description}
+                              </p>
+                            )}
+
+                            {project.processes.length > 0 && (
+                              <div className="history-steps-list">
+                                {project.processes.map((process, sIdx) => {
+                                  const assigneeLabel = resolveNickname(
+                                    process.assigneeEmail,
+                                    process.assigneeName,
+                                    process.assigneeId,
                                   )
-                                : l(
-                                    `ครบจำนวนโปรเจกต์สูงสุด (${maxProjects} โปรเจกต์) แล้ว`,
-                                    `Maximum active projects reached (${maxProjects}).`,
-                                  ),
-                            )
-                            return
-                          }
-                          const restored: RoomProject = {
-                            ...project,
-                            deletedAt: '',
-                          }
-                          onChange(
-                            projects.map((p) =>
-                              p.id === project.id ? restored : p,
-                            ),
-                            restored,
-                          )
-                        }}
+                                  return (
+                                    <div className="history-step-row" key={process.id}>
+                                      <span className="history-step-idx">
+                                        {sIdx + 1}
+                                      </span>
+                                      <div className="history-step-content">
+                                        <div className="history-step-top">
+                                          <strong>{process.name}</strong>
+                                          <span className="history-step-assignee">
+                                            <UserRound size={11} aria-hidden="true" />
+                                            {assigneeLabel}
+                                            {process.assigneeEmail
+                                              ? ` (${process.assigneeEmail})`
+                                              : ''}
+                                          </span>
+                                        </div>
+                                        {process.description && (
+                                          <p className="history-step-desc">
+                                            {process.description}
+                                          </p>
+                                        )}
+                                        {process.dueDate && (
+                                          <span className="history-step-due">
+                                            {l('กำหนดส่งขั้นตอน', 'Step due')}:{' '}
+                                            {process.dueDate}
+                                          </span>
+                                        )}
+                                      </div>
+                                    </div>
+                                  )
+                                })}
+                              </div>
+                            )}
+                          </div>
+                        )}
+                      </article>
+                    )
+                  })
+                )}
+              </div>
+            ) : (
+              <div className="history-list">
+                <h3 style={{ margin: '0 0 2px', fontSize: 14, color: '#991b1b' }}>
+                  {l('โปรเจกต์ที่ลบ (เก็บไว้ 7 วัน)', 'Deleted Projects (7-day Trash)')}{' '}
+                  ({trashed.length})
+                </h3>
+                {trashed.length === 0 ? (
+                  <p className="history-empty">
+                    {l('ไม่มีโปรเจกต์ในถังขยะ', 'Trash is empty')}
+                  </p>
+                ) : (
+                  trashed.map((project) => {
+                    const isExpanded = expandedHistoryId === project.id
+                    return (
+                      <article
+                        className="history-item-card is-trash"
+                        key={project.id}
                       >
-                        <RotateCcw size={14} aria-hidden="true" />
-                        {l('กู้คืน', 'Restore')}
-                      </button>
-                      {isOwner && (
-                        <button
-                          type="button"
-                          className="btn-perm-del-proj"
-                          onClick={() =>
-                            setConfirmProjectAction({
-                              mode: 'permanent',
-                              project,
-                            })
-                          }
-                        >
-                          <Trash2 size={14} aria-hidden="true" />
-                          {l('ลบถาวร', 'Delete now')}
-                        </button>
-                      )}
-                    </div>
-                  )}
-                </div>
-              </article>
-            ))
-          )}
-        </div>
-      </section>
+                        <div className="history-item-head">
+                          <button
+                            type="button"
+                            className="history-item-trigger"
+                            aria-expanded={isExpanded}
+                            onClick={() =>
+                              setExpandedHistoryId(isExpanded ? null : project.id)
+                            }
+                          >
+                            <div className="history-item-title-block">
+                              <div className="history-item-title-row">
+                                <h3>{project.name}</h3>
+                                <span className="history-badge is-trash">
+                                  {l(
+                                    `ลบถาวรใน ${trashDaysLeft(project.deletedAt)} วัน`,
+                                    `Deletes in ${trashDaysLeft(project.deletedAt)}d`,
+                                  )}
+                                </span>
+                                <span className="history-badge is-steps">
+                                  {project.processes.length} {l('ขั้นตอน', 'steps')}
+                                </span>
+                              </div>
+                            </div>
+                            <ChevronDown
+                              size={17}
+                              className={`history-item-chevron ${isExpanded ? 'is-open' : ''}`}
+                              aria-hidden="true"
+                            />
+                          </button>
+                          {canManage && (
+                            <div className="project-trash-actions">
+                              <button
+                                type="button"
+                                className="btn-restore-proj"
+                                onClick={() => {
+                                  if (active.length >= maxProjects) {
+                                    setLimitNotice(
+                                      isExpiredPremium
+                                        ? l(
+                                          'ตอนนี้ Gold Member หมดอายุ จึงไม่สามารถมีโปรเจกต์ที่กำลังทำเกิน 3 โปรเจกต์ได้ กรุณาต่ออายุ Gold Member',
+                                          'Gold Member expired. Active projects are capped at 3.',
+                                        )
+                                        : l(
+                                          `ครบจำนวนโปรเจกต์สูงสุด (${maxProjects} โปรเจกต์) แล้ว กรุณาลบโปรเจกต์อื่นหรืออัปเกรดเป็น Premium Office`,
+                                          `Maximum active projects reached (${maxProjects}).`,
+                                        ),
+                                    )
+                                    return
+                                  }
+                                  const restored: RoomProject = {
+                                    ...project,
+                                    deletedAt: '',
+                                  }
+                                  onChange(
+                                    projects.map((p) =>
+                                      p.id === project.id ? restored : p,
+                                    ),
+                                    restored,
+                                  )
+                                }}
+                              >
+                                <RotateCcw size={14} aria-hidden="true" />
+                                {l('กู้คืน', 'Restore')}
+                              </button>
+                              {isOwner && (
+                                <button
+                                  type="button"
+                                  className="btn-perm-del-proj"
+                                  onClick={() =>
+                                    setConfirmProjectAction({
+                                      mode: 'permanent',
+                                      project,
+                                    })
+                                  }
+                                >
+                                  <Trash2 size={14} aria-hidden="true" />
+                                  {l('ลบถาวร', 'Delete now')}
+                                </button>
+                              )}
+                            </div>
+                          )}
+                        </div>
+
+                        {isExpanded && (
+                          <div className="history-item-body">
+                            {project.description && (
+                              <p className="history-item-desc">
+                                {project.description}
+                              </p>
+                            )}
+
+                            {project.processes.length > 0 && (
+                              <div className="history-steps-list">
+                                {project.processes.map((process, sIdx) => {
+                                  const assigneeLabel = resolveNickname(
+                                    process.assigneeEmail,
+                                    process.assigneeName,
+                                    process.assigneeId,
+                                  )
+                                  return (
+                                    <div className="history-step-row" key={process.id}>
+                                      <span className="history-step-idx">
+                                        {sIdx + 1}
+                                      </span>
+                                      <div className="history-step-content">
+                                        <div className="history-step-top">
+                                          <strong>{process.name}</strong>
+                                          <span className="history-step-assignee">
+                                            <UserRound size={11} aria-hidden="true" />
+                                            {assigneeLabel}
+                                          </span>
+                                        </div>
+                                        {process.description && (
+                                          <p className="history-step-desc">
+                                            {process.description}
+                                          </p>
+                                        )}
+                                      </div>
+                                    </div>
+                                  )
+                                })}
+                              </div>
+                            )}
+                          </div>
+                        )}
+                      </article>
+                    )
+                  })
+                )}
+              </div>
+            )}
+          </div>
+        </Modal>
+      )}
       {active.length === 0 && (
         <p className="local-notice">
           {l(
@@ -410,9 +674,35 @@ export default function RoomProjects({
                       type="button"
                       className="icon-button proj-card-edit-btn"
                       aria-label={
+                        l('บันทึกเป็นเทมเพลต', 'Save as template') +
+                        ' ' +
+                        project.name
+                      }
+                      title={l('บันทึกเป็นเทมเพลต (SOP)', 'Save as SOP template')}
+                      onClick={() => {
+                        setTemplateDraft({
+                          name: project.name,
+                          description: project.description,
+                          steps: project.processes.map((p) => ({
+                            name: p.name,
+                            description: p.description ?? '',
+                          })),
+                        })
+                        setTemplatesModalOpen(true)
+                      }}
+                    >
+                      <BookmarkPlus size={15} />
+                    </button>
+                    <button
+                      type="button"
+                      className="icon-button proj-card-edit-btn"
+                      aria-label={
                         l('แก้ไขโปรเจกต์', 'Edit project') + ' ' + project.name
                       }
-                      onClick={() => setEditing(project)}
+                      onClick={() => {
+                        setTemplatePrefill(null)
+                        setEditing(project)
+                      }}
                     >
                       <Pencil size={15} />
                     </button>
@@ -531,11 +821,15 @@ export default function RoomProjects({
       {editing && (
         <ProjectEditor
           project={editing === 'new' ? undefined : editing}
+          templatePrefill={editing === 'new' ? templatePrefill : null}
           people={people}
           maxProcesses={maxProcesses}
           isExpiredPremium={isExpiredPremium}
           onRequestUpgrade={onRequestUpgrade}
-          onClose={() => setEditing(null)}
+          onClose={() => {
+            setEditing(null)
+            setTemplatePrefill(null)
+          }}
           onSave={(project) => {
             onChange(
               editing === 'new'
@@ -544,6 +838,83 @@ export default function RoomProjects({
               project,
             )
             setEditing(null)
+            setTemplatePrefill(null)
+          }}
+        />
+      )}
+      {templatesModalOpen && (
+        <ProjectTemplatesModal
+          scope="room"
+          templates={templates}
+          canUse={canUseTemplates}
+          isExpiredPremium={isExpiredPremium}
+          maxStepsAllowed={maxProcesses}
+          projectLimitReached={active.length >= maxProjects}
+          projectLimitMessage={
+            isExpiredPremium
+              ? l(
+                'ตอนนี้ Gold Member หมดอายุ จึงไม่สามารถสร้างโปรเจกต์เกิน 3 โปรเจกต์ได้',
+                'Gold Member has expired. Maximum 3 active projects allowed.',
+              )
+              : l(
+                `สร้างโปรเจกต์ครบโควต้าห้องแล้ว (${active.length}/${maxProjects} โปรเจกต์)`,
+                `Project limit reached (${active.length}/${maxProjects} projects)`,
+              )
+          }
+          creatorName={workspaceData.nickname || currentUserEmail}
+          initialDraft={templateDraft}
+          onSaveTemplates={async (next) => {
+            await onSaveTemplates?.(next)
+          }}
+          onQuickCreate={(tpl) => {
+            const me =
+              people.find(
+                (p) =>
+                  (currentUserUid && p.id === currentUserUid) ||
+                  (myEmail && p.email?.trim().toLowerCase() === myEmail) ||
+                  (isOwner && p.id === 'owner'),
+              ) ?? people[0]
+            const created: RoomProject = {
+              id: sceneId(),
+              name: tpl.name,
+              description: tpl.description,
+              dueDate: '',
+              createdAt: new Date().toISOString(),
+              archivedAt: '',
+              deletedAt: '',
+              processes: tpl.steps.slice(0, maxProcesses).map((s) => ({
+                ...newProcess(),
+                name: s.name,
+                description: s.description,
+                assigneeId: me?.id ?? 'owner',
+                assigneeName:
+                  me?.name || workspaceData.nickname || currentUserEmail || 'Owner',
+                assigneeEmail: (me?.email || currentUserEmail).toLowerCase(),
+                status: 'assigned' as const,
+              })),
+            }
+            onChange([...projects, created], created)
+            setExpandedId(created.id)
+            window.dispatchEvent(
+              new CustomEvent('workhard:toast', {
+                detail: {
+                  kind: 'success',
+                  message: l(
+                    `สร้างโปรเจกต์ "${created.name}" จากเทมเพลตแล้ว`,
+                    `Created project "${created.name}" from template`,
+                  ),
+                },
+              }),
+            )
+          }}
+          onCustomizeCreate={(tpl) => {
+            setTemplatePrefill(tpl)
+            setEditing('new')
+          }}
+          onRequestUpgrade={onRequestUpgrade}
+          onClose={() => {
+            setTemplatesModalOpen(false)
+            setTemplateDraft(null)
           }}
         />
       )}
@@ -560,13 +931,13 @@ export default function RoomProjects({
             <p style={{ margin: 0, color: '#334155', lineHeight: 1.6 }}>
               {confirmProjectAction.mode === 'permanent'
                 ? l(
-                    `ลบโปรเจกต์ "${confirmProjectAction.project.name}" ถาวรทันทีหรือไม่? การกระทำนี้ไม่สามารถกู้คืนได้`,
-                    `Permanently delete "${confirmProjectAction.project.name}" now? This cannot be undone.`,
-                  )
+                  `ลบโปรเจกต์ "${confirmProjectAction.project.name}" ถาวรทันทีหรือไม่? การกระทำนี้ไม่สามารถกู้คืนได้`,
+                  `Permanently delete "${confirmProjectAction.project.name}" now? This cannot be undone.`,
+                )
                 : l(
-                    `ต้องการลบโปรเจกต์ "${confirmProjectAction.project.name}" หรือไม่? (จะเก็บไว้ใน "ประวัติ" 7 วันและสามารถกู้คืนได้)`,
-                    `Move "${confirmProjectAction.project.name}" to History trash? It will be kept for 7 days and can be restored.`,
-                  )}
+                  `ต้องการลบโปรเจกต์ "${confirmProjectAction.project.name}" หรือไม่? (จะเก็บไว้ใน "ประวัติ" 7 วันและสามารถกู้คืนได้)`,
+                  `Move "${confirmProjectAction.project.name}" to History trash? It will be kept for 7 days and can be restored.`,
+                )}
             </p>
             <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10 }}>
               <button
@@ -725,6 +1096,7 @@ function InlineDateCalendar({
 
 function ProjectEditor({
   project,
+  templatePrefill,
   people,
   maxProcesses = 7,
   isExpiredPremium = false,
@@ -733,6 +1105,7 @@ function ProjectEditor({
   onSave,
 }: {
   project?: RoomProject
+  templatePrefill?: ProjectTemplate | null
   people: Person[]
   maxProcesses?: number
   isExpiredPremium?: boolean
@@ -742,12 +1115,26 @@ function ProjectEditor({
 }) {
   const { l } = useTrackingText()
   const { user, configured } = useAuth()
-  const [name, setName] = useState(project?.name ?? '')
-  const [description, setDescription] = useState(project?.description ?? '')
-  const [dueDate, setDueDate] = useState(project?.dueDate ?? '')
-  const [processes, setProcesses] = useState<Process[]>(
-    () => project?.processes.map((p) => ({ ...p })) ?? [newProcess()],
+  const [name, setName] = useState(
+    project?.name ?? templatePrefill?.name ?? '',
   )
+  const [description, setDescription] = useState(
+    project?.description ?? templatePrefill?.description ?? '',
+  )
+  const [dueDate, setDueDate] = useState(project?.dueDate ?? '')
+  const [processes, setProcesses] = useState<Process[]>(() => {
+    if (project?.processes.length) {
+      return project.processes.map((p) => ({ ...p }))
+    }
+    if (templatePrefill?.steps.length) {
+      return templatePrefill.steps.slice(0, maxProcesses).map((s) => ({
+        ...newProcess(),
+        name: s.name,
+        description: s.description,
+      }))
+    }
+    return [newProcess()]
+  })
   const [error, setError] = useState('')
   const [premiumUpsellOpen, setPremiumUpsellOpen] = useState(false)
   const [lookupStatus, setLookupStatus] = useState<Record<string, string>>({})
@@ -1412,13 +1799,13 @@ function ProjectEditor({
                 <small style={{ color: '#92400e', fontWeight: 600 }}>
                   {isExpiredPremium
                     ? l(
-                        'Gold Member ของห้องนี้หมดอายุแล้ว ต่ออายุเพื่อปลดล็อกกลับสู่ 30 ขั้นตอนทันที',
-                        'Gold Member expired. Renew to restore up to 30 steps immediately.',
-                      )
+                      'Gold Member ของห้องนี้หมดอายุแล้ว ต่ออายุเพื่อปลดล็อกกลับสู่ 30 ขั้นตอนทันที',
+                      'Gold Member expired. Renew to restore up to 30 steps immediately.',
+                    )
                     : l(
-                        'ปลดล็อก Premium Office เพื่อวางแผนงานระดับมืออาชีพได้อย่างไร้ขีดจำกัด',
-                        'Upgrade to Premium Office to plan complex workflows without limits.',
-                      )}
+                      'ปลดล็อก Premium Office เพื่อวางแผนงานระดับมืออาชีพได้อย่างไร้ขีดจำกัด',
+                      'Upgrade to Premium Office to plan complex workflows without limits.',
+                    )}
                 </small>
               </div>
             </div>

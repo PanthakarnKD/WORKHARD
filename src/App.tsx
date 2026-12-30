@@ -711,7 +711,13 @@ export default function App() {
               <i />
             </span>
             <span className="brand-name">
-              <strong>WORKHARD</strong>
+              <Link
+                to="/dashboard"
+                className="brand-home-link"
+                onClick={() => setMenuOpen(false)}
+              >
+                <strong>WORKHARD</strong>
+              </Link>
               <a
                 href="https://pasework.vercel.app/"
                 target="_blank"

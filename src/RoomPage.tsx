@@ -6,8 +6,8 @@ import {
   Crown,
   History,
   LogOut,
-  Pencil,
   RotateCcw,
+  Settings,
   Shield,
   Trash2,
   UserMinus,
@@ -24,10 +24,12 @@ import {
   getRoomPeopleLimit,
   getRoomProcessLimit,
   getRoomProjectLimit,
+  isRoomPremiumActive,
   isRoomPremiumExpired,
   useLocalWorkspace,
   type DemoPlan,
 } from './localWorkspace'
+import { canUseProjectTemplates } from './projectTemplates'
 import { useAuth } from './authContext'
 import { useEmailProfiles } from './useEmailNicknames'
 import type { OfficeRole } from './lib/firebase/sharedRooms'
@@ -72,6 +74,7 @@ function RoomInterior({ room }: { room: Room }) {
     scheduleRoomDelete,
     cancelRoomDelete,
     upgradeRoomToPremium,
+    saveRoomTemplates,
   } = useLocalWorkspace()
   const { user, configured } = useAuth()
   const [historyOpen, setHistoryOpen] = useState(false)
@@ -111,17 +114,17 @@ function RoomInterior({ room }: { room: Room }) {
   const isPremium = room.tier === 'premium'
   const members = sharedMeta
     ? sharedMeta.memberUids
-        .filter((mUid) => mUid !== sharedMeta.ownerUid)
-        .map((mUid) => {
-          const info = sharedMeta.members[mUid]
-          const friend = data.friends.find((f) => f.id === mUid)
-          return {
-            id: mUid,
-            nickname: info?.nickname || friend?.nickname || info?.email || mUid,
-            email: info?.email || friend?.email,
-            plan: friend?.plan ?? ('member' as DemoPlan),
-          }
-        })
+      .filter((mUid) => mUid !== sharedMeta.ownerUid)
+      .map((mUid) => {
+        const info = sharedMeta.members[mUid]
+        const friend = data.friends.find((f) => f.id === mUid)
+        return {
+          id: mUid,
+          nickname: info?.nickname || friend?.nickname || info?.email || mUid,
+          email: info?.email || friend?.email,
+          plan: friend?.plan ?? ('member' as DemoPlan),
+        }
+      })
     : data.friends.filter((friend) => room.memberIds.includes(friend.id))
   const ownerEmailForProfile =
     sharedMeta && sharedMeta.ownerUid !== user?.uid
@@ -136,12 +139,19 @@ function RoomInterior({ room }: { room: Room }) {
       ? data.plan
       : sharedMeta
         ? getProfile(
-            sharedMeta.ownerEmail,
-            sharedMeta.ownerNickname,
-            sharedMeta.ownerUid,
-          ).plan
+          sharedMeta.ownerEmail,
+          sharedMeta.ownerNickname,
+          sharedMeta.ownerUid,
+        ).plan
         : 'member'
   const isExpiredPremium = isRoomPremiumExpired(room.tier, ownerPlan)
+  const isActivePremium = isRoomPremiumActive(room.tier, ownerPlan)
+  const canUseTemplates = canUseProjectTemplates({
+    scope: 'room',
+    userPlan: data.plan,
+    roomIsActivePremium: isActivePremium,
+  })
+  const roomTemplates = sharedMeta?.templates ?? room.templates ?? []
   const roomCap = getRoomPeopleLimit(room.tier, ownerPlan)
   const maxProjects = getRoomProjectLimit(room.tier, ownerPlan)
   const maxProcesses = getRoomProcessLimit(room.tier, ownerPlan)
@@ -170,13 +180,13 @@ function RoomInterior({ room }: { room: Room }) {
             ownerNickname:
               data.nickname || user.displayName || user.email || 'Host',
             scene: room.scene,
-          }).catch(() => {})
+          }).catch(() => { })
         }
         unsubProjects = subscribeRoomProjects(room.id, (list) => {
           if (active) setSubProjects(list)
         })
       })
-      .catch(() => {})
+      .catch(() => { })
     return () => {
       active = false
       unsubProjects?.()
@@ -187,27 +197,27 @@ function RoomInterior({ room }: { room: Room }) {
   const ownerLive =
     sharedMeta && !isOwnRoom
       ? getProfile(
-          sharedMeta.ownerEmail,
-          sharedMeta.ownerNickname,
-          sharedMeta.ownerUid,
-        )
+        sharedMeta.ownerEmail,
+        sharedMeta.ownerNickname,
+        sharedMeta.ownerUid,
+      )
       : null
   const people = [
     sharedMeta && !isOwnRoom
       ? {
-          id: sharedMeta.ownerUid,
-          name: ownerLive?.nickname || sharedMeta.ownerNickname || t('owner'),
-          email: sharedMeta.ownerEmail,
-          gender: ownerLive?.gender ?? ('male' as const),
-          outfit: ownerLive?.outfit ?? data.outfit,
-        }
+        id: sharedMeta.ownerUid,
+        name: ownerLive?.nickname || sharedMeta.ownerNickname || t('owner'),
+        email: sharedMeta.ownerEmail,
+        gender: ownerLive?.gender ?? ('male' as const),
+        outfit: ownerLive?.outfit ?? data.outfit,
+      }
       : {
-          id: 'owner',
-          name: data.nickname || user?.displayName || t('owner'),
-          email: user?.email ?? '',
-          gender: data.gender,
-          outfit: data.outfit,
-        },
+        id: 'owner',
+        name: data.nickname || user?.displayName || t('owner'),
+        email: user?.email ?? '',
+        gender: data.gender,
+        outfit: data.outfit,
+      },
     ...members.map((friend) => {
       const isMe = Boolean(user?.uid) && friend.id === user?.uid
       if (isMe) {
@@ -297,6 +307,37 @@ function RoomInterior({ room }: { room: Room }) {
           )}
         </div>
         <div className="room-header-actions">
+          {canEditRoom && !isPremium && !deleteCountdown && (
+            <button
+              type="button"
+              className="room-history-button"
+              style={{
+                background: 'linear-gradient(135deg, #fef3c7, #fde68a)',
+                borderColor: '#f59e0b',
+                color: '#92400e',
+                fontWeight: 800,
+              }}
+              onClick={() => {
+                if (data.plan !== 'gold') {
+                  setGoldStoreOpen(true)
+                  return
+                }
+                setUpgradeError('')
+                setUpgradeOpen(true)
+              }}
+            >
+              <Crown size={16} /> {l('อัปเกรด', 'Upgrade')}
+            </button>
+          )}
+          {canManageProjects && (
+            <button
+              type="button"
+              className="room-invite-button"
+              onClick={() => setInviteOpen(true)}
+            >
+              <UserPlus size={17} /> {l('เชิญคน', 'Invite')}
+            </button>
+          )}
           <div className="room-roster-anchor">
             <button
               type="button"
@@ -382,7 +423,7 @@ function RoomInterior({ room }: { room: Room }) {
                                             nextRole,
                                           ),
                                         )
-                                        .catch(() => {})
+                                        .catch(() => { })
                                     }
                                   }}
                                 />
@@ -422,37 +463,15 @@ function RoomInterior({ room }: { room: Room }) {
               </div>
             )}
           </div>
-          {canEditRoom && !isPremium && !deleteCountdown && (
-            <button
-              type="button"
-              className="room-history-button"
-              style={{
-                background: 'linear-gradient(135deg, #fef3c7, #fde68a)',
-                borderColor: '#f59e0b',
-                color: '#92400e',
-                fontWeight: 800,
-              }}
-              onClick={() => {
-                if (data.plan !== 'gold') {
-                  setGoldStoreOpen(true)
-                  return
-                }
-                setUpgradeError('')
-                setUpgradeOpen(true)
-              }}
-            >
-              <Crown size={16} /> {l('อัปเกรด Premium', 'Upgrade Premium')}
-            </button>
-          )}
-          {canManageProjects && (
-            <button
-              type="button"
-              className="room-invite-button"
-              onClick={() => setInviteOpen(true)}
-            >
-              <UserPlus size={17} /> {l('เชิญคน', 'Invite')}
-            </button>
-          )}
+          <button
+            type="button"
+            className="room-history-button"
+            aria-expanded={historyOpen}
+            aria-controls="room-project-history"
+            onClick={() => setHistoryOpen(!historyOpen)}
+          >
+            <History size={17} /> {t('projectHistory')}
+          </button>
           {canEditRoom && !deleteCountdown && (
             <button
               type="button"
@@ -463,18 +482,9 @@ function RoomInterior({ room }: { room: Room }) {
                 setEditRoomOpen(true)
               }}
             >
-              <Pencil size={15} /> {l('แก้ไขห้อง', 'Edit room')}
+              <Settings size={15} /> {l('จัดการห้อง', 'Manage room')}
             </button>
           )}
-          <button
-            type="button"
-            className="room-history-button"
-            aria-expanded={historyOpen}
-            aria-controls="room-project-history"
-            onClick={() => setHistoryOpen(!historyOpen)}
-          >
-            <History size={17} /> {t('projectHistory')}
-          </button>
           {!canEditRoom && (
             <button
               type="button"
@@ -483,16 +493,6 @@ function RoomInterior({ room }: { room: Room }) {
             >
               <LogOut size={16} />
               {l('ออกจากห้อง', 'Leave room')}
-            </button>
-          )}
-          {canEditRoom && !deleteCountdown && (
-            <button
-              type="button"
-              className="room-delete-button"
-              onClick={() => setConfirmDeleteOpen(true)}
-            >
-              <Trash2 size={16} />
-              {l('ลบห้อง', 'Delete room')}
             </button>
           )}
         </div>
@@ -572,23 +572,23 @@ function RoomInterior({ room }: { room: Room }) {
         projects={scene.projects}
         people={people}
         historyOpen={historyOpen}
+        onCloseHistory={() => setHistoryOpen(false)}
         canManage={canManageProjects}
         isOwner={myRole === 'owner'}
         maxProjects={maxProjects}
         maxProcesses={maxProcesses}
         isExpiredPremium={isExpiredPremium}
-        onRequestUpgrade={
-          canEditRoom
-            ? () => {
-                if (data.plan !== 'gold') {
-                  setGoldStoreOpen(true)
-                } else {
-                  setUpgradeError('')
-                  setUpgradeOpen(true)
-                }
-              }
-            : undefined
-        }
+        templates={roomTemplates}
+        canUseTemplates={canUseTemplates}
+        onSaveTemplates={(next) => saveRoomTemplates(room.id, next)}
+        onRequestUpgrade={() => {
+          if (canEditRoom && data.plan === 'gold' && !isPremium) {
+            setUpgradeError('')
+            setUpgradeOpen(true)
+          } else {
+            setGoldStoreOpen(true)
+          }
+        }}
         currentUserEmail={user?.email ?? ''}
         currentUserUid={user?.uid ?? ''}
         onDeleteProject={(projectId) => {
@@ -597,7 +597,7 @@ function RoomInterior({ room }: { room: Room }) {
               .then(({ deleteRoomProject }) =>
                 deleteRoomProject(room.id, projectId),
               )
-              .catch(() => {})
+              .catch(() => { })
           }
         }}
         onPatchProcess={(projectId, next) => {
@@ -605,11 +605,11 @@ function RoomInterior({ room }: { room: Room }) {
             (prev ?? scene.projects).map((proj) =>
               proj.id === projectId
                 ? {
-                    ...proj,
-                    processes: proj.processes.map((p) =>
-                      p.id === next.id ? next : p,
-                    ),
-                  }
+                  ...proj,
+                  processes: proj.processes.map((p) =>
+                    p.id === next.id ? next : p,
+                  ),
+                }
                 : proj,
             ),
           )
@@ -780,49 +780,86 @@ function RoomInterior({ room }: { room: Room }) {
       )}
       {editRoomOpen && (
         <Modal
-          title={l('แก้ไขข้อมูลห้อง', 'Edit Office Info')}
+          title={l('จัดการห้อง', 'Manage Office')}
           onClose={() => setEditRoomOpen(false)}
         >
-          <form
-            className="stack-form"
-            onSubmit={(e) => {
-              e.preventDefault()
-              if (!editName.trim()) return
-              updateRoomInfo(room.id, editName, editDesc)
-              setEditRoomOpen(false)
-            }}
-          >
-            <label>
-              <span>{l('ชื่อห้อง', 'Office name')}</span>
-              <input
-                value={editName}
-                maxLength={100}
-                required
-                onChange={(e) => setEditName(e.target.value)}
-              />
-            </label>
-            <label>
-              <span>{l('รายละเอียด (ไม่บังคับ)', 'Description (optional)')}</span>
-              <textarea
-                rows={3}
-                value={editDesc}
-                maxLength={240}
-                onChange={(e) => setEditDesc(e.target.value)}
-              />
-            </label>
-            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10 }}>
+          <div style={{ display: 'grid', gap: 18 }}>
+            <form
+              className="stack-form"
+              onSubmit={(e) => {
+                e.preventDefault()
+                if (!editName.trim()) return
+                updateRoomInfo(room.id, editName, editDesc)
+                setEditRoomOpen(false)
+              }}
+            >
+              <label>
+                <span>{l('ชื่อห้อง', 'Office name')}</span>
+                <input
+                  value={editName}
+                  maxLength={100}
+                  required
+                  onChange={(e) => setEditName(e.target.value)}
+                />
+              </label>
+              <label>
+                <span>{l('รายละเอียด (ไม่บังคับ)', 'Description (optional)')}</span>
+                <textarea
+                  rows={3}
+                  value={editDesc}
+                  maxLength={240}
+                  onChange={(e) => setEditDesc(e.target.value)}
+                />
+              </label>
+              <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10 }}>
+                <button
+                  type="button"
+                  className="secondary-button"
+                  onClick={() => setEditRoomOpen(false)}
+                >
+                  {t('cancel')}
+                </button>
+                <button type="submit" className="primary-action">
+                  {t('save')}
+                </button>
+              </div>
+            </form>
+
+            <div
+              style={{
+                paddingTop: 14,
+                borderTop: '1px solid #fecaca',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                gap: 12,
+                flexWrap: 'wrap',
+              }}
+            >
+              <div style={{ display: 'grid', gap: 2 }}>
+                <strong style={{ fontSize: 13, color: '#991b1b' }}>
+                  {l('ลบห้องนี้', 'Delete this Office')}
+                </strong>
+                <small style={{ fontSize: 12, color: '#64748b' }}>
+                  {l(
+                    'ห้องจะถูกตั้งเวลานับถอยหลัง 7 วันก่อนลบถาวร',
+                    'Scheduled for permanent deletion after 7 days',
+                  )}
+                </small>
+              </div>
               <button
                 type="button"
-                className="secondary-button"
-                onClick={() => setEditRoomOpen(false)}
+                className="room-delete-button"
+                onClick={() => {
+                  setEditRoomOpen(false)
+                  setConfirmDeleteOpen(true)
+                }}
               >
-                {t('cancel')}
-              </button>
-              <button type="submit" className="primary-action">
-                {t('save')}
+                <Trash2 size={15} aria-hidden="true" />
+                {l('ลบห้อง', 'Delete room')}
               </button>
             </div>
-          </form>
+          </div>
         </Modal>
       )}
       {confirmDeleteOpen && (

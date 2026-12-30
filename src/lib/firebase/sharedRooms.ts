@@ -25,6 +25,10 @@ import {
   type RoomScene,
 } from '../../roomScene'
 import type { RoomProcess } from '../../roomProcessDates'
+import {
+  sanitizeTemplatesList,
+  type ProjectTemplate,
+} from '../../projectTemplates'
 
 export type OfficeRole = 'owner' | 'manager' | 'member'
 
@@ -47,6 +51,7 @@ export type SharedRoomDoc = {
   members: Record<string, SharedRoomMember>
   memberRoles: Record<string, OfficeRole>
   scene: RoomScene
+  templates: ProjectTemplate[]
 }
 
 function parseSharedRoom(
@@ -103,6 +108,7 @@ function parseSharedRoom(
     members,
     memberRoles,
     scene: sceneParsed.data,
+    templates: sanitizeTemplatesList(raw.templates),
   }
 }
 
@@ -263,6 +269,19 @@ export async function updateSharedRoomInfo(
   await updateDoc(doc(getWorkhardFirestore(), 'workhard_rooms', safeRoomId), {
     name: name.trim().slice(0, 100),
     description: description.trim().slice(0, 240),
+    updatedAt: serverTimestamp(),
+  })
+}
+
+export async function updateSharedRoomTemplates(
+  roomId: string,
+  templates: ProjectTemplate[],
+) {
+  const safeRoomId = assertSafeId(roomId)
+  const clean = sanitizeTemplatesList(templates)
+  const payload = JSON.parse(JSON.stringify(clean)) as ProjectTemplate[]
+  await updateDoc(doc(getWorkhardFirestore(), 'workhard_rooms', safeRoomId), {
+    templates: payload,
     updatedAt: serverTimestamp(),
   })
 }

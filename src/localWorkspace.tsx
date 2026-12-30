@@ -30,6 +30,11 @@ import {
 import type { FriendRequest } from './lib/firebase/friendRequests'
 import type { RoomInvite } from './lib/firebase/roomInvites'
 import type { SharedRoomDoc } from './lib/firebase/sharedRooms'
+import {
+  projectTemplateSchema,
+  sanitizeTemplatesList,
+  type ProjectTemplate,
+} from './projectTemplates'
 
 const planSchema = z.enum(['member', 'gold'])
 export const animalSchema = z.enum([
@@ -147,6 +152,7 @@ const roomSchema = z.object({
   deletedAt: z.number().nullable().optional(),
   memberIds: z.array(z.string()).default([]),
   scene: roomSceneSchema.default(initialRoomScene),
+  templates: z.array(projectTemplateSchema).optional(),
 })
 const calendarNoteSchema = z.object({
   id: z.string(),
@@ -186,6 +192,7 @@ const workspaceSchema = z.object({
   starredProjectIds: z.array(z.string()).default([]),
   starredPersonalTaskIds: z.array(z.string()).default([]),
   removedFriendKeys: z.array(z.string()).default([]),
+  personalTemplates: z.array(projectTemplateSchema).catch([]).default([]),
 })
 type Workspace = z.infer<typeof workspaceSchema>
 const GUEST_STORAGE_KEY = 'workhard-local-workspace-v1'
@@ -247,6 +254,7 @@ function loadWorkspace(
     starredProjectIds: [],
     starredPersonalTaskIds: [],
     removedFriendKeys: [],
+    personalTemplates: [],
   }
   try {
     const stored = localStorage.getItem(storageKey)
@@ -364,6 +372,11 @@ type WorkspaceContextValue = {
   toggleStarRoom: (roomId: string) => void
   toggleStarProject: (projectId: string) => void
   toggleStarPersonalTask: (taskId: string) => void
+  savePersonalTemplates: (templates: ProjectTemplate[]) => void
+  saveRoomTemplates: (
+    roomId: string,
+    templates: ProjectTemplate[],
+  ) => Promise<void>
   flushPendingSave: () => Promise<void>
 }
 const WorkspaceContext = createContext<WorkspaceContextValue | null>(null)
@@ -988,6 +1001,7 @@ function LocalWorkspaceSession({
                     ? shared.scene.projects
                     : (existing?.scene.projects ?? []),
               },
+              templates: shared.templates,
             }
           }
 
@@ -1846,6 +1860,7 @@ function LocalWorkspaceSession({
         lastActivityAt: new Date().toISOString(),
         memberIds: [],
         scene: initialRoomScene(),
+        templates: [],
       }
       save({
         ...data,
@@ -1895,6 +1910,7 @@ function LocalWorkspaceSession({
             createdAt: new Date().toISOString(),
             memberIds: [],
             scene: initialRoomScene(),
+            templates: [],
           },
         ],
       })
@@ -2305,6 +2321,42 @@ function LocalWorkspaceSession({
           }),
         )
         return false
+      }
+    },
+    savePersonalTemplates: (templates) => {
+      const clean = sanitizeTemplatesList(templates)
+      save({
+        ...stateRef.current.data,
+        personalTemplates: clean,
+      })
+    },
+    saveRoomTemplates: async (roomId, templates) => {
+      const clean = sanitizeTemplatesList(templates)
+      const curData = stateRef.current.data
+      const nextWorkspace: Workspace = {
+        ...curData,
+        rooms: curData.rooms.map((room) =>
+          room.id === roomId ? { ...room, templates: clean } : room,
+        ),
+      }
+      if (uid && configured) {
+        const { updateSharedRoomTemplates } = await import(
+          './lib/firebase/sharedRooms'
+        )
+        await updateSharedRoomTemplates(roomId, clean)
+        try {
+          localStorage.setItem(storageKey, JSON.stringify(nextWorkspace))
+        } catch {
+          // ignore
+        }
+        const nextState = {
+          data: nextWorkspace,
+          persistent: stateRef.current.persistent,
+        }
+        stateRef.current = nextState
+        setState(nextState)
+      } else {
+        save(nextWorkspace)
       }
     },
   }),

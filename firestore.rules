@@ -379,6 +379,7 @@ service cloud.firestore {
         && (!('members' in request.resource.data) || request.resource.data.members.keys().hasOnly([request.auth.uid]))
         && (!('deletedAt' in request.resource.data) || request.resource.data.deletedAt == null)
         && (request.resource.data.tier != 'premium' || isGoldUser())
+        && (!('templates' in request.resource.data) || (request.resource.data.templates is list && request.resource.data.templates.size() <= 5))
         && validStr(request.resource.data.name, 100)
         && validStr(request.resource.data.description, 260)
         && request.resource.data.updatedAt == request.time;
@@ -403,20 +404,33 @@ service cloud.firestore {
         )
         && validStr(request.resource.data.name, 100)
         && validStr(request.resource.data.description, 260)
+        && (
+          !('templates' in request.resource.data)
+          || (
+            request.resource.data.templates is list
+            && request.resource.data.templates.size() <= 5
+            && (
+              request.resource.data.templates == resource.data.get('templates', [])
+              || (resource.data.tier == 'premium' && isOwnerGold(resource.data.ownerUid))
+              || isGoldUser()
+              || request.resource.data.templates.size() < resource.data.get('templates', []).size()
+            )
+          )
+        )
         && request.resource.data.updatedAt == request.time
         && (
-          // 1. Room owner can manage metadata, roles, scene, soft-delete, and REMOVE members (cannot force-add strangers)
+          // 1. Room owner can manage metadata, roles, scene, templates, soft-delete, and REMOVE members (cannot force-add strangers)
           (
             resource.data.ownerUid == request.auth.uid
             && resource.data.memberUids.hasAll(request.resource.data.memberUids)
             && request.auth.uid in request.resource.data.memberUids
           )
-          // 2. Managers can update scene on active rooms
+          // 2. Managers can update scene and SOP templates on active rooms
           || (
             request.auth.uid in resource.data.memberUids
             && isRoomNotDeleted()
             && resource.data.get('memberRoles', {}).get(request.auth.uid, 'member') == 'manager'
-            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['scene', 'updatedAt'])
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['scene', 'templates', 'updatedAt'])
           )
           // 3. Non-owner member leaving the room (can ONLY remove themselves)
           || (
@@ -538,6 +552,16 @@ service cloud.firestore {
         && (!('outfit' in request.resource.data) || validOutfitFor(request.resource.data.outfit, request.resource.data.ownedItems))
         && (!('calendarNotes' in request.resource.data) || (request.resource.data.calendarNotes is map && request.resource.data.calendarNotes.size() <= 366))
         && (!('leaveDays' in request.resource.data) || (request.resource.data.leaveDays is map && request.resource.data.leaveDays.size() <= 180))
+        && (
+          !('personalTemplates' in request.resource.data)
+          || (
+            request.resource.data.personalTemplates is list
+            && (
+              request.resource.data.personalTemplates.size() == 0
+              || (request.resource.data.personalTemplates.size() <= 5 && isGoldUser())
+            )
+          )
+        )
         && request.resource.data.goldCoins >= 0
         && request.resource.data.goldCoins <= 1000000
         && request.resource.data.goldCoins <= userGoldCoins(uid)
@@ -591,6 +615,18 @@ service cloud.firestore {
         && (!('starredRoomIds' in request.resource.data) || request.resource.data.starredRoomIds.size() <= 100)
         && (!('starredProjectIds' in request.resource.data) || request.resource.data.starredProjectIds.size() <= 300)
         && (!('starredPersonalTaskIds' in request.resource.data) || request.resource.data.starredPersonalTaskIds.size() <= 100)
+        && (
+          !('personalTemplates' in request.resource.data)
+          || (
+            request.resource.data.personalTemplates is list
+            && request.resource.data.personalTemplates.size() <= 5
+            && (
+              request.resource.data.personalTemplates == resource.data.get('personalTemplates', [])
+              || isGoldUser()
+              || request.resource.data.personalTemplates.size() < resource.data.get('personalTemplates', []).size()
+            )
+          )
+        )
         && request.resource.data.updatedAt == request.time
       );
       allow list: if false;
