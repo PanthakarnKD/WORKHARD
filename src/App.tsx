@@ -32,24 +32,22 @@ import {
   Share,
   Building2,
   Crown,
+  Star,
 } from 'lucide-react'
+import { useQueryClient } from '@tanstack/react-query'
 import { useLocale, type MessageKey } from './locale'
 import { useSidebarWidth } from './useSidebarWidth'
-import TeamPanel from './TeamPanel'
 import { useClickMotion } from './useClickMotion'
 import { usePointerLight } from './usePointerLight'
 import ProfileCard from './ProfileCard'
-import LocalWorkspacePage from './LocalWorkspacePage'
-import WelcomePage from './WelcomePage'
 import { useLocalWorkspace } from './localWorkspace'
+import { useFlipList } from './useFlipList'
 import { useAuth } from './authContext'
-import MiniCalendar from './MiniCalendar'
 import NotificationBell from './NotificationBell'
-import LegalPage from './LegalPage'
 import Modal from './Modal'
 import AppSplashScreen from './AppSplashScreen'
 import { usePwaInstall } from './usePwaInstall'
-import { isAdminUid } from './lib/firebase/admin'
+import { isAdminUid } from './lib/accountHelpers'
 
 function hasSplashCompleted(): boolean {
   if (typeof window === 'undefined') return true
@@ -110,7 +108,12 @@ function isInsideHorizontalScroller(
   return false
 }
 
-const WorkspacePage = lazy(() => import('./WorkspacePage'))
+const WelcomePage = lazy(() => import('./WelcomePage'))
+const LocalWorkspacePage = lazy(() => import('./LocalWorkspacePage'))
+const LegalPage = lazy(() => import('./LegalPage'))
+const DashboardPage = lazy(() => import('./DashboardPage'))
+const MiniCalendar = lazy(() => import('./MiniCalendar'))
+const TeamPanel = lazy(() => import('./TeamPanel'))
 const FirebasePage = lazy(() => import('./FirebasePage'))
 const DemoAdminPage = lazy(() => import('./DemoAdminPage'))
 const RoomPage = lazy(() => import('./RoomPage'))
@@ -190,10 +193,12 @@ function WorkspaceShellWrap({
 function GoldBalancePill({
   coins,
   locale,
+  cloudLoaded,
   onClick,
 }: {
   coins: number
   locale: 'th' | 'en'
+  cloudLoaded: boolean
   onClick: () => void
 }) {
   const [displayCoins, setDisplayCoins] = useState(coins)
@@ -202,6 +207,17 @@ function GoldBalancePill({
   )
   const prevCoinsRef = useRef(coins)
   const animRef = useRef<number | null>(null)
+  const settledRef = useRef(false)
+
+  // Suppress floating "+Gold" pop during initial app-open balance hydration (0 -> starting balance),
+  // while still keeping the smooth rolling digits and showing "+Gold" pop on all real gains afterward.
+  useEffect(() => {
+    if (!cloudLoaded) return
+    const timer = window.setTimeout(() => {
+      settledRef.current = true
+    }, 800)
+    return () => window.clearTimeout(timer)
+  }, [cloudLoaded])
 
   useEffect(() => {
     const from = prevCoinsRef.current
@@ -211,15 +227,18 @@ function GoldBalancePill({
 
     const delta = to - from
     let popTimer: number | null = null
-    if (delta > 0) {
+    let showTimer: number | null = null
+    const isInitialStartupHydration = !settledRef.current && from === 0
+    if (delta > 0 && !isInitialStartupHydration) {
       const id = Date.now()
-      const showTimer = window.setTimeout(() => {
+      showTimer = window.setTimeout(() => {
         setGainPop({ id, amount: delta })
       }, 0)
       popTimer = window.setTimeout(() => {
         setGainPop((cur) => (cur?.id === id ? null : cur))
       }, 1500)
-      void showTimer
+    } else if (isInitialStartupHydration) {
+      settledRef.current = true
     }
 
     const duration = 720
@@ -240,12 +259,14 @@ function GoldBalancePill({
 
     return () => {
       if (animRef.current !== null) cancelAnimationFrame(animRef.current)
+      if (showTimer !== null) window.clearTimeout(showTimer)
       if (popTimer !== null) window.clearTimeout(popTimer)
     }
   }, [coins])
 
   // Replay rolling coin counter + floating "+Gold" pop right after Gold Store modal shrinks away
   useEffect(() => {
+    let popTimer: number | null = null
     const onCelebrate = (event: Event) => {
       const amount = Number((event as CustomEvent<{ amount?: number }>).detail?.amount ?? 0)
       if (!Number.isFinite(amount) || amount <= 0) return
@@ -253,7 +274,9 @@ function GoldBalancePill({
       const from = Math.max(0, to - amount)
       const id = Date.now()
       setGainPop({ id, amount })
-      window.setTimeout(() => {
+      if (popTimer !== null) window.clearTimeout(popTimer)
+      popTimer = window.setTimeout(() => {
+        popTimer = null
         setGainPop((cur) => (cur?.id === id ? null : cur))
       }, 1900)
       const duration = 900
@@ -272,7 +295,14 @@ function GoldBalancePill({
       animRef.current = requestAnimationFrame(tick)
     }
     window.addEventListener('workhard:gold-celebrate', onCelebrate)
-    return () => window.removeEventListener('workhard:gold-celebrate', onCelebrate)
+    return () => {
+      window.removeEventListener('workhard:gold-celebrate', onCelebrate)
+      if (popTimer !== null) window.clearTimeout(popTimer)
+      if (animRef.current !== null) {
+        cancelAnimationFrame(animRef.current)
+        animRef.current = null
+      }
+    }
   }, [])
 
   return (
@@ -383,7 +413,29 @@ export default function App() {
   )
   const [teamOpen, setTeamOpen] = useState(() => window.innerWidth >= 1200)
   const effectiveTeamOpen = isDesktopWide || teamOpen
-  const { data, cloudLoaded, blocked } = useLocalWorkspace()
+  const queryClient = useQueryClient()
+  const { user, loading: authLoading, configured, signOut } = useAuth()
+  const { data, cloudLoaded, blocked, flushPendingSave } = useLocalWorkspace()
+  const [toast, setToast] = useState<{
+    id: number
+    kind: 'error' | 'info'
+    message: string
+  } | null>(null)
+  const calendarWrapRef = useRef<HTMLDivElement | null>(null)
+  const sortedSidebarRooms = [...data.rooms].sort((a, b) => {
+    const rank = (room: (typeof data.rooms)[number]) => {
+      if (room.deletedAt) return -1
+      const starred = data.starredRoomIds.includes(room.id) ? 1 : 0
+      const premium = room.tier === 'premium' ? 1 : 0
+      const own = !room.ownerUid || room.ownerUid === user?.uid ? 1 : 0
+      return starred * 4 + premium * 2 + own
+    }
+    return rank(b) - rank(a)
+  })
+  const sidebarRoomsFlipRef = useFlipList<HTMLDivElement>(
+    sortedSidebarRooms.map((r) => r.id).join(','),
+    1000,
+  )
   const [roomsOpen, setRoomsOpen] = useState(() => data.rooms.length > 0)
   const [calendarPath, setCalendarPath] = useState<string | null>(null)
   const [goldStoreOpen, setGoldStoreOpen] = useState(false)
@@ -410,20 +462,76 @@ export default function App() {
       mqDesk.removeEventListener('change', onDeskChange)
     }
   }, [])
-  const { user, loading: authLoading, configured, signOut } = useAuth()
   const location = useLocation()
   const navigate = useNavigate()
   const clickMotion = useClickMotion()
   usePointerLight()
   const sidebar = useSidebarWidth()
-  const { locale, setLocale, t } = useLocale()
+  const { locale, activeLocale, setLocale, t } = useLocale()
   const calendarOpen = calendarPath === location.pathname
   const setCalendarOpen = (open: boolean) =>
     setCalendarPath(open ? location.pathname : null)
 
+  // Listen for global error/info toasts (prevents silent rollbacks)
+  useEffect(() => {
+    let timer: number | null = null
+    const onToast = (event: Event) => {
+      const detail = (
+        event as CustomEvent<{ kind?: 'error' | 'info'; message?: string }>
+      ).detail
+      if (!detail?.message) return
+      const id = Date.now()
+      setToast({ id, kind: detail.kind ?? 'info', message: detail.message })
+      if (timer !== null) window.clearTimeout(timer)
+      timer = window.setTimeout(() => {
+        setToast((cur) => (cur?.id === id ? null : cur))
+      }, 4500)
+    }
+    window.addEventListener('workhard:toast', onToast)
+    return () => {
+      window.removeEventListener('workhard:toast', onToast)
+      if (timer !== null) window.clearTimeout(timer)
+    }
+  }, [])
+
+  // Dismiss MiniCalendar popover on outside click or Escape key
+  useEffect(() => {
+    if (!calendarOpen) return
+    const onDown = (e: MouseEvent) => {
+      if (
+        calendarWrapRef.current &&
+        !calendarWrapRef.current.contains(e.target as Node)
+      ) {
+        setCalendarPath(null)
+      }
+    }
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setCalendarPath(null)
+    }
+    document.addEventListener('mousedown', onDown)
+    document.addEventListener('keydown', onKey)
+    return () => {
+      document.removeEventListener('mousedown', onDown)
+      document.removeEventListener('keydown', onKey)
+    }
+  }, [calendarOpen])
+
+  // Clear swipe animation direction after transition ends so Back/Forward doesn't replay stale slide
+  useEffect(() => {
+    if (!swipeDir) return
+    const timer = window.setTimeout(() => setSwipeDir(null), 420)
+    return () => window.clearTimeout(timer)
+  }, [swipeDir])
+
   const handleSwipeStart = (event: TouchEvent<HTMLElement>) => {
     if (!isMobile || menuOpen || event.touches.length !== 1) return
-    if (document.querySelector('.modal-overlay')) return
+    if (
+      document.querySelector(
+        '.modal-overlay, .topbar-notif-popover, .room-roster-popover, .topbar-calendar-popover',
+      )
+    ) {
+      return
+    }
     if (isInsideHorizontalScroller(event.target, event.currentTarget)) return
     const touch = event.touches[0]
     touchStartRef.current = {
@@ -464,8 +572,18 @@ export default function App() {
       navigate(MOBILE_TAB_PATHS[idx - 1])
     }
   }
-  if (location.pathname === '/privacy') return <LegalPage kind="privacy" />
-  if (location.pathname === '/terms') return <LegalPage kind="terms" />
+  if (location.pathname === '/privacy')
+    return (
+      <Suspense fallback={<div className="content" role="status">{t('loading')}</div>}>
+        <LegalPage kind="privacy" />
+      </Suspense>
+    )
+  if (location.pathname === '/terms')
+    return (
+      <Suspense fallback={<div className="content" role="status">{t('loading')}</div>}>
+        <LegalPage kind="terms" />
+      </Suspense>
+    )
   if (configured && authLoading)
     return (
       <div
@@ -482,50 +600,7 @@ export default function App() {
         {t('loading')}
       </div>
     )
-  if (configured && user && user.emailVerified && !splashDone) {
-    // Preserve invite link query params so already-signed-in users land on /rooms?invites=1
-    const params = new URLSearchParams(location.search)
-    if (params.get('invite') === '1' || params.get('room')) {
-      try {
-        sessionStorage.setItem('workhard-pending-invite', '1')
-      } catch {
-        // ignore
-      }
-    }
-    return (
-      <AppSplashScreen
-        user={user}
-        onComplete={() => {
-          try {
-            sessionStorage.setItem('workhard-splash-done', '1')
-          } catch {
-            // ignore storage errors
-          }
-          setSplashDone(true)
-          let hasInvite: boolean
-          try {
-            hasInvite = Boolean(
-              sessionStorage.getItem('workhard-pending-invite'),
-            )
-          } catch {
-            hasInvite = false
-          }
-          if (hasInvite) {
-            navigate('/rooms?invites=1', { replace: true })
-          } else if (
-            location.pathname === '/' ||
-            location.pathname === '/welcome'
-          ) {
-            navigate('/dashboard', { replace: true })
-          }
-        }}
-      />
-    )
-  }
-  if (location.pathname === '/' || location.pathname === '/welcome')
-    return <WelcomePage />
-  if (configured && (!user || !user.emailVerified))
-    return <Navigate to="/welcome" replace />
+  // Enforce blocked screen BEFORE splash screen so suspended accounts never flash the workspace
   if (configured && user && blocked) {
     return (
       <div
@@ -568,6 +643,53 @@ export default function App() {
       </div>
     )
   }
+  if (configured && user && user.emailVerified && !splashDone) {
+    const params = new URLSearchParams(location.search)
+    if (params.get('invite') === '1' || params.get('room')) {
+      try {
+        sessionStorage.setItem('workhard-pending-invite', '1')
+      } catch {
+        // ignore
+      }
+    }
+    return (
+      <AppSplashScreen
+        user={user}
+        onComplete={() => {
+          try {
+            sessionStorage.setItem('workhard-splash-done', '1')
+          } catch {
+            // ignore storage errors
+          }
+          setSplashDone(true)
+          let hasInvite: boolean
+          try {
+            hasInvite = Boolean(
+              sessionStorage.getItem('workhard-pending-invite'),
+            )
+          } catch {
+            hasInvite = false
+          }
+          if (hasInvite) {
+            navigate('/rooms?invites=1', { replace: true })
+          } else if (
+            location.pathname === '/' ||
+            location.pathname === '/welcome'
+          ) {
+            navigate('/dashboard', { replace: true })
+          }
+        }}
+      />
+    )
+  }
+  if (location.pathname === '/' || location.pathname === '/welcome')
+    return (
+      <Suspense fallback={<div className="content" role="status">{t('loading')}</div>}>
+        <WelcomePage />
+      </Suspense>
+    )
+  if (configured && (!user || !user.emailVerified))
+    return <Navigate to="/welcome" replace />
   return (
     <WorkspaceShellWrap onClickCapture={clickMotion} exiting={appExiting}>
         {menuOpen && (
@@ -590,7 +712,14 @@ export default function App() {
             </span>
             <span className="brand-name">
               <strong>WORKHARD</strong>
-              <small>by pasework</small>
+              <a
+                href="https://pasework.vercel.app/"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="brand-pase-link"
+              >
+                by pasework
+              </a>
             </span>
             <button
               className="close-menu"
@@ -679,29 +808,67 @@ export default function App() {
                     inert={!roomsOpen || sidebar.collapsed}
                     aria-hidden={!roomsOpen || sidebar.collapsed}
                   >
-                    <div>
-                      {data.rooms.map((room) => (
-                        <NavLink
-                          key={room.id}
-                          to={'/rooms/' + room.id}
-                          className={({ isActive }) =>
-                            `zone-room-link ${isActive ? 'active' : ''} ${room.deletedAt ? 'is-pending-delete' : ''}`
+                    <div ref={sidebarRoomsFlipRef}>
+                      {sortedSidebarRooms.map((room) => {
+                          const isDeleting = Boolean(room.deletedAt)
+                          const starred =
+                            !isDeleting && data.starredRoomIds.includes(room.id)
+                          if (isDeleting) {
+                            return (
+                              <span
+                                key={room.id}
+                                data-flip-id={room.id}
+                                className="zone-room-link is-pending-delete is-locked"
+                                aria-disabled="true"
+                                title={
+                                  locale === 'th'
+                                    ? 'ห้องกำลังลบ'
+                                    : 'Deleting room'
+                                }
+                              >
+                                <span
+                                  className="zone-room-badge"
+                                  aria-hidden="true"
+                                >
+                                  <Building2 size={11} strokeWidth={2.3} />
+                                </span>
+                                <span>{room.name}</span>
+                              </span>
+                            )
                           }
-                          onClick={() => setMenuOpen(false)}
-                        >
-                          <span
-                            className={`zone-room-badge ${room.tier === 'premium' ? 'is-premium' : ''}`}
-                            aria-hidden="true"
-                          >
-                            {room.tier === 'premium' ? (
-                              <Crown size={11} strokeWidth={2.4} />
-                            ) : (
-                              <Building2 size={11} strokeWidth={2.3} />
-                            )}
-                          </span>
-                          <span>{room.name}</span>
-                        </NavLink>
-                      ))}
+                          return (
+                            <NavLink
+                              key={room.id}
+                              data-flip-id={room.id}
+                              to={'/rooms/' + room.id}
+                              className={({ isActive }) =>
+                                `zone-room-link ${isActive ? 'active' : ''}`
+                              }
+                              onClick={() => setMenuOpen(false)}
+                            >
+                              <span
+                                className={`zone-room-badge ${room.tier === 'premium' ? 'is-premium' : ''}`}
+                                aria-hidden="true"
+                              >
+                                {room.tier === 'premium' ? (
+                                  <Crown size={11} strokeWidth={2.4} />
+                                ) : (
+                                  <Building2 size={11} strokeWidth={2.3} />
+                                )}
+                              </span>
+                              <span>{room.name}</span>
+                              {starred && (
+                                <Star
+                                  size={12}
+                                  className="zone-room-star"
+                                  fill="#f59e0b"
+                                  stroke="#f59e0b"
+                                  aria-hidden="true"
+                                />
+                              )}
+                            </NavLink>
+                          )
+                        })}
                       <Link
                         to="/rooms?create=1"
                         className="zone-create-link"
@@ -830,6 +997,7 @@ export default function App() {
                 key={user?.uid ?? 'guest'}
                 coins={data.goldCoins}
                 locale={locale}
+                cloudLoaded={cloudLoaded}
                 onClick={() => setGoldStoreOpen(true)}
               />
               {(pwa.canPrompt || pwa.iosGuideAvailable) && (
@@ -855,8 +1023,9 @@ export default function App() {
               )}
               <NotificationBell onOpenFriends={() => setTeamOpen(true)} />
               {!isMobile && location.pathname !== '/dashboard' && (
-                <div className="topbar-calendar-wrap">
+                <div className="topbar-calendar-wrap" ref={calendarWrapRef}>
                   <button
+                    type="button"
                     className="icon-button"
                     aria-expanded={calendarOpen}
                     aria-label={locale === 'th' ? 'ปฏิทินย่อ' : 'Mini calendar'}
@@ -867,10 +1036,12 @@ export default function App() {
                   </button>
                   {calendarOpen && (
                     <div className="topbar-calendar-popover">
-                      <MiniCalendar
-                        compact
-                        onNavigate={() => setCalendarOpen(false)}
-                      />
+                      <Suspense fallback={null}>
+                        <MiniCalendar
+                          compact
+                          onNavigate={() => setCalendarOpen(false)}
+                        />
+                      </Suspense>
                     </div>
                   )}
                 </div>
@@ -902,18 +1073,20 @@ export default function App() {
                 aria-label={t('language')}
               >
                 <Globe size={17} aria-hidden="true" />
-                <span className={`lang-pill-track is-${locale}`}>
+                <span className={`lang-pill-track is-${activeLocale}`}>
                   <span className="lang-pill-thumb" aria-hidden="true" />
                   <button
+                    type="button"
                     lang="th"
-                    aria-pressed={locale === 'th'}
+                    aria-pressed={activeLocale === 'th'}
                     onClick={() => setLocale('th')}
                   >
                     ไทย
                   </button>
                   <button
+                    type="button"
                     lang="en"
-                    aria-pressed={locale === 'en'}
+                    aria-pressed={activeLocale === 'en'}
                     onClick={() => setLocale('en')}
                   >
                     EN
@@ -922,6 +1095,7 @@ export default function App() {
               </div>
               {!isDesktopWide && (
                 <button
+                  type="button"
                   className="icon-button team-toggle"
                   onClick={() => setTeamOpen(!teamOpen)}
                   aria-expanded={effectiveTeamOpen}
@@ -934,7 +1108,7 @@ export default function App() {
             </div>
           </header>
           <div
-            key={location.pathname + location.search}
+            key={location.pathname}
             className={`route-motion ${swipeDir ? `swipe-${swipeDir}` : ''}`}
           >
             <Suspense
@@ -950,12 +1124,14 @@ export default function App() {
                 <Route path="/tasks/assigned" element={<AssignedTasksPage />} />
                 <Route path="/tasks/:taskId" element={<TrackingPage />} />
                 <Route path="/admin" element={<AdminPage />} />
-                {navigation.map(({ label, path, color }) => (
+                {navigation.map(({ label, path }) => (
                   <Route
                     key={path}
                     path={path}
                     element={
-                      label === 'tasks' ? (
+                      label === 'dashboard' ? (
+                        <DashboardPage />
+                      ) : label === 'tasks' ? (
                         <TrackingPage />
                       ) : label === 'demoAdmin' ? (
                         isAdminUid(user?.uid) ? (
@@ -972,7 +1148,7 @@ export default function App() {
                       ) : label === 'rooms' || label === 'friends' ? (
                         <LocalWorkspacePage section={label} />
                       ) : (
-                        <WorkspacePage section={label} color={color} />
+                        <Navigate to="/rooms" replace />
                       )
                     }
                   />
@@ -1005,10 +1181,12 @@ export default function App() {
           onTouchStart={handleSwipeStart}
           onTouchEnd={handleSwipeEnd}
         >
-          <TeamPanel
-            onClose={() => setTeamOpen(false)}
-            closable={!isDesktopWide}
-          />
+          <Suspense fallback={null}>
+            <TeamPanel
+              onClose={() => setTeamOpen(false)}
+              closable={!isDesktopWide}
+            />
+          </Suspense>
         </div>
         {isMobile && (
           <nav
@@ -1230,7 +1408,24 @@ export default function App() {
                       await new Promise((resolve) =>
                         window.setTimeout(resolve, 360),
                       )
-                      if (user) await signOut()
+                      if (user) {
+                        const prevUid = user.uid
+                        await flushPendingSave()
+                        await signOut()
+                        // Thorough shared-device cache & storage cleanup
+                        queryClient.clear()
+                        try {
+                          localStorage.removeItem(`workhard-workspace-v1:${prevUid}`)
+                          localStorage.removeItem(`workhard-last-payment-v1:${prevUid}`)
+                        } catch {
+                          // ignore
+                        }
+                        import('./lib/firebase/userDirectory')
+                          .then(({ clearProfileMemoryCache }) =>
+                            clearProfileMemoryCache(),
+                          )
+                          .catch(() => {})
+                      }
                       setSplashDone(false)
                       setGoldStoreOpen(false)
                       navigate('/welcome')
@@ -1252,6 +1447,46 @@ export default function App() {
               </div>
             </div>
           </Modal>
+        )}
+        {toast && (
+          <div
+            role="status"
+            aria-live="polite"
+            style={{
+              position: 'fixed',
+              bottom: isMobile ? 86 : 24,
+              right: 20,
+              zIndex: 9999,
+              maxWidth: 360,
+              padding: '12px 16px',
+              borderRadius: 14,
+              background: toast.kind === 'error' ? '#991b1b' : '#192842',
+              color: '#ffffff',
+              fontSize: 13.5,
+              fontWeight: 600,
+              boxShadow: '0 12px 32px rgba(15,23,42,0.22)',
+              display: 'flex',
+              alignItems: 'center',
+              gap: 10,
+            }}
+          >
+            <span>{toast.message}</span>
+            <button
+              type="button"
+              onClick={() => setToast(null)}
+              aria-label={t('cancel')}
+              style={{
+                background: 'transparent',
+                border: 'none',
+                color: '#ffffff',
+                cursor: 'pointer',
+                padding: 2,
+                display: 'inline-flex',
+              }}
+            >
+              <X size={15} />
+            </button>
+          </div>
         )}
       </WorkspaceShellWrap>
   )

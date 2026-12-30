@@ -22,6 +22,7 @@ import {
   RotateCcw,
   Search,
   Sparkles,
+  Star,
   Trash2,
   UserRound,
 } from 'lucide-react'
@@ -33,6 +34,8 @@ import { sceneId, type RoomProject, type RoomScene } from './roomScene'
 import { useTrackingText } from './tracking/ui'
 import { useEmailNicknames } from './useEmailNicknames'
 import { useAuth } from './authContext'
+import { useLocalWorkspace } from './localWorkspace'
+import { useFlipList } from './useFlipList'
 
 type Person = { id: string; name: string; email?: string }
 type Process = RoomProject['processes'][number]
@@ -59,11 +62,12 @@ export default function RoomProjects({
   historyOpen,
   canManage = true,
   isOwner = true,
-  maxProjects = 7,
+  maxProjects = 3,
   maxProcesses = 7,
   isExpiredPremium = false,
   onRequestUpgrade,
   onDeleteProject,
+  onPatchProcess,
   currentUserEmail = '',
   currentUserUid = '',
   onChange,
@@ -78,6 +82,7 @@ export default function RoomProjects({
   isExpiredPremium?: boolean
   onRequestUpgrade?: () => void
   onDeleteProject?: (projectId: string) => void
+  onPatchProcess?: (projectId: string, next: Process) => void
   currentUserEmail?: string
   currentUserUid?: string
   onChange: (
@@ -86,10 +91,16 @@ export default function RoomProjects({
   ) => void
 }) {
   const { l } = useTrackingText()
+  const { data: workspaceData, toggleStarProject } = useLocalWorkspace()
+  const starredProjectIds = workspaceData.starredProjectIds
   const [editing, setEditing] = useState<RoomProject | 'new' | null>(null)
   const [limitNotice, setLimitNotice] = useState('')
   const [celebrating, setCelebrating] = useState<string | null>(null)
   const [expandedId, setExpandedId] = useState<string | null>(null)
+  const [confirmProjectAction, setConfirmProjectAction] = useState<{
+    mode: 'soft' | 'permanent'
+    project: RoomProject
+  } | null>(null)
   const myEmail = currentUserEmail.trim().toLowerCase()
   const canToggleStep = (process: Process) => {
     if (canManage) return true
@@ -107,8 +118,16 @@ export default function RoomProjects({
   )
   const TRASH_MS = 7 * 86_400_000
   const [nowMs, setNowMs] = useState(Date.now)
-  const active = projects.filter(
-    (project) => !project.archivedAt && !project.deletedAt,
+  const active = projects
+    .filter((project) => !project.archivedAt && !project.deletedAt)
+    .sort((a, b) => {
+      const sa = starredProjectIds.includes(a.id) ? 1 : 0
+      const sb = starredProjectIds.includes(b.id) ? 1 : 0
+      return sb - sa
+    })
+  const projectsFlipRef = useFlipList<HTMLElement>(
+    active.map((p) => p.id).join(','),
+    1000,
   )
   const history = projects.filter(
     (project) => project.archivedAt && !project.deletedAt,
@@ -133,7 +152,7 @@ export default function RoomProjects({
     return Math.max(1, Math.ceil((ts + TRASH_MS - nowMs) / 86_400_000))
   }
   return (
-    <section className="room-projects">
+    <section className="room-projects" ref={projectsFlipRef}>
       <div className="section-heading">
         <div>
           <h2>
@@ -155,8 +174,8 @@ export default function RoomProjects({
                 setLimitNotice(
                   isExpiredPremium
                     ? l(
-                      'ตอนนี้ Gold Member หมดอายุ จึงไม่สามารถสร้างโปรเจกต์เกิน 7 โปรเจกต์ได้ กรุณาต่ออายุ Gold Member',
-                      'Gold Member has expired. You cannot create more than 7 projects until renewed.',
+                      'ตอนนี้ Gold Member หมดอายุ จึงไม่สามารถสร้างโปรเจกต์เกิน 3 โปรเจกต์ได้ กรุณาต่ออายุ Gold Member',
+                      'Gold Member has expired. You cannot create more than 3 projects until renewed.',
                     )
                     : l(
                       `สร้างโปรเจกต์ครบโควต้าห้องแล้ว (${active.length}/${maxProjects} โปรเจกต์)`,
@@ -243,8 +262,8 @@ export default function RoomProjects({
                             setLimitNotice(
                               isExpiredPremium
                                 ? l(
-                                    'ตอนนี้ Gold Member หมดอายุ จึงไม่สามารถมีโปรเจกต์ที่กำลังทำเกิน 7 โปรเจกต์ได้',
-                                    'Gold Member expired. Active projects are capped at 7.',
+                                    'ตอนนี้ Gold Member หมดอายุ จึงไม่สามารถมีโปรเจกต์ที่กำลังทำเกิน 3 โปรเจกต์ได้',
+                                    'Gold Member expired. Active projects are capped at 3.',
                                   )
                                 : l(
                                     `ครบจำนวนโปรเจกต์สูงสุด (${maxProjects} โปรเจกต์) แล้ว`,
@@ -272,17 +291,12 @@ export default function RoomProjects({
                         <button
                           type="button"
                           className="btn-perm-del-proj"
-                          onClick={() => {
-                            const ok = window.confirm(
-                              l(
-                                `ลบโปรเจกต์ "${project.name}" ถาวรทันทีหรือไม่?`,
-                                `Permanently delete "${project.name}" now?`,
-                              ),
-                            )
-                            if (!ok) return
-                            onDeleteProject?.(project.id)
-                            onChange(projects.filter((p) => p.id !== project.id))
-                          }}
+                          onClick={() =>
+                            setConfirmProjectAction({
+                              mode: 'permanent',
+                              project,
+                            })
+                          }
                         >
                           <Trash2 size={14} aria-hidden="true" />
                           {l('ลบถาวร', 'Delete now')}
@@ -310,15 +324,40 @@ export default function RoomProjects({
           ? Math.floor((completed / project.processes.length) * 100)
           : 0
         const isOpen = expandedId === project.id
+        const isStarredProject = starredProjectIds.includes(project.id)
         const isAllDone =
           project.processes.length > 0 &&
           completed === project.processes.length
         return (
           <article
-            className={`room-project-card is-polished proj-accordion ${isOpen ? 'is-open' : ''} ${isAllDone ? 'is-all-done' : ''}`}
+            className={`room-project-card is-polished proj-accordion ${isOpen ? 'is-open' : ''} ${isAllDone ? 'is-all-done' : ''} ${isStarredProject ? 'is-starred' : ''}`}
             key={project.id}
+            data-flip-id={project.id}
           >
             <div className="proj-accordion-bar">
+              <button
+                type="button"
+                className={`star-toggle-btn is-project ${isStarredProject ? 'is-starred' : ''}`}
+                aria-label={
+                  isStarredProject
+                    ? l('ยกเลิกติดดาวโปรเจกต์', 'Unstar project')
+                    : l('ติดดาวโปรเจกต์', 'Star project')
+                }
+                title={
+                  isStarredProject
+                    ? l('ยกเลิกติดดาว', 'Remove star')
+                    : l('ติดดาวไว้ด้านบน', 'Pin to top')
+                }
+                aria-pressed={isStarredProject}
+                onClick={() => toggleStarProject(project.id)}
+              >
+                <Star
+                  size={15}
+                  fill={isStarredProject ? '#f59e0b' : 'none'}
+                  stroke={isStarredProject ? '#f59e0b' : 'currentColor'}
+                  aria-hidden="true"
+                />
+              </button>
               <button
                 type="button"
                 className="proj-accordion-trigger"
@@ -355,8 +394,9 @@ export default function RoomProjects({
               </button>
 
               <div className="proj-card-head-right">
-                {isAllDone && (
+                {isAllDone && canManage && (
                   <button
+                    type="button"
                     className="project-complete-button is-header"
                     onClick={() => setCelebrating(project.id)}
                   >
@@ -367,6 +407,7 @@ export default function RoomProjects({
                 {canManage && (
                   <>
                     <button
+                      type="button"
                       className="icon-button proj-card-edit-btn"
                       aria-label={
                         l('แก้ไขโปรเจกต์', 'Edit project') + ' ' + project.name
@@ -376,6 +417,7 @@ export default function RoomProjects({
                       <Pencil size={15} />
                     </button>
                     <button
+                      type="button"
                       className="icon-button proj-card-del-btn"
                       aria-label={
                         l('ลบโปรเจกต์', 'Delete project') + ' ' + project.name
@@ -384,25 +426,9 @@ export default function RoomProjects({
                         'ย้ายไปยังประวัติ (เก็บไว้ 7 วัน)',
                         'Move to History trash (kept for 7 days)',
                       )}
-                      onClick={() => {
-                        const ok = window.confirm(
-                          l(
-                            `ต้องการลบโปรเจกต์ "${project.name}" หรือไม่? (จะเก็บไว้ใน "ประวัติ" 7 วันและสามารถกู้คืนได้)`,
-                            `Move "${project.name}" to History trash? It will be kept for 7 days and can be restored.`,
-                          ),
-                        )
-                        if (!ok) return
-                        const softDeleted: RoomProject = {
-                          ...project,
-                          deletedAt: new Date().toISOString(),
-                        }
-                        onChange(
-                          projects.map((p) =>
-                            p.id === project.id ? softDeleted : p,
-                          ),
-                          softDeleted,
-                        )
-                      }}
+                      onClick={() =>
+                        setConfirmProjectAction({ mode: 'soft', project })
+                      }
                     >
                       <Trash2 size={15} />
                     </button>
@@ -448,6 +474,10 @@ export default function RoomProjects({
                         process.assigneeId,
                       )}
                       onChange={(next) => {
+                        if (onPatchProcess) {
+                          onPatchProcess(project.id, next)
+                          return
+                        }
                         const updatedProject: RoomProject = {
                           ...project,
                           processes: project.processes.map((p) =>
@@ -517,6 +547,67 @@ export default function RoomProjects({
           }}
         />
       )}
+      {confirmProjectAction && (
+        <Modal
+          title={
+            confirmProjectAction.mode === 'permanent'
+              ? l('ยืนยันลบโปรเจกต์ถาวร', 'Permanently Delete Project')
+              : l('ยืนยันลบโปรเจกต์', 'Move Project to Trash')
+          }
+          onClose={() => setConfirmProjectAction(null)}
+        >
+          <div style={{ display: 'grid', gap: 14 }}>
+            <p style={{ margin: 0, color: '#334155', lineHeight: 1.6 }}>
+              {confirmProjectAction.mode === 'permanent'
+                ? l(
+                    `ลบโปรเจกต์ "${confirmProjectAction.project.name}" ถาวรทันทีหรือไม่? การกระทำนี้ไม่สามารถกู้คืนได้`,
+                    `Permanently delete "${confirmProjectAction.project.name}" now? This cannot be undone.`,
+                  )
+                : l(
+                    `ต้องการลบโปรเจกต์ "${confirmProjectAction.project.name}" หรือไม่? (จะเก็บไว้ใน "ประวัติ" 7 วันและสามารถกู้คืนได้)`,
+                    `Move "${confirmProjectAction.project.name}" to History trash? It will be kept for 7 days and can be restored.`,
+                  )}
+            </p>
+            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10 }}>
+              <button
+                type="button"
+                className="secondary-button"
+                onClick={() => setConfirmProjectAction(null)}
+              >
+                {l('ยกเลิก', 'Cancel')}
+              </button>
+              <button
+                type="button"
+                className="room-delete-button"
+                onClick={() => {
+                  const { mode, project } = confirmProjectAction
+                  setConfirmProjectAction(null)
+                  if (mode === 'permanent') {
+                    onDeleteProject?.(project.id)
+                    onChange(projects.filter((p) => p.id !== project.id))
+                  } else {
+                    const softDeleted: RoomProject = {
+                      ...project,
+                      deletedAt: new Date().toISOString(),
+                    }
+                    onChange(
+                      projects.map((p) =>
+                        p.id === project.id ? softDeleted : p,
+                      ),
+                      softDeleted,
+                    )
+                  }
+                }}
+              >
+                <Trash2 size={14} aria-hidden="true" />
+                {confirmProjectAction.mode === 'permanent'
+                  ? l('ลบถาวร', 'Delete now')
+                  : l('ย้ายไปประวัติ', 'Move to trash')}
+              </button>
+            </div>
+          </div>
+        </Modal>
+      )}
     </section>
   )
 }
@@ -538,6 +629,7 @@ function InlineDateCalendar({
   onChange: (next: string) => void
 }) {
   const { l } = useTrackingText()
+  const isThai = l('th', 'en') === 'th'
   const today = localDate()
   const [month, setMonth] = useState(() => {
     const base = /^\d{4}-\d{2}-\d{2}$/.test(value)
@@ -551,7 +643,9 @@ function InlineDateCalendar({
   const daysInMonth = new Date(year, monthIndex + 1, 0).getDate()
   // Always reserve 6 weeks (42 cells) so height never jumps when switching months.
   const trailingBlanks = Math.max(0, 42 - leadingBlanks - daysInMonth)
-  const weekdays = ['จ', 'อ', 'พ', 'พฤ', 'ศ', 'ส', 'อา']
+  const weekdays = isThai
+    ? ['จ', 'อ', 'พ', 'พฤ', 'ศ', 'ส', 'อา']
+    : ['Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa', 'Su']
   const formatKey = (day: number) =>
     `${year}-${String(monthIndex + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`
 
@@ -560,7 +654,7 @@ function InlineDateCalendar({
       <div className="proj-inline-cal-head">
         <span className="proj-inline-cal-title">
           <CalendarDays size={15} aria-hidden="true" />
-          {month.toLocaleDateString('th-TH', {
+          {month.toLocaleDateString(isThai ? 'th-TH' : 'en-GB', {
             month: 'long',
             year: 'numeric',
           })}
@@ -857,6 +951,7 @@ function ProjectEditor({
             processes: processes.map((p) => ({
               ...p,
               name: p.name.trim(),
+              status: p.status ?? (p.completed ? 'completed' : 'assigned'),
               assigneeName:
                 p.assigneeName.trim() || p.assigneeEmail.trim().split('@')[0] || '',
               assigneeEmail: p.assigneeEmail.trim().toLowerCase(),
@@ -889,6 +984,7 @@ function ProjectEditor({
               {l('รายละเอียด', 'Description')}
               <textarea
                 rows={4}
+                maxLength={1000}
                 value={description}
                 onChange={(e) => setDescription(e.target.value)}
                 placeholder={l(
@@ -1224,10 +1320,10 @@ function ProjectEditor({
             })}
             <button
               type="button"
-              className={`step-ghost-add-card ${processes.length >= maxProcesses && maxProcesses <= 7 ? 'is-premium-lock' : ''}`}
+              className={`step-ghost-add-card ${processes.length >= maxProcesses && maxProcesses <= 5 ? 'is-premium-lock' : ''}`}
               onClick={() => {
                 if (processes.length >= maxProcesses) {
-                  if (maxProcesses <= 7) {
+                  if (maxProcesses <= 5) {
                     setPremiumUpsellOpen(true)
                     return
                   }
@@ -1248,13 +1344,13 @@ function ProjectEditor({
               }}
             >
               <span className="step-ghost-add-inner">
-                {processes.length >= maxProcesses && maxProcesses <= 7 ? (
+                {processes.length >= maxProcesses && maxProcesses <= 5 ? (
                   <>
                     <span className="step-ghost-plus is-gold" aria-hidden="true">
                       <Crown size={22} />
                     </span>
                     <strong className="step-ghost-gold-title">
-                      {l('เพิ่มขั้นตอนที่ 8+', 'Add Step 8+')}
+                      {l('เพิ่มขั้นตอนที่ 6+', 'Add Step 6+')}
                     </strong>
                     <span className="step-ghost-premium-hint">
                       Premium Office
@@ -1309,8 +1405,8 @@ function ProjectEditor({
               <div style={{ display: 'grid', gap: 2 }}>
                 <strong style={{ fontSize: 16, color: '#78350f' }}>
                   {l(
-                    'งานใหญ่ไม่ควรถูกจำกัดแค่ 7 ขั้นตอน!',
-                    'Big projects deserve more than 7 steps!',
+                    'งานใหญ่ไม่ควรถูกจำกัดแค่ 5 ขั้นตอน!',
+                    'Big projects deserve more than 5 steps!',
                   )}
                 </strong>
                 <small style={{ color: '#92400e', fontWeight: 600 }}>

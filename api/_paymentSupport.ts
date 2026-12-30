@@ -97,8 +97,8 @@ export async function createPaymentSupportTicket(input: {
       const intent = await stripe.paymentIntents.retrieve(cleanPi, {
         expand: ['latest_charge'],
       })
-      // Enforce ownership strictly so users cannot probe another customer's payment
-      if (intent.metadata?.uid && intent.metadata.uid !== input.uid) {
+      // Enforce ownership strictly so users cannot probe another customer's or unrelated payment
+      if (!intent.metadata?.uid || intent.metadata.uid !== input.uid) {
         throw new Error('OWNER_MISMATCH')
       }
       {

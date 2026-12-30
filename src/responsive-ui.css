@@ -221,7 +221,7 @@
 .content {
   min-width: 0;
 }
-@media (max-width: 760px) {
+@media (max-width: 768px) {
   .sidebar {
     height: 100dvh;
     padding-bottom: max(16px, env(safe-area-inset-bottom));

@@ -8,7 +8,7 @@ import {
   type WorkStatus,
 } from './characterStyle'
 import { localDate } from './roomProcessDates'
-import { isUserOnline } from './lib/firebase/admin'
+import { isUserOnline } from './lib/accountHelpers'
 
 function norm(email: string) {
   return email.trim().toLowerCase()
@@ -63,7 +63,7 @@ export function useEmailProfiles(emails: string[]) {
       queryFn: async () => {
         const { lookupUserByEmail } =
           await import('./lib/firebase/userDirectory')
-        return lookupUserByEmail(email, { forceFresh: true })
+        return lookupUserByEmail(email)
       },
     })),
   })

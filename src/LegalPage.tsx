@@ -21,7 +21,17 @@ export default function LegalPage({ kind }: { kind: 'privacy' | 'terms' }) {
               {isPrivacy ? <ShieldCheck size={22} /> : <FileText size={22} />}
             </span>
             <div>
-              <small>WORKHARD by pasework</small>
+              <small>
+                WORKHARD{' '}
+                <a
+                  href="https://pasework.vercel.app/"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="brand-pase-link is-inline"
+                >
+                  by pasework
+                </a>
+              </small>
               <h1>
                 {isPrivacy
                   ? l('นโยบายความเป็นส่วนตัว', 'Privacy Policy')
@@ -92,8 +102,8 @@ export default function LegalPage({ kind }: { kind: 'privacy' | 'terms' }) {
                 </h2>
                 <p>
                   {l(
-                    'เราไม่มีนโยบายขาย ให้เช่า หรือแลกเปลี่ยนข้อมูลส่วนบุคคลของคุณให้แก่บุคคลภายนอกหรือเครือข่ายโฆษณา ข้อมูลของคุณจะถูกประมวลผลผ่านผู้ให้บริการคลาวด์มาตรฐานสากล ได้แก่ Google Cloud / Firebase (ระบบยืนยันตัวตนและฐานข้อมูล Firestore) และ Vercel (ระบบโฮสติ้งเว็บแอป) รวมถึงแสดงข้อมูลโปรไฟล์พื้นฐาน (ชื่อเล่น, ตำแหน่ง, อวตาร, สถานะงาน, วันลา) ให้แก่เพื่อนหรือสมาชิกในห้อง Office เดียวกันที่คุณตอบรับเข้าร่วมเท่านั้น นอกจากนี้เราอาจเปิดเผยข้อมูลเท่าที่จำเป็นหากมีหมายศาลหรือคำสั่งตามกฎหมายที่มีผลบังคับใช้',
-                    'We NEVER sell, rent, or trade your personal data to third parties or advertising networks. Data is processed strictly through trusted infrastructure providers: Google Cloud / Firebase (Authentication and Cloud Firestore) and Vercel (web hosting). Basic profile information (nickname, position, avatar, daily status, leave dates) is visible only to accepted friends and fellow members of Offices you join. We may also disclose data only when strictly required by valid law, court order, or governmental authority.',
+                    'เราไม่มีนโยบายขาย ให้เช่า หรือแลกเปลี่ยนข้อมูลส่วนบุคคลของคุณให้แก่บุคคลภายนอกหรือเครือข่ายโฆษณา ข้อมูลของคุณจะถูกประมวลผลผ่านผู้ให้บริการคลาวด์มาตรฐานสากล ได้แก่ Google Cloud / Firebase (ระบบยืนยันตัวตนและฐานข้อมูล Firestore), Cloudflare Workers (ระบบโฮสติ้งเว็บแอปและ API), Stripe Thailand (ระบบรับชำระเงิน PromptPay) และ Resend (ระบบส่งอีเมลคำเชิญ) รวมถึงแสดงข้อมูลโปรไฟล์พื้นฐาน (ชื่อเล่น, ตำแหน่ง, อวตาร, สถานะงาน, วันลา) ให้แก่เพื่อนหรือสมาชิกในห้อง Office เดียวกันที่คุณตอบรับเข้าร่วมเท่านั้น นอกจากนี้เราอาจเปิดเผยข้อมูลเท่าที่จำเป็นหากมีหมายศาลหรือคำสั่งตามกฎหมายที่มีผลบังคับใช้',
+                    'We NEVER sell, rent, or trade your personal data to third parties or advertising networks. Data is processed strictly through trusted infrastructure providers: Google Cloud / Firebase (Authentication and Cloud Firestore), Cloudflare Workers (web hosting & edge API), Stripe Thailand (PromptPay billing), and Resend (invitation emails). Basic profile information (nickname, position, avatar, daily status, leave dates) is visible only to accepted friends and fellow members of Offices you join. We may also disclose data only when strictly required by valid law, court order, or governmental authority.',
                   )}
                 </p>
               </section>
@@ -107,8 +117,8 @@ export default function LegalPage({ kind }: { kind: 'privacy' | 'terms' }) {
                 </h2>
                 <p>
                   {l(
-                    'เนื่องจากระบบใช้โครงสร้างพื้นฐานคลาวด์ของ Google Cloud และ Vercel ข้อมูลของคุณอาจถูกจัดเก็บหรือประมวลผลบนเซิร์ฟเวอร์ในต่างประเทศซึ่งมีมาตรฐานการเข้ารหัสข้อมูลระหว่างส่ง (HTTPS/TLS) และการเข้ารหัสขณะจัดเก็บ (Encryption at Rest) ตามมาตรฐานความปลอดภัยระดับสากล',
-                    'Because the Service runs on Google Cloud and Vercel infrastructure, your data may be stored or processed on servers outside your country, protected by industry-standard encryption in transit (HTTPS/TLS) and encryption at rest.',
+                    'เนื่องจากระบบใช้โครงสร้างพื้นฐานคลาวด์ของ Google Cloud และ Cloudflare ข้อมูลของคุณอาจถูกจัดเก็บหรือประมวลผลบนเซิร์ฟเวอร์ในต่างประเทศซึ่งมีมาตรฐานการเข้ารหัสข้อมูลระหว่างส่ง (HTTPS/TLS) และการเข้ารหัสขณะจัดเก็บ (Encryption at Rest) ตามมาตรฐานความปลอดภัยระดับสากล',
+                    'Because the Service runs on Google Cloud and Cloudflare infrastructure, your data may be stored or processed on servers outside your country, protected by industry-standard encryption in transit (HTTPS/TLS) and encryption at rest.',
                   )}
                 </p>
               </section>

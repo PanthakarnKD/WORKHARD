@@ -1,11 +1,12 @@
 import { lazy, Suspense, useEffect, useRef, useState, type FormEvent } from 'react'
-import { Check, Copy, Crown, RefreshCw, Search, Trash2, UserRoundPlus, Users, X } from 'lucide-react'
+import { Check, Copy, Crown, RefreshCw, Search, Star, Trash2, UserRoundPlus, Users, X } from 'lucide-react'
 import { useLocale } from './locale'
 import { useLocalWorkspace } from './localWorkspace'
+import { useFlipList } from './useFlipList'
 import { useAuth } from './authContext'
 import { useEmailProfiles } from './useEmailNicknames'
 import { checkActionRateLimit, sanitizeEmailInput } from './lib/security'
-import { effectivePlan, isAdminUid } from './lib/firebase/admin'
+import { effectivePlan, isAdminUid } from './lib/accountHelpers'
 import { defaultOutfit } from './characterStyle'
 import Character from './Character'
 import Modal from './Modal'
@@ -25,13 +26,27 @@ export default function TeamPanel({
 }) {
   const { locale, t } = useLocale()
   const l = (th: string, en: string) => (locale === 'th' ? th : en)
-  const { data, addFriend, addFriendsBulk, removeFriend } = useLocalWorkspace()
+  const {
+    data,
+    incomingFriendRequests: incoming,
+    addFriend,
+    addFriendsBulk,
+    removeFriend,
+    toggleStarFriend,
+  } = useLocalWorkspace()
   const { user, configured } = useAuth()
   const isAdmin = isAdminUid(user?.uid)
   const [syncingAll, setSyncingAll] = useState(false)
   const [syncNote, setSyncNote] = useState('')
   const [visibleCount, setVisibleCount] = useState(FRIENDS_PAGE_SIZE)
-  const visibleFriends = data.friends.slice(0, visibleCount)
+  const sortedFriends = [...data.friends].sort(
+    (a, b) => (b.starred ? 1 : 0) - (a.starred ? 1 : 0),
+  )
+  const visibleFriends = sortedFriends.slice(0, visibleCount)
+  const friendsFlipRef = useFlipList<HTMLDivElement>(
+    visibleFriends.map((f) => f.id).join(','),
+    1000,
+  )
   const { getProfile } = useEmailProfiles(
     visibleFriends.flatMap((f) => (f.email ? [f.email] : [])),
   )
@@ -42,8 +57,11 @@ export default function TeamPanel({
   const [found, setFound] = useState<DirectoryUser | null>(null)
   const [searchError, setSearchError] = useState('')
   const [addedNotice, setAddedNotice] = useState('')
-  const [incoming, setIncoming] = useState<FriendRequest[]>([])
   const [selectedFriendId, setSelectedFriendId] = useState<string | null>(null)
+  const [confirmRemoveFriend, setConfirmRemoveFriend] = useState<{
+    id: string
+    name: string
+  } | null>(null)
   const [liveFriend, setLiveFriend] = useState<DirectoryUser | null>(null)
   const [copiedEmail, setCopiedEmail] = useState(false)
 
@@ -76,14 +94,10 @@ export default function TeamPanel({
   useEffect(() => {
     if (!user?.uid || !configured) return
     let active = true
-    let unsubIn: (() => void) | undefined
     let unsubOut: (() => void) | undefined
     import('./lib/firebase/friendRequests')
-      .then(({ subscribeIncomingRequests, subscribeAcceptedOutgoing }) => {
+      .then(({ subscribeAcceptedOutgoing, deleteFriendRequest }) => {
         if (!active) return
-        unsubIn = subscribeIncomingRequests(user.uid, (list) => {
-          if (active) setIncoming(list)
-        })
         unsubOut = subscribeAcceptedOutgoing(user.uid, (accepted) => {
           if (!active || accepted.length === 0) return
           addFriendsBulkRef.current(
@@ -94,12 +108,15 @@ export default function TeamPanel({
               email: req.toEmail,
             })),
           )
+          // Clean up synced accepted request docs to prevent unbounded lifetime reads & unfriend resurrection
+          for (const req of accepted) {
+            void deleteFriendRequest(req.id)
+          }
         })
       })
       .catch(() => {})
     return () => {
       active = false
-      unsubIn?.()
       unsubOut?.()
     }
   }, [user?.uid, configured])
@@ -209,7 +226,6 @@ export default function TeamPanel({
       if (status === 'accepted') {
         addFriend(req.fromUid, req.fromNickname, 'member', req.fromEmail)
       }
-      setIncoming((prev) => prev.filter((item) => item.id !== req.id))
     } catch {
       // Ignore transient error; snapshot keeps state accurate.
     }
@@ -322,7 +338,7 @@ export default function TeamPanel({
               </p>
             </div>
           ) : (
-            <div className="team-friend-list">
+            <div className="team-friend-list" ref={friendsFlipRef}>
               {visibleFriends.map((friend) => {
                 const profile = getProfile(
                   friend.email,
@@ -332,47 +348,75 @@ export default function TeamPanel({
                 const statusKey = profile.todayStatus ?? 'working'
                 const isGold = profile.plan === 'gold'
                 return (
-                  <button
-                    type="button"
+                  <div
                     key={friend.id}
-                    className={`team-friend-card is-polished ${isGold ? 'is-gold-friend' : ''}`}
-                    onClick={() => {
-                      setCopiedEmail(false)
-                      setLiveFriend(null)
-                      setSelectedFriendId(friend.id)
-                    }}
+                    data-flip-id={friend.id}
+                    className={`team-friend-row ${friend.starred ? 'is-starred' : ''}`}
                   >
-                    <div className="team-friend-avatar is-floating">
-                      <Character
-                        gender={profile.gender}
-                        outfit={profile.outfit}
-                      />
-                      {profile.online && (
-                        <span
-                          className="presence-online-dot"
-                          title="Online"
-                          aria-label="Online"
+                    <button
+                      type="button"
+                      className={`team-friend-card is-polished ${isGold ? 'is-gold-friend' : ''}`}
+                      onClick={() => {
+                        setCopiedEmail(false)
+                        setLiveFriend(null)
+                        setSelectedFriendId(friend.id)
+                      }}
+                    >
+                      <div className="team-friend-avatar is-floating">
+                        <Character
+                          gender={profile.gender}
+                          outfit={profile.outfit}
                         />
-                      )}
-                    </div>
-                    <div className="team-friend-info">
-                      {isGold && (
-                        <span className="team-friend-gold-label">
-                          <Crown size={10} aria-hidden="true" />
-                          Gold
+                        {profile.online && (
+                          <span
+                            className="presence-online-dot"
+                            title="Online"
+                            aria-label="Online"
+                          />
+                        )}
+                      </div>
+                      <div className="team-friend-info">
+                        {isGold && (
+                          <span className="team-friend-gold-label">
+                            <Crown size={10} aria-hidden="true" />
+                            Gold
+                          </span>
+                        )}
+                        <strong className="team-friend-nickname">
+                          {profile.nickname}
+                        </strong>
+                        <span
+                          className={`friend-status-capsule status-${statusKey}`}
+                        >
+                          <i className="status-dot" aria-hidden="true" />
+                          {t(statusKey)}
                         </span>
-                      )}
-                      <strong className="team-friend-nickname">
-                        {profile.nickname}
-                      </strong>
-                      <span
-                        className={`friend-status-capsule status-${statusKey}`}
-                      >
-                        <i className="status-dot" aria-hidden="true" />
-                        {t(statusKey)}
-                      </span>
-                    </div>
-                  </button>
+                      </div>
+                    </button>
+                    <button
+                      type="button"
+                      className={`star-toggle-btn is-friend ${friend.starred ? 'is-starred' : ''}`}
+                      aria-label={
+                        friend.starred
+                          ? l('ยกเลิกติดดาวเพื่อน', 'Unstar friend')
+                          : l('ติดดาวเพื่อน', 'Star friend')
+                      }
+                      title={
+                        friend.starred
+                          ? l('ยกเลิกติดดาว', 'Remove star')
+                          : l('ติดดาวไว้ด้านบน', 'Pin to top')
+                      }
+                      aria-pressed={Boolean(friend.starred)}
+                      onClick={() => toggleStarFriend(friend.id)}
+                    >
+                      <Star
+                        size={14}
+                        fill={friend.starred ? '#f59e0b' : 'none'}
+                        stroke={friend.starred ? '#f59e0b' : 'currentColor'}
+                        aria-hidden="true"
+                      />
+                    </button>
+                  </div>
                 )
               })}
               {data.friends.length > visibleCount && (
@@ -573,20 +617,51 @@ export default function TeamPanel({
               type="button"
               className="friend-remove-btn"
               onClick={() => {
-                const ok = window.confirm(
-                  l(
-                    `ลบ ${activeFriendProfile.nickname} ออกจากรายชื่อเพื่อนหรือไม่?`,
-                    `Remove ${activeFriendProfile.nickname} from your friends list?`,
-                  ),
-                )
-                if (!ok) return
-                removeFriend(selectedFriend.id)
-                setLiveFriend(null)
-                setSelectedFriendId(null)
+                setConfirmRemoveFriend({
+                  id: selectedFriend.id,
+                  name: activeFriendProfile.nickname,
+                })
               }}
             >
               <Trash2 size={15} /> {t('removeFriend')}
             </button>
+          </div>
+        </Modal>
+      )}
+      {confirmRemoveFriend && (
+        <Modal
+          title={l('ยืนยันการลบเพื่อน', 'Remove Friend')}
+          onClose={() => setConfirmRemoveFriend(null)}
+        >
+          <div style={{ display: 'grid', gap: 14 }}>
+            <p style={{ margin: 0, color: '#334155', lineHeight: 1.55 }}>
+              {l(
+                `ลบ ${confirmRemoveFriend.name} ออกจากรายชื่อเพื่อนหรือไม่?`,
+                `Remove ${confirmRemoveFriend.name} from your friends list?`,
+              )}
+            </p>
+            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10 }}>
+              <button
+                type="button"
+                className="secondary-button"
+                onClick={() => setConfirmRemoveFriend(null)}
+              >
+                {t('cancel')}
+              </button>
+              <button
+                type="button"
+                className="friend-remove-btn"
+                onClick={() => {
+                  const id = confirmRemoveFriend.id
+                  setConfirmRemoveFriend(null)
+                  removeFriend(id)
+                  setLiveFriend(null)
+                  setSelectedFriendId(null)
+                }}
+              >
+                <Trash2 size={14} aria-hidden="true" /> {t('removeFriend')}
+              </button>
+            </div>
           </div>
         </Modal>
       )}

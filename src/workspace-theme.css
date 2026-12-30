@@ -704,7 +704,7 @@ html {
   outline: 2px solid #6996e4;
   outline-offset: 2px;
 }
-@media (max-width: 760px) {
+@media (max-width: 768px) {
   .workspace-index .section-heading {
     flex-wrap: wrap;
   }

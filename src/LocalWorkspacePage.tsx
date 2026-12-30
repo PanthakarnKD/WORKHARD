@@ -14,9 +14,11 @@ import {
   Sparkles,
   MailOpen,
   Check,
+  Star,
   X,
 } from 'lucide-react'
 import { useLocale } from './locale'
+import { useFlipList } from './useFlipList'
 import {
   demoLimits,
   getRoomDeleteCountdown,
@@ -185,6 +187,8 @@ export default function LocalWorkspacePage({
     addFriend,
     renameFriend,
     removeFriend,
+    toggleStarFriend,
+    toggleStarRoom,
   } = useLocalWorkspace()
   const { user, configured } = useAuth()
   const [searchParams, setSearchParams] = useSearchParams()
@@ -273,10 +277,30 @@ export default function LocalWorkspacePage({
   const { getProfile } = useEmailProfiles(
     data.friends.flatMap((f) => (f.email ? [f.email] : [])),
   )
-  const matchingRooms = data.rooms.filter((room) =>
-    (room.name + ' ' + room.description)
-      .toLocaleLowerCase()
-      .includes(roomSearch.trim().toLocaleLowerCase()),
+  const roomRank = (room: (typeof data.rooms)[number]) => {
+    if (room.deletedAt) return -1
+    const starred = data.starredRoomIds.includes(room.id) ? 1 : 0
+    const premium = room.tier === 'premium' ? 1 : 0
+    const own = !room.ownerUid || room.ownerUid === user?.uid ? 1 : 0
+    return starred * 4 + premium * 2 + own
+  }
+  const matchingRooms = data.rooms
+    .filter((room) =>
+      (room.name + ' ' + room.description)
+        .toLocaleLowerCase()
+        .includes(roomSearch.trim().toLocaleLowerCase()),
+    )
+    .sort((a, b) => roomRank(b) - roomRank(a))
+  const sortedFriendsList = [...data.friends].sort(
+    (a, b) => (b.starred ? 1 : 0) - (a.starred ? 1 : 0),
+  )
+  const roomsFlipRef = useFlipList<HTMLDivElement>(
+    matchingRooms.map((r) => r.id).join(','),
+    1000,
+  )
+  const friendsPageFlipRef = useFlipList<HTMLDivElement>(
+    sortedFriendsList.map((f) => f.id).join(','),
+    1000,
   )
   const open = (next: Action) => {
     setError('')
@@ -362,6 +386,11 @@ export default function LocalWorkspacePage({
       {section === 'rooms' && !canCreateAnyRoom && (
         <p className="form-error">{t('roomLimit')}</p>
       )}
+      {error && !action && !invitesOpen && (
+        <p className="form-error" role="alert">
+          {error}
+        </p>
+      )}
       {!persistent && (
         <p className="form-error" role="alert">
           {t('storageWarning')}
@@ -388,7 +417,7 @@ export default function LocalWorkspacePage({
             {matchingRooms.length === 0 && (
               <p role="status">{t('noMatchingRooms')}</p>
             )}
-            <div className="office-card-list">
+            <div className="office-card-list" ref={roomsFlipRef}>
               {matchingRooms.map((room) => {
                 const isPremium = room.tier === 'premium'
                 const isOwnRoom = !room.ownerUid || room.ownerUid === user?.uid
@@ -409,92 +438,168 @@ export default function LocalWorkspacePage({
                 )
                 const inactivity = getRoomInactivityWarning(room)
                 const deleteCountdown = getRoomDeleteCountdown(room)
+                const isStarredRoom =
+                  !deleteCountdown && data.starredRoomIds.includes(room.id)
                 return (
-                  <article
-                    className={`office-card ${isPremium ? (isExpiredPremium ? 'is-expired-premium' : 'is-premium') : 'is-standard'} ${deleteCountdown ? 'is-pending-delete' : ''}`}
+                  <div
+                    className={`office-card-row ${isStarredRoom ? 'is-starred' : ''}`}
                     key={room.id}
+                    data-flip-id={room.id}
                   >
                     <div
-                      className={`office-card-icon ${isPremium ? (isExpiredPremium ? 'is-expired-premium' : 'is-premium') : ''}`}
+                      className={`office-left-star-slot ${isStarredRoom && !deleteCountdown ? 'is-open' : ''}`}
+                      aria-hidden={!(isStarredRoom && !deleteCountdown)}
                     >
-                      <OfficeIcon premium={isPremium && !isExpiredPremium} size={36} />
-                    </div>
-
-                    <div className="office-card-body">
-                      <div className="office-card-top">
-                        <span
-                          className={`office-tier-badge ${isPremium ? (isExpiredPremium ? 'is-expired-premium' : 'is-premium') : 'is-standard'}`}
-                        >
-                          {isPremium ? (
-                            <>
-                              <Crown size={12} aria-hidden="true" />
-                              Premium Office
-                            </>
-                          ) : (
-                            'Office'
-                          )}
-                        </span>
-                        {deleteCountdown && (
-                          <span className="office-delete-countdown" role="status">
-                            {l(
-                              `ลบห้องใน ${deleteCountdown.days} วัน ${deleteCountdown.hours} ชม.`,
-                              `Deletes in ${deleteCountdown.days}d ${deleteCountdown.hours}h`,
-                            )}
-                          </span>
-                        )}
-                      </div>
-
-                      <h2 className="office-card-title">{room.name}</h2>
-                      {room.description && (
-                        <p className="office-card-desc">{room.description}</p>
-                      )}
-
-                      <div className="office-card-stats">
-                        <span className="office-stat-chip">
-                          <Users size={14} aria-hidden="true" />
-                          {l('จำนวนคน', 'People')}:{' '}
-                          <b>
-                            {room.memberIds.length + 1} / {roomCap}
-                          </b>
-                        </span>
-                        <span className="office-stat-chip">
-                          <FolderKanban size={14} aria-hidden="true" />
-                          {l('จำนวนโปรเจค', 'Projects')}:{' '}
-                          <b>
-                            {activeProjects} / {projectCap}
-                          </b>
-                        </span>
-                        {inactivity && !deleteCountdown && (
-                          <span className="office-stat-chip is-warn">
-                            {l(
-                              `จะลบในอีก ${inactivity.daysLeft} วัน`,
-                              `Deletes in ${inactivity.daysLeft}d`,
-                            )}
-                          </span>
-                        )}
-                      </div>
-                    </div>
-
-                    <div className="office-card-cta">
-                      {deleteCountdown && isOwnRoom && (
-                        <button
-                          type="button"
-                          className="office-restore-btn"
-                          onClick={() => cancelRoomDelete(room.id)}
-                        >
-                          {l('ยกเลิกการลบ', 'Cancel delete')}
-                        </button>
-                      )}
-                      <Link
-                        className="enter-office-btn"
-                        to={`/rooms/${room.id}`}
-                        aria-label={`${t('openRoom')} ${room.name}`}
+                      <button
+                        type="button"
+                        className="office-left-star-tab"
+                        tabIndex={isStarredRoom && !deleteCountdown ? 0 : -1}
+                        aria-label={l('ยกเลิกติดดาว Office', 'Unstar Office')}
+                        title={l('คลิกเพื่อเอาดาวออก', 'Click to remove star')}
+                        aria-pressed={isStarredRoom}
+                        onClick={() => toggleStarRoom(room.id)}
                       >
-                        <span>{l('เข้า Office', 'Enter Office')}</span>
-                        <ArrowRight size={17} aria-hidden="true" />
-                      </Link>
+                        <Star
+                          size={18}
+                          fill="#f59e0b"
+                          stroke="#f59e0b"
+                          aria-hidden="true"
+                        />
+                      </button>
                     </div>
-                  </article>
+                    <article
+                      className={`office-card ${isPremium ? (isExpiredPremium ? 'is-expired-premium' : 'is-premium') : 'is-standard'} ${deleteCountdown ? 'is-pending-delete' : ''} ${isStarredRoom ? 'is-starred' : ''}`}
+                    >
+                      <div className="office-card-icon-col">
+                        {isOwnRoom && (
+                          <span className="office-owner-tag">Owner</span>
+                        )}
+                        <div
+                          className={`office-card-icon ${isPremium ? (isExpiredPremium ? 'is-expired-premium' : 'is-premium') : ''}`}
+                        >
+                          <OfficeIcon premium={isPremium && !isExpiredPremium} size={36} />
+                        </div>
+                      </div>
+
+                      <div className="office-card-body">
+                        <div className="office-card-top">
+                          <span
+                            className={`office-tier-badge ${isPremium ? (isExpiredPremium ? 'is-expired-premium' : 'is-premium') : 'is-standard'}`}
+                          >
+                            {isPremium ? (
+                              <>
+                                <Crown size={12} aria-hidden="true" />
+                                Premium Office
+                              </>
+                            ) : (
+                              'Office'
+                            )}
+                          </span>
+                          {deleteCountdown && isOwnRoom && (
+                            <span className="office-delete-countdown" role="status">
+                              {l(
+                                `ลบห้องใน ${deleteCountdown.days} วัน ${deleteCountdown.hours} ชม.`,
+                                `Deletes in ${deleteCountdown.days}d ${deleteCountdown.hours}h`,
+                              )}
+                            </span>
+                          )}
+                        </div>
+
+                        <h2 className="office-card-title">{room.name}</h2>
+                        {room.description && (
+                          <p className="office-card-desc">{room.description}</p>
+                        )}
+
+                        <div className="office-card-stats">
+                          <span className="office-stat-chip">
+                            <Users size={14} aria-hidden="true" />
+                            {l('จำนวนคน', 'People')}:{' '}
+                            <b>
+                              {room.memberIds.length + 1} / {roomCap}
+                            </b>
+                          </span>
+                          <span className="office-stat-chip">
+                            <FolderKanban size={14} aria-hidden="true" />
+                            {l('จำนวนโปรเจค', 'Projects')}:{' '}
+                            <b>
+                              {activeProjects} / {projectCap}
+                            </b>
+                          </span>
+                          {inactivity && !deleteCountdown && (
+                            <span className="office-stat-chip is-warn">
+                              {l(
+                                `ไม่เคลื่อนไหว ${inactivity.daysInactive} วัน`,
+                                `Inactive ${inactivity.daysInactive}d`,
+                              )}
+                            </span>
+                          )}
+                        </div>
+                      </div>
+
+                      <div className="office-card-cta">
+                        {deleteCountdown ? (
+                          isOwnRoom ? (
+                            <button
+                              type="button"
+                              className="office-restore-btn is-primary-slot"
+                              onClick={() => {
+                                const ok = cancelRoomDelete(room.id)
+                                if (!ok) {
+                                  setError(
+                                    l(
+                                      'ไม่สามารถกู้คืนห้องนี้ได้เนื่องจากโควต้าห้องของคุณเต็มแล้ว กรุณาลบห้องอื่นหรืออัปเกรดเป็น Gold Member',
+                                      'Cannot restore this room because your active room quota is full. Delete another room or upgrade to Gold Member.',
+                                    ),
+                                  )
+                                } else {
+                                  setError('')
+                                }
+                              }}
+                            >
+                              {l('ยกเลิกการลบ', 'Cancel delete')}
+                            </button>
+                          ) : (
+                            <button
+                              type="button"
+                              className="office-deleting-disabled-btn"
+                              disabled
+                              aria-disabled="true"
+                            >
+                              {l('ห้องกำลังลบ', 'Deleting room')}
+                            </button>
+                          )
+                        ) : (
+                          <>
+                            {!isStarredRoom && (
+                              <button
+                                type="button"
+                                className="star-toggle-btn is-office"
+                                aria-label={l('ติดดาว Office', 'Star Office')}
+                                title={l('ติดดาวไว้ด้านบน', 'Pin to top')}
+                                aria-pressed={false}
+                                onClick={() => toggleStarRoom(room.id)}
+                              >
+                                <Star
+                                  size={16}
+                                  fill="none"
+                                  stroke="currentColor"
+                                  aria-hidden="true"
+                                />
+                              </button>
+                            )}
+                            <Link
+                              className="enter-office-btn"
+                              to={`/rooms/${room.id}`}
+                              aria-label={`${t('openRoom')} ${room.name}`}
+                            >
+                              <span>{l('เข้า Office', 'Enter Office')}</span>
+                              <ArrowRight size={17} aria-hidden="true" />
+                            </Link>
+                          </>
+                        )}
+                      </div>
+                    </article>
+                  </div>
                 )
               })}
             </div>
@@ -511,13 +616,14 @@ export default function LocalWorkspacePage({
           </div>
         )
       ) : data.friends.length ? (
-        <div className="local-list">
-          {data.friends.map((friend) => {
+        <div className="local-list" ref={friendsPageFlipRef}>
+          {sortedFriendsList.map((friend) => {
             const profile = getProfile(friend.email, friend.nickname, friend.id)
             return (
               <article
-                className={`local-item ${friend.plan === 'gold' ? 'is-gold-friend' : ''}`}
+                className={`local-item ${friend.plan === 'gold' ? 'is-gold-friend' : ''} ${friend.starred ? 'is-starred' : ''}`}
                 key={friend.id}
+                data-flip-id={friend.id}
               >
                 <span className="shortcut-icon green">
                   <UserRoundPlus size={21} />
@@ -532,6 +638,24 @@ export default function LocalWorkspacePage({
                   <small>{friend.email || friend.id}</small>
                   <PlanBadge plan={friend.plan} />
                 </div>
+                <button
+                  type="button"
+                  className={`star-toggle-btn ${friend.starred ? 'is-starred' : ''}`}
+                  aria-label={
+                    friend.starred
+                      ? l('ยกเลิกติดดาวเพื่อน', 'Unstar friend')
+                      : l('ติดดาวเพื่อน', 'Star friend')
+                  }
+                  aria-pressed={Boolean(friend.starred)}
+                  onClick={() => toggleStarFriend(friend.id)}
+                >
+                  <Star
+                    size={16}
+                    fill={friend.starred ? '#f59e0b' : 'none'}
+                    stroke={friend.starred ? '#f59e0b' : 'currentColor'}
+                    aria-hidden="true"
+                  />
+                </button>
                 <button
                   className="icon-button"
                   aria-label={t('renameFriend')}
@@ -768,9 +892,17 @@ export default function LocalWorkspacePage({
       {invitesOpen && (
         <Modal
           title={l('คำเชิญเข้า Office', 'Office Invitations')}
-          onClose={() => setInvitesOpen(false)}
+          onClose={() => {
+            setError('')
+            setInvitesOpen(false)
+          }}
         >
           <div className="office-invites-modal">
+            {error && (
+              <p className="form-error" role="alert" style={{ margin: '0 0 10px' }}>
+                {error}
+              </p>
+            )}
             {incomingInvites.length ? (
               incomingInvites.map((invite) => {
                 const isPrem = invite.roomTier === 'premium'

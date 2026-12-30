@@ -4,8 +4,8 @@ import { assignedRoomTasks } from './roomAssignments'
 import { initialRoomScene, roomSceneSchema } from '../roomScene'
 
 test('personal task limits include all previously created tasks', () => {
-  expect(canCreatePersonalTask('member', 6)).toBe(true)
-  expect(canCreatePersonalTask('member', 7)).toBe(false)
+  expect(canCreatePersonalTask('member', 2)).toBe(true)
+  expect(canCreatePersonalTask('member', 3)).toBe(false)
   expect(canCreatePersonalTask('gold', 29)).toBe(true)
   expect(canCreatePersonalTask('gold', 30)).toBe(false)
 })

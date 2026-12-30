@@ -260,7 +260,7 @@ nav a:hover .nav-icon,
     box-shadow: -8px 0 24px #25324a18;
   }
 }
-@media (max-width: 760px) {
+@media (max-width: 768px) {
   .sidebar {
     transition: transform var(--motion-normal) var(--motion-smooth);
   }
@@ -279,4 +279,31 @@ nav a:hover .nav-icon,
   .click-spark {
     display: none;
   }
+}
+
+/* Pure text-color fade out -> swap language -> randomized 2-3s organic text-color fade in (Desktop + Mobile Safari/Chrome) */
+html.locale-fade-out .app-shell :not(.language-switch):not(.language-switch *):not(svg):not(svg *),
+html.locale-fade-out .welcome-screen :not(.language-switch):not(.language-switch *):not(svg):not(svg *),
+html.locale-fade-out .legal-page :not(.language-switch):not(.language-switch *):not(svg):not(svg *),
+html.locale-fade-out .modal-card :not(.language-switch):not(.language-switch *):not(svg):not(svg *),
+html.locale-fade-out .mobile-bottom-nav :not(svg):not(svg *) {
+  -webkit-text-fill-color: transparent !important;
+  transition: -webkit-text-fill-color 210ms cubic-bezier(0.4, 0, 0.2, 1) !important;
+}
+
+@keyframes lang-text-reveal {
+  0% {
+    -webkit-text-fill-color: transparent;
+  }
+  100% {
+    -webkit-text-fill-color: currentColor;
+  }
+}
+
+[data-lang-reveal='1'] {
+  animation-name: lang-text-reveal !important;
+  animation-duration: var(--lang-in-dur, 2.2s) !important;
+  animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1) !important;
+  animation-delay: var(--lang-in-delay, 0.1s) !important;
+  animation-fill-mode: backwards !important;
 }

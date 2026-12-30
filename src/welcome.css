@@ -277,7 +277,7 @@
   accent-color: #d7a339;
   height: 9px;
 }
-@media (max-width: 760px) {
+@media (max-width: 768px) {
   .welcome-layout {
     grid-template-columns: 1fr;
     gap: 16px;

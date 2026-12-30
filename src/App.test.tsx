@@ -36,7 +36,7 @@ afterEach(() => {
   localStorage.clear()
 })
 
-test('opens Welcome first and enters Work zone', () => {
+test('opens Welcome first and enters Work zone', async () => {
   render(
     <LocaleProvider>
       <MemoryRouter>
@@ -44,9 +44,9 @@ test('opens Welcome first and enters Work zone', () => {
       </MemoryRouter>
     </LocaleProvider>,
   )
-  fireEvent.click(screen.getByRole('button', { name: 'EN' }))
+  fireEvent.click(await screen.findByRole('button', { name: 'EN' }))
   expect(
-    screen.getByRole('heading', { name: 'Welcome to WORKHARD' }),
+    await screen.findByRole('heading', { name: 'Welcome to WORKHARD' }),
   ).toBeTruthy()
   fireEvent.click(screen.getByRole('button', { name: 'Register' }))
   expect(screen.getByRole('heading', { name: 'Register' })).toBeTruthy()
@@ -56,12 +56,14 @@ test('opens Welcome first and enters Work zone', () => {
   fireEvent.click(screen.getByRole('button', { name: 'Test app' }))
   fireEvent.click(screen.getByRole('button', { name: /^Member/ }))
   fireEvent.click(screen.getByRole('button', { name: 'Continue' }))
-  expect(screen.getByRole('heading', { name: 'Work zone' })).toBeTruthy()
+  expect(
+    await screen.findByRole('heading', { name: 'Work zone' }),
+  ).toBeTruthy()
   fireEvent.click(screen.getByRole('link', { name: 'Work zone' }))
   expect(screen.getByRole('link', { name: /Create room/ })).toBeTruthy()
 })
 
-test('buys and equips items from the empty wardrobe shop', () => {
+test('buys and equips items from the empty wardrobe shop', async () => {
   localStorage.setItem(
     'workhard-local-workspace-v1',
     JSON.stringify({
@@ -81,15 +83,15 @@ test('buys and equips items from the empty wardrobe shop', () => {
   )
   fireEvent.click(screen.getByRole('button', { name: 'EN' }))
   fireEvent.click(screen.getByRole('button', { name: 'Edit profile' }))
-  fireEvent.click(screen.getByRole('button', { name: 'Wardrobe' }))
-  const dialog = screen.getByRole('dialog', { name: 'Wardrobe' })
+  fireEvent.click(await screen.findByRole('button', { name: 'Wardrobe' }))
+  const dialog = await screen.findByRole('dialog', { name: 'Dress-Up Mode' })
   expect(
     within(dialog).getByText(
       'This wardrobe category is empty. Visit the shop to buy outfits!',
     ),
   ).toBeTruthy()
   fireEvent.click(within(dialog).getByRole('button', { name: 'Open shop' }))
-  const shop = screen.getByRole('dialog', { name: 'Clothing shop' })
+  const shop = screen.getByRole('dialog', { name: 'Dress-Up Mode' })
   const mintCard = within(shop).getByText('Mint Polo').closest('article')!
   fireEvent.click(within(mintCard).getByRole('button', { name: /180/ }))
   fireEvent.click(within(mintCard).getByRole('button', { name: 'Equip' }))
@@ -112,7 +114,9 @@ test('renders the workspace navigation and dashboard', async () => {
   expect(
     screen.getByRole('navigation', { name: 'Workspace navigation' }),
   ).toBeTruthy()
-  expect(await screen.findByRole('heading', { name: 'Dashboard' })).toBeTruthy()
+  expect(
+    await screen.findByRole('heading', { name: 'Dashboard' }, { timeout: 5000 }),
+  ).toBeTruthy()
 })
 
 test('separates personal and assigned tasks in the sidebar and opens friends drawer', () => {
@@ -148,7 +152,9 @@ test('switches to Thai and remembers the selection', async () => {
     </LocaleProvider>,
   )
   fireEvent.click(screen.getByRole('button', { name: 'ไทย' }))
-  expect(await screen.findByRole('heading', { name: 'Dashboard' })).toBeTruthy()
+  expect(
+    await screen.findByRole('heading', { name: 'Dashboard' }, { timeout: 5000 }),
+  ).toBeTruthy()
   expect(localStorage.getItem('workhard-language')).toBe('th')
   expect(document.documentElement.lang).toBe('th')
 })
@@ -201,7 +207,7 @@ test('adds click feedback and removes it after the animation', () => {
   expect(spark.isConnected).toBe(false)
 })
 
-test('creates a local room and manages a friend nickname', () => {
+test('creates a local room and manages a friend nickname', async () => {
   render(
     <LocaleProvider>
       <MemoryRouter initialEntries={['/friends']}>
@@ -210,7 +216,7 @@ test('creates a local room and manages a friend nickname', () => {
     </LocaleProvider>,
   )
   fireEvent.click(screen.getByRole('button', { name: 'EN' }))
-  fireEvent.click(screen.getByRole('button', { name: 'Add friend' }))
+  fireEvent.click(await screen.findByRole('button', { name: 'Add friend' }))
   fireEvent.change(screen.getByLabelText('Friend ID'), {
     target: { value: 'WH-0123456789ABCDEF' },
   })
@@ -268,9 +274,9 @@ test('saves a human character and work status on the device', () => {
   fireEvent.click(screen.getByRole('button', { name: 'EN' }))
   fireEvent.click(screen.getByRole('button', { name: 'Edit profile' }))
   fireEvent.click(screen.getByRole('button', { name: 'Wardrobe' }))
-  const wardrobe = screen.getByRole('dialog', { name: 'Wardrobe' })
-  fireEvent.click(within(wardrobe).getByRole('button', { name: 'Appearance' }))
-  const appearance = screen.getByRole('dialog', { name: 'Appearance' })
+  const wardrobe = screen.getByRole('dialog', { name: 'Dress-Up Mode' })
+  fireEvent.click(within(wardrobe).getByRole('button', { name: 'Edit' }))
+  const appearance = screen.getByRole('dialog', { name: 'Dress-Up Mode' })
   fireEvent.click(within(appearance).getByRole('button', { name: 'Woman' }))
   const saved = JSON.parse(
     localStorage.getItem('workhard-local-workspace-v1') ?? '{}',
@@ -324,7 +330,7 @@ test('shows Firebase configuration notice when auth is not configured', () => {
   ).toBe(true)
 })
 
-test('limits the Member test workspace to three rooms', () => {
+test('limits the Member test workspace to one room', () => {
   render(
     <LocaleProvider>
       <MemoryRouter initialEntries={['/rooms']}>
@@ -333,13 +339,11 @@ test('limits the Member test workspace to three rooms', () => {
     </LocaleProvider>,
   )
   fireEvent.click(screen.getByRole('button', { name: 'EN' }))
-  for (const name of ['One', 'Two', 'Three']) {
-    fireEvent.click(screen.getByRole('button', { name: 'Create room' }))
-    fireEvent.change(screen.getByLabelText('Room name'), {
-      target: { value: name },
-    })
-    fireEvent.click(screen.getByRole('button', { name: 'Save' }))
-  }
+  fireEvent.click(screen.getByRole('button', { name: 'Create room' }))
+  fireEvent.change(screen.getByLabelText('Room name'), {
+    target: { value: 'One' },
+  })
+  fireEvent.click(screen.getByRole('button', { name: 'Save' }))
   expect(
     (screen.getByRole('button', { name: 'Create room' }) as HTMLButtonElement)
       .disabled,
@@ -371,7 +375,9 @@ test('opens a room and saves projects, updates, deadlines, and history', async (
   })
   fireEvent.click(screen.getByRole('button', { name: 'Save' }))
   fireEvent.click(screen.getByRole('link', { name: 'Open room Studio' }))
-  expect(await screen.findByRole('heading', { name: 'Studio' })).toBeTruthy()
+  expect(
+    await screen.findByRole('heading', { name: 'Studio' }, { timeout: 5000 }),
+  ).toBeTruthy()
   expect(screen.queryByRole('button', { name: 'Manage room' })).toBeNull()
   fireEvent.click(screen.getByRole('button', { name: 'Create project' }))
   const projectDialog = screen.getByRole('dialog', { name: 'Create project' })
@@ -437,16 +443,14 @@ test('opens a room and saves projects, updates, deadlines, and history', async (
   ).toBe('2021-01-01')
   expect(screen.queryByRole('button', { name: 'Project complete' })).toBeNull()
   const projectCard = screen.getByText('New Product').closest('article')!
-  const statusSelects = within(projectCard).getAllByRole('combobox', {
-    name: 'Task status',
+  const acceptButtons = within(projectCard).getAllByRole('button', {
+    name: 'Accept task',
   })
-  const submitButtons = within(projectCard).getAllByRole('button', {
-    name: 'Submit',
+  acceptButtons.forEach((btn) => fireEvent.click(btn))
+  const completeButtons = within(projectCard).getAllByRole('button', {
+    name: 'Mark completed',
   })
-  statusSelects.forEach((select, idx) => {
-    fireEvent.change(select, { target: { value: 'completed' } })
-    fireEvent.click(submitButtons[idx])
-  })
+  completeButtons.forEach((btn) => fireEvent.click(btn))
   fireEvent.click(screen.getByRole('button', { name: 'Project complete' }))
   const celebration = screen.getByRole('dialog', { name: 'Project complete' })
   expect(within(celebration).getByText('Somchai')).toBeTruthy()
@@ -465,8 +469,7 @@ test('opens a room and saves projects, updates, deadlines, and history', async (
   expect(archived.rooms[0].scene.projects[0].archivedAt).toBeTruthy()
 })
 
-test('schedules 7-day room deletion with countdown and supports canceling', async () => {
-  const confirmSpy = vi.spyOn(window, 'confirm').mockReturnValue(true)
+test('schedules 7-day room deletion with countdown, enforces restore quota, and supports canceling', async () => {
   localStorage.setItem(
     'workhard-local-workspace-v1',
     JSON.stringify({
@@ -493,9 +496,13 @@ test('schedules 7-day room deletion with countdown and supports canceling', asyn
     </LocaleProvider>,
   )
   fireEvent.click(screen.getByRole('button', { name: 'EN' }))
-  fireEvent.click(screen.getByRole('link', { name: 'Open room Team' }))
+  fireEvent.click(await screen.findByRole('link', { name: 'Open room Team' }))
+  fireEvent.click(await screen.findByRole('button', { name: 'Delete room' }))
+  const confirmModal = await screen.findByRole('dialog', {
+    name: 'Confirm Room Deletion',
+  })
   fireEvent.click(
-    await screen.findByRole('button', { name: 'Delete room' }),
+    within(confirmModal).getByRole('button', { name: 'Delete room' }),
   )
   expect(
     screen.getByText(/This room will be permanently deleted in 7d 0h/i),
@@ -504,5 +511,4 @@ test('schedules 7-day room deletion with countdown and supports canceling', asyn
   expect(screen.getByText(/Deletes in 7d 0h/i)).toBeTruthy()
   fireEvent.click(screen.getByRole('button', { name: 'Cancel delete' }))
   expect(screen.queryByText(/Deletes in 7d 0h/i)).toBeNull()
-  confirmSpy.mockRestore()
 })

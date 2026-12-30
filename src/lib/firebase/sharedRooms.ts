@@ -9,10 +9,12 @@ import {
   getDocs,
   onSnapshot,
   query,
+  runTransaction,
   serverTimestamp,
   setDoc,
   updateDoc,
   where,
+  writeBatch,
   type Unsubscribe,
 } from 'firebase/firestore'
 import { getWorkhardFirestore } from './firestore'
@@ -22,6 +24,7 @@ import {
   type RoomProject,
   type RoomScene,
 } from '../../roomScene'
+import type { RoomProcess } from '../../roomProcessDates'
 
 export type OfficeRole = 'owner' | 'manager' | 'member'
 
@@ -111,7 +114,6 @@ export async function publishSharedRoom(input: {
   ownerUid: string
   ownerEmail: string
   ownerNickname: string
-  extraMembers?: SharedRoomMember[]
   scene: RoomScene
 }) {
   const roomId = assertSafeId(input.id)
@@ -126,27 +128,23 @@ export async function publishSharedRoom(input: {
   const memberRoles: Record<string, OfficeRole> = {
     [ownerUid]: 'owner',
   }
-  const uidSet = new Set<string>([ownerUid])
-  for (const m of input.extraMembers ?? []) {
-    if (!m.uid) continue
-    uidSet.add(m.uid)
-    members[m.uid] = {
-      uid: m.uid,
-      email: m.email.trim().toLowerCase(),
-      nickname: m.nickname.trim().slice(0, 40) || m.email,
-    }
-    if (m.uid !== ownerUid) memberRoles[m.uid] = 'member'
-  }
   const db = getWorkhardFirestore()
   const roomRef = doc(db, 'workhard_rooms', roomId)
-  // Never overwrite an already-published shared room's memberRoles or teammates' subcollection projects!
-  const existingSnap = await getDoc(roomRef)
-  if (existingSnap.exists()) {
-    return
+  // On non-existent docs, `allow get` evaluates `resource.data.memberUids` and returns permission-denied for non-admins.
+  // Wrap getDoc in try/catch: if it succeeds & exists, return early; if permission-denied/not-found, proceed to setDoc (create).
+  try {
+    const existingSnap = await getDoc(roomRef)
+    if (existingSnap.exists()) {
+      return
+    }
+  } catch (err) {
+    const code =
+      typeof err === 'object' && err !== null && 'code' in err
+        ? String((err as { code?: unknown }).code)
+        : ''
+    if (code !== 'permission-denied') throw err
   }
 
-  // Store lightweight scene without unbounded project history inside main room doc,
-  // while migrating projects into the scalable subcollection below.
   const leanScene: RoomScene = {
     ...input.scene,
     projects: [],
@@ -159,14 +157,13 @@ export async function publishSharedRoom(input: {
     name: input.name.trim().slice(0, 100),
     description: input.description.trim().slice(0, 240),
     tier: input.tier === 'premium' ? 'premium' : 'office',
-    memberUids: [...uidSet],
+    memberUids: [ownerUid],
     members,
     memberRoles,
     deletedAt: null,
     scene: leanScene,
     updatedAt: serverTimestamp(),
   })
-  // Migrate any inline projects into scalable subcollection docs
   if (input.scene.projects.length > 0) {
     await Promise.all(
       input.scene.projects.map((project) => saveRoomProject(roomId, project)),
@@ -180,8 +177,6 @@ export async function joinSharedRoom(
 ) {
   const safeRoomId = assertSafeId(roomId)
   const safeUid = assertSafeId(member.uid)
-  // Do NOT touch `memberRoles` here (missing role defaults to 'member' in parseSharedRoom)
-  // so Firestore rules strictly allow invited users to add ONLY themselves to `memberUids` & `members`.
   await updateDoc(doc(getWorkhardFirestore(), 'workhard_rooms', safeRoomId), {
     memberUids: arrayUnion(safeUid),
     [`members.${safeUid}`]: {
@@ -189,6 +184,20 @@ export async function joinSharedRoom(
       email: member.email.trim().toLowerCase(),
       nickname: member.nickname.trim().slice(0, 40) || member.email,
     },
+    updatedAt: serverTimestamp(),
+  })
+}
+
+/**
+ * Allows a non-owner member to cleanly leave a shared room (removing ONLY themselves).
+ */
+export async function leaveSharedRoomRemote(roomId: string, memberUid: string) {
+  const safeRoomId = assertSafeId(roomId)
+  const safeUid = assertSafeId(memberUid)
+  await updateDoc(doc(getWorkhardFirestore(), 'workhard_rooms', safeRoomId), {
+    memberUids: arrayRemove(safeUid),
+    [`members.${safeUid}`]: deleteField(),
+    [`memberRoles.${safeUid}`]: deleteField(),
     updatedAt: serverTimestamp(),
   })
 }
@@ -238,7 +247,6 @@ export async function removeRoomMemberRemote(
 
 export async function updateSharedRoomScene(roomId: string, scene: RoomScene) {
   const safeRoomId = assertSafeId(roomId)
-  // Keep main room doc lean (projects live in subcollection workhard_rooms/{roomId}/projects)
   const leanScene: RoomScene = { ...scene, projects: [] }
   await updateDoc(doc(getWorkhardFirestore(), 'workhard_rooms', safeRoomId), {
     scene: leanScene,
@@ -279,6 +287,44 @@ export async function saveRoomProject(roomId: string, project: RoomProject) {
   )
 }
 
+/**
+ * Concurrency-safe transactional update for a single process inside a room project.
+ * Reads the latest server document first so concurrent teammates (or stale Dashboard tabs)
+ * NEVER overwrite each other's step completions, comments, or deadline changes.
+ */
+export async function patchRoomProjectProcess(
+  roomId: string,
+  projectId: string,
+  processId: string,
+  mutator: (current: RoomProcess) => RoomProcess,
+): Promise<RoomProject | null> {
+  const safeRoomId = assertSafeId(roomId)
+  const safeProjectId = assertSafeId(projectId)
+  const db = getWorkhardFirestore()
+  const ref = doc(db, 'workhard_rooms', safeRoomId, 'projects', safeProjectId)
+
+  return runTransaction(db, async (tx) => {
+    const snap = await tx.get(ref)
+    if (!snap.exists()) return null
+    const parsed = roomSceneSchema.shape.projects.safeParse([snap.data()])
+    const project = parsed.success ? (parsed.data[0] ?? null) : null
+    if (!project) return null
+    let found = false
+    const nextProcesses = project.processes.map((proc) => {
+      if (proc.id !== processId) return proc
+      found = true
+      return mutator(proc)
+    })
+    if (!found) return project
+    const cleanProcesses = JSON.parse(JSON.stringify(nextProcesses)) as RoomProcess[]
+    tx.update(ref, {
+      processes: cleanProcesses,
+      updatedAt: serverTimestamp(),
+    })
+    return { ...project, processes: cleanProcesses }
+  })
+}
+
 export async function deleteRoomProject(roomId: string, projectId: string) {
   const safeRoomId = assertSafeId(roomId)
   const safeProjectId = assertSafeId(projectId)
@@ -311,24 +357,6 @@ export function subscribeRoomProjects(
       onChange(list)
     },
     () => {},
-  )
-}
-
-export function subscribeSharedRoom(
-  roomId: string,
-  onChange: (room: SharedRoomDoc | null) => void,
-): Unsubscribe {
-  const safeRoomId = assertSafeId(roomId)
-  return onSnapshot(
-    doc(getWorkhardFirestore(), 'workhard_rooms', safeRoomId),
-    (snap) => {
-      if (!snap.exists()) {
-        onChange(null)
-        return
-      }
-      onChange(parseSharedRoom(snap.id, snap.data()))
-    },
-    () => onChange(null),
   )
 }
 
@@ -373,7 +401,25 @@ export async function updateSharedRoomDeletedAt(
   })
 }
 
+/**
+ * Deletes the room AND cleans up its `projects/*` subcollection so no orphaned docs remain.
+ */
 export async function deleteSharedRoomRemote(roomId: string) {
   const safeRoomId = assertSafeId(roomId)
-  await deleteDoc(doc(getWorkhardFirestore(), 'workhard_rooms', safeRoomId))
+  const db = getWorkhardFirestore()
+  try {
+    const projectSnap = await getDocs(
+      collection(db, 'workhard_rooms', safeRoomId, 'projects'),
+    )
+    if (!projectSnap.empty) {
+      const batch = writeBatch(db)
+      for (const d of projectSnap.docs) {
+        batch.delete(d.ref)
+      }
+      await batch.commit()
+    }
+  } catch {
+    // Proceed to delete parent room doc even if subcollection was empty/inaccessible
+  }
+  await deleteDoc(doc(db, 'workhard_rooms', safeRoomId))
 }

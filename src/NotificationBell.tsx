@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import {
   AlertCircle,
@@ -11,7 +11,6 @@ import { useAuth } from './authContext'
 import { useLocalWorkspace } from './localWorkspace'
 import { useLocale } from './locale'
 import { localDate } from './roomProcessDates'
-import type { FriendRequest } from './lib/firebase/friendRequests'
 
 type AlertItem = {
   id: string
@@ -26,33 +25,43 @@ export default function NotificationBell({
 }: {
   onOpenFriends: () => void
 }) {
-  const { user, configured } = useAuth()
-  const { data, incomingRoomInvites: roomInvites } = useLocalWorkspace()
+  const { user } = useAuth()
+  const {
+    data,
+    incomingRoomInvites: roomInvites,
+    incomingFriendRequests: friendReqs,
+  } = useLocalWorkspace()
   const { locale } = useLocale()
   const l = (th: string, en: string) => (locale === 'th' ? th : en)
   const navigate = useNavigate()
   const [open, setOpen] = useState(false)
-  const [friendReqs, setFriendReqs] = useState<FriendRequest[]>([])
+  const [today, setToday] = useState(localDate)
+  const wrapRef = useRef<HTMLDivElement | null>(null)
 
   useEffect(() => {
-    if (!user?.uid || !configured) return
-    let active = true
-    let unsubF: (() => void) | null = null
-    import('./lib/firebase/friendRequests')
-      .then(({ subscribeIncomingRequests }) => {
-        if (!active) return
-        unsubF = subscribeIncomingRequests(user.uid, (list) => {
-          if (active) setFriendReqs(list)
-        })
-      })
-      .catch(() => {})
-    return () => {
-      active = false
-      unsubF?.()
-    }
-  }, [user?.uid, configured])
+    const timer = window.setInterval(() => setToday(localDate()), 60_000)
+    return () => window.clearInterval(timer)
+  }, [])
 
-  const today = localDate()
+  // Dismiss popover on outside click or Escape key
+  useEffect(() => {
+    if (!open) return
+    const onPointerDown = (e: MouseEvent) => {
+      if (wrapRef.current && !wrapRef.current.contains(e.target as Node)) {
+        setOpen(false)
+      }
+    }
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setOpen(false)
+    }
+    document.addEventListener('mousedown', onPointerDown)
+    document.addEventListener('keydown', onKeyDown)
+    return () => {
+      document.removeEventListener('mousedown', onPointerDown)
+      document.removeEventListener('keydown', onKeyDown)
+    }
+  }, [open])
+
   const myEmail = (user?.email ?? '').trim().toLowerCase()
 
   const items = useMemo<AlertItem[]>(() => {
@@ -78,7 +87,7 @@ export default function NotificationBell({
             ? `เชิญเข้า Office: ${inv.roomName}`
             : `Office invite: ${inv.roomName}`,
         subtitle: `${locale === 'th' ? 'โดย' : 'From'} ${inv.fromNickname}`,
-        to: '/rooms',
+        to: '/rooms?invites=1',
       })
     }
     for (const room of data.rooms) {
@@ -124,7 +133,7 @@ export default function NotificationBell({
   }, [friendReqs, roomInvites, data.rooms, myEmail, today, locale, user?.uid])
 
   return (
-    <div className="topbar-notif-wrap">
+    <div className="topbar-notif-wrap" ref={wrapRef}>
       <button
         type="button"
         className="icon-button topbar-notif-btn"

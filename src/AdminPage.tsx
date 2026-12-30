@@ -32,14 +32,13 @@ import {
   adjustUserGold,
   deleteUserFromDatabase,
   effectivePlan,
-  getTotalUsersCount,
+  getAdminStatsCounts,
   isAdminUid,
   isUserOnline,
   listUsersPage,
   revokeGold,
   searchUsersByEmailServer,
   setUserBlocked,
-  syncMissingUsersFromDirectory,
   type AdminUserRecord,
 } from './lib/firebase/admin'
 import {
@@ -47,7 +46,8 @@ import {
   type AuditAction,
 } from './lib/firebase/auditLogs'
 import {
-  listPaymentSupportTickets,
+  getOpenSupportTicketsCount,
+  listPaymentSupportTicketsPage,
   updatePaymentSupportStatus,
   type PaymentSupportStatus,
 } from './lib/firebase/paymentSupport'
@@ -89,6 +89,8 @@ export default function AdminPage() {
     'add',
   )
   const [manageDaysAmount, setManageDaysAmount] = useState('30')
+  const [confirmDeleteUser, setConfirmDeleteUser] =
+    useState<AdminUserRecord | null>(null)
 
   useEffect(() => {
     const timer = window.setInterval(() => setNow(Date.now()), 30000)
@@ -100,16 +102,16 @@ export default function AdminPage() {
     enabled: allowed,
     retry: false,
     initialPageParam: undefined as QueryDocumentSnapshot | undefined,
-    queryFn: ({ pageParam }) => listUsersPage(200, pageParam),
+    queryFn: ({ pageParam }) => listUsersPage(50, pageParam),
     getNextPageParam: (lastPage) =>
       lastPage.hasMore ? lastPage.cursor : undefined,
   })
 
-  const totalCountQuery = useQuery({
+  const statsCountQuery = useQuery({
     queryKey: ['admin-users-count'],
     enabled: allowed,
     retry: false,
-    queryFn: getTotalUsersCount,
+    queryFn: getAdminStatsCounts,
   })
 
   const logsQuery = useInfiniteQuery({
@@ -123,16 +125,27 @@ export default function AdminPage() {
       lastPage.hasMore ? lastPage.cursor : undefined,
   })
 
-  const supportQuery = useQuery({
-    queryKey: ['admin-payment-support'],
+  const supportOpenCountQuery = useQuery({
+    queryKey: ['admin-payment-support-open-count'],
     enabled: allowed,
     retry: false,
     staleTime: 60_000,
-    queryFn: () => listPaymentSupportTickets(100),
+    queryFn: getOpenSupportTicketsCount,
   })
-  const openSupportCount = (supportQuery.data ?? []).filter(
-    (t) => t.status === 'open',
-  ).length
+
+  const supportQuery = useInfiniteQuery({
+    queryKey: ['admin-payment-support'],
+    enabled: allowed && tab === 'support',
+    retry: false,
+    staleTime: 60_000,
+    initialPageParam: undefined as QueryDocumentSnapshot | undefined,
+    queryFn: ({ pageParam }) => listPaymentSupportTicketsPage(30, pageParam),
+    getNextPageParam: (lastPage) =>
+      lastPage.hasMore ? lastPage.cursor : undefined,
+  })
+  const loadedSupportTickets =
+    supportQuery.data?.pages.flatMap((p) => p.items) ?? []
+  const openSupportCount = supportOpenCountQuery.data ?? 0
 
   if (!allowed) {
     return (
@@ -153,10 +166,13 @@ export default function AdminPage() {
 
   const loadedUsers = usersQuery.data?.pages.flatMap((p) => p.items) ?? []
   const allUsers = serverHits ?? loadedUsers
-  const totalUsersCount = totalCountQuery.data ?? loadedUsers.length
+  const totalUsersCount = statsCountQuery.data?.total ?? loadedUsers.length
   const onlineCount = loadedUsers.filter((u) => isUserOnline(u.lastSeen, now)).length
-  const goldCount = loadedUsers.filter((u) => effectivePlan(u, now) === 'gold').length
-  const blockedCount = loadedUsers.filter((u) => u.blocked).length
+  const goldCount =
+    statsCountQuery.data?.gold ??
+    loadedUsers.filter((u) => effectivePlan(u, now) === 'gold').length
+  const blockedCount =
+    statsCountQuery.data?.blocked ?? loadedUsers.filter((u) => u.blocked).length
 
   const runServerSearch = async () => {
     const clean = search.trim().toLowerCase()
@@ -268,18 +284,58 @@ export default function AdminPage() {
 
   const handleDelete = (entry: AdminUserRecord) => {
     if (entry.uid === ADMIN_UID) return
-    const ok = window.confirm(
-      l(
-        `ลบข้อมูลผู้ใช้ ${entry.email || entry.uid} ออกจาก Firestore ถาวรหรือไม่? (บัญชี Auth ยังอยู่หากยังไม่ได้ลบใน Firebase Console)`,
-        `Delete Firestore data for ${entry.email || entry.uid}? (Auth account remains until removed in Firebase Console.)`,
-      ),
-    )
-    if (!ok) return
-    void runAction(
-      entry.uid,
-      () => deleteUserFromDatabase(entry.uid, entry.email),
-      l('ลบข้อมูลผู้ใช้จาก Firestore แล้ว', 'User data deleted from Firestore'),
-    )
+    setConfirmDeleteUser(entry)
+  }
+
+  const executeCascadeDelete = async (entry: AdminUserRecord) => {
+    const { getCurrentIdToken } = await import('./lib/firebase/auth')
+    const token = await getCurrentIdToken().catch(() => null)
+    if (token) {
+      const resp = await fetch('/api/account-delete', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({
+          targetUid: entry.uid,
+          targetEmail: entry.email,
+        }),
+      })
+      if (resp.ok) {
+        await queryClient.invalidateQueries({ queryKey: ['admin-users-count'] })
+        return
+      }
+    }
+    await deleteUserFromDatabase(entry.uid, entry.email)
+    await queryClient.invalidateQueries({ queryKey: ['admin-users-count'] })
+  }
+
+  const executeBlockToggle = async (
+    entry: AdminUserRecord,
+    nextBlocked: boolean,
+  ) => {
+    const { getCurrentIdToken } = await import('./lib/firebase/auth')
+    const token = await getCurrentIdToken().catch(() => null)
+    if (token) {
+      const resp = await fetch('/api/admin-block', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({
+          targetUid: entry.uid,
+          blocked: nextBlocked,
+        }),
+      })
+      if (resp.ok) {
+        await queryClient.invalidateQueries({ queryKey: ['admin-users-count'] })
+        return
+      }
+    }
+    await setUserBlocked(entry.uid, nextBlocked, entry.email)
+    await queryClient.invalidateQueries({ queryKey: ['admin-users-count'] })
   }
 
   return (
@@ -294,40 +350,42 @@ export default function AdminPage() {
         <button
           type="button"
           className="primary-action"
-          disabled={usersQuery.isFetching || logsQuery.isFetching}
+          disabled={
+            usersQuery.isFetching ||
+            logsQuery.isFetching ||
+            supportQuery.isFetching
+          }
           onClick={() => {
             if (tab === 'logs') {
               void logsQuery.refetch()
               return
             }
             if (tab === 'support') {
-              void supportQuery.refetch()
+              void Promise.all([
+                supportQuery.refetch(),
+                supportOpenCountQuery.refetch(),
+              ])
               return
             }
-            void (async () => {
-              try {
-                const recovered = await syncMissingUsersFromDirectory()
-                if (recovered > 0) {
-                  setMessage(
-                    l(
-                      `ซิงก์รายชื่อผู้ใช้ที่ตกหล่นเพิ่ม ${recovered} คนเข้าหน้า Admin แล้ว`,
-                      `Synced ${recovered} missing user(s) into Admin`,
-                    ),
-                  )
-                }
-              } catch {
-                // ignore transient directory sync error
-              }
-              await Promise.all([
-                queryClient.invalidateQueries({ queryKey: ['admin-users'] }),
-                queryClient.invalidateQueries({ queryKey: ['admin-users-count'] }),
-              ])
-            })()
+            void Promise.all([
+              queryClient.invalidateQueries({ queryKey: ['admin-users'] }),
+              queryClient.invalidateQueries({ queryKey: ['admin-users-count'] }),
+            ])
           }}
         >
           <RefreshCw size={16} aria-hidden="true" />
           {l('รีเฟรช', 'Refresh')}
         </button>
+      </div>
+
+      <div className="admin-security-note" role="note">
+        <ShieldCheck size={15} aria-hidden="true" />
+        <span>
+          {l(
+            'ป้องกันสูงสุด: ร้านค้าเสื้อผ้าหัก Gold บน Server 100% · API Rate Limit ทำงาน · โหลดรายชื่อแบบแบ่งหน้า (50/หน้า) · แนะนำเปิด Google 2FA บนบัญชีแอดมินนี้เสมอ',
+            'Hardened: Server-verified wardrobe economy · API rate limits active · Paginated admin (50/page) · Keep Google 2FA enabled on this sole admin account.',
+          )}
+        </span>
       </div>
 
       <div className="admin-tabs" role="tablist">
@@ -802,20 +860,23 @@ export default function AdminPage() {
                 'Could not load payment support tickets. Please refresh.',
               )}
             </p>
-          ) : (supportQuery.data ?? []).length === 0 ? (
+          ) : loadedSupportTickets.length === 0 ? (
             <p className="admin-empty">
               {l('ยังไม่มีรายการแจ้งปัญหาชำระเงิน', 'No payment support tickets yet.')}
             </p>
           ) : (
             <div className="admin-support-list">
-              {(supportQuery.data ?? []).map((ticket) => {
+              {loadedSupportTickets.map((ticket) => {
                 const needsRefundOrCredit =
                   ticket.moneyReceived && !ticket.firestoreFulfilled && !ticket.refunded
                 const handleSetStatus = async (nextStatus: PaymentSupportStatus) => {
                   setBusyUid(ticket.id)
                   try {
                     await updatePaymentSupportStatus(ticket.id, nextStatus)
-                    await supportQuery.refetch()
+                    await Promise.all([
+                      supportQuery.refetch(),
+                      supportOpenCountQuery.refetch(),
+                    ])
                     setMessage(
                       l(
                         `อัปเดตสถานะเคส ${ticket.ticketId} เรียบร้อย`,
@@ -945,6 +1006,20 @@ export default function AdminPage() {
                   </article>
                 )
               })}
+              {supportQuery.hasNextPage && (
+                <div className="admin-load-more">
+                  <button
+                    type="button"
+                    className="admin-btn"
+                    disabled={supportQuery.isFetchingNextPage}
+                    onClick={() => void supportQuery.fetchNextPage()}
+                  >
+                    {supportQuery.isFetchingNextPage
+                      ? l('กำลังโหลดเพิ่ม…', 'Loading more…')
+                      : l('โหลดรายการแจ้งปัญหาเพิ่ม', 'Load more tickets')}
+                  </button>
+                </div>
+              )}
             </div>
           )}
         </section>
@@ -1183,7 +1258,7 @@ export default function AdminPage() {
           >
             {usersQuery.isFetchingNextPage
               ? l('กำลังโหลดเพิ่ม…', 'Loading more…')
-              : l('โหลดผู้ใช้เพิ่มเติม (+200)', 'Load more users (+200)')}
+              : l('โหลดผู้ใช้เพิ่มเติม (+50)', 'Load more users (+50)')}
           </button>
         </div>
       )}
@@ -1477,11 +1552,7 @@ export default function AdminPage() {
                       void runAction(
                         target.uid,
                         async () => {
-                          await setUserBlocked(
-                            target.uid,
-                            nextBlocked,
-                            target.email,
-                          )
+                          await executeBlockToggle(target, nextBlocked)
                           setManagingUser({ ...target, blocked: nextBlocked })
                         },
                         nextBlocked
@@ -1515,6 +1586,51 @@ export default function AdminPage() {
                 </div>
               </div>
             )}
+          </div>
+        </Modal>
+      )}
+
+      {confirmDeleteUser && (
+        <Modal
+          title={l('ยืนยันการลบบัญชีถาวร', 'Confirm Permanent Account Deletion')}
+          onClose={() => setConfirmDeleteUser(null)}
+        >
+          <div style={{ display: 'grid', gap: 14 }}>
+            <p style={{ margin: 0, color: '#334155', lineHeight: 1.55 }}>
+              {l(
+                `ต้องการลบบัญชีและข้อมูลทั้งหมดของ ${confirmDeleteUser.email || confirmDeleteUser.uid} ออกจากระบบถาวร (รวม Firebase Auth, ห้องที่สร้าง, งานส่วนตัว และคำเชิญ) หรือไม่? การกระทำนี้ไม่สามารถย้อนกลับได้`,
+                `Permanently delete ${confirmDeleteUser.email || confirmDeleteUser.uid} including Firebase Auth, owned rooms, tasks, and invites? This cannot be undone.`,
+              )}
+            </p>
+            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
+              <button
+                type="button"
+                className="secondary-action"
+                onClick={() => setConfirmDeleteUser(null)}
+              >
+                {l('ยกเลิก', 'Cancel')}
+              </button>
+              <button
+                type="button"
+                className="btn-delete"
+                disabled={busyUid === confirmDeleteUser.uid}
+                onClick={() => {
+                  const target = confirmDeleteUser
+                  setConfirmDeleteUser(null)
+                  void runAction(
+                    target.uid,
+                    () => executeCascadeDelete(target),
+                    l(
+                      'ลบบัญชีและข้อมูลทั้งหมดเรียบร้อยแล้ว',
+                      'Account and all user data permanently deleted',
+                    ),
+                  )
+                }}
+              >
+                <Trash2 size={14} aria-hidden="true" />
+                {l('ยืนยันลบถาวร', 'Delete Permanently')}
+              </button>
+            </div>
           </div>
         </Modal>
       )}

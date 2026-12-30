@@ -16,7 +16,7 @@ const GoldStoreModal = lazy(() => import('../GoldStoreModal'))
 
 export default function TrackingPage() {
   const { taskId } = useParams()
-  const { data } = useLocalWorkspace()
+  const { data, toggleStarPersonalTask } = useLocalWorkspace()
   const { user } = useAuth()
   const { t } = useLocale()
   const workspaceId = user?.uid ?? data.id
@@ -32,6 +32,8 @@ export default function TrackingPage() {
       signedIn={Boolean(user)}
       authNote={t('authRequiredTasks')}
       initialExpandedId={taskId ?? null}
+      starredIds={data.starredPersonalTaskIds}
+      onToggleStar={toggleStarPersonalTask}
     />
   )
 }
@@ -42,6 +44,8 @@ function TaskList({
   signedIn,
   authNote,
   initialExpandedId,
+  starredIds,
+  onToggleStar,
 }: {
   workspaceId: string
   actor: { id: string; name: string }
@@ -49,6 +53,8 @@ function TaskList({
   signedIn: boolean
   authNote: string
   initialExpandedId?: string | null
+  starredIds: string[]
+  onToggleStar: (taskId: string) => void
 }) {
   const { l } = useTrackingText()
   const client = useQueryClient()
@@ -148,6 +154,8 @@ function TaskList({
             tasks={tasks}
             now={now}
             initialExpandedId={initialExpandedId}
+            starredIds={starredIds}
+            onToggleStar={onToggleStar}
             onEditTask={(task) => setEditing(task)}
             onDeleteTask={async (task) => {
               await updateTask(

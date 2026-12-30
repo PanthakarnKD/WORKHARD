@@ -188,7 +188,7 @@ p {
 .backdrop {
   display: none;
 }
-@media (max-width: 760px) {
+@media (max-width: 768px) {
   .sidebar {
     position: fixed;
     inset: 0 auto 0 0;
@@ -486,7 +486,7 @@ p {
   color: #217247;
   font-weight: 650;
 }
-@media (max-width: 760px) {
+@media (max-width: 768px) {
   .sidebar.collapsed .profile-card {
     display: block;
     padding: 10px;
@@ -887,7 +887,7 @@ h1 {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
-@media (max-width: 760px) {
+@media (max-width: 768px) {
   .topbar {
     gap: 10px;
     padding: 0 16px;
@@ -1147,7 +1147,7 @@ h1 {
     box-shadow: -8px 0 24px #25324a18;
   }
 }
-@media (max-width: 760px) {
+@media (max-width: 768px) {
   .sidebar,
   .sidebar.collapsed {
     position: fixed;

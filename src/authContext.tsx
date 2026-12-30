@@ -2,6 +2,7 @@ import {
   createContext,
   useContext,
   useEffect,
+  useMemo,
   useState,
   type ReactNode,
 } from 'react'
@@ -89,7 +90,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         if (!active) return
         unsubscribe = observeAuth((next) => {
           if (!active) return
-          if (next?.email) {
+          // Only remember verified accounts so unverified registrations don't clutter recent accounts
+          if (next?.email && next.emailVerified) {
             const isGoogle = next.providerData.some(
               (p) => p.providerId === 'google.com',
             )
@@ -112,68 +114,71 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   }, [configured])
 
-  const value: AuthContextValue = {
-    user,
-    loading,
-    configured,
-    login: async (email, password) => {
-      const { loginWithEmail } = await import('./lib/firebase/auth')
-      const signed = toAuthUser(await loginWithEmail(email, password))
-      if (signed.email) {
-        saveRecentAccount({
-          email: signed.email,
-          displayName: signed.displayName || '',
-          provider: 'password',
-        })
-      }
-      setUser(signed)
-      setLoading(false)
-      return signed
-    },
-    register: async (email, password, nickname, locale) => {
-      const { registerWithEmail } = await import('./lib/firebase/auth')
-      const created = toAuthUser(
-        await registerWithEmail(email, password, nickname, locale),
-      )
-      setUser(created)
-      setLoading(false)
-      return created
-    },
-    loginGoogle: async (loginHint) => {
-      const { loginWithGoogle } = await import('./lib/firebase/auth')
-      const signed = toAuthUser(await loginWithGoogle(loginHint))
-      if (signed.email) {
-        saveRecentAccount({
-          email: signed.email,
-          displayName: signed.displayName || '',
-          provider: 'google',
-        })
-      }
-      setUser(signed)
-      setLoading(false)
-      return signed
-    },
-    resendVerification: async (locale) => {
-      const { resendVerificationEmail } = await import('./lib/firebase/auth')
-      await resendVerificationEmail(locale)
-    },
-    resetPassword: async (email, locale) => {
-      const { sendResetPasswordEmail } = await import('./lib/firebase/auth')
-      await sendResetPasswordEmail(email, locale)
-    },
-    refreshUser: async () => {
-      const { reloadCurrentUser } = await import('./lib/firebase/auth')
-      const updated = await reloadCurrentUser()
-      const next = updated ? toAuthUser(updated) : null
-      setUser(next)
-      return next
-    },
-    signOut: async () => {
-      const { logout } = await import('./lib/firebase/auth')
-      await logout()
-      setUser(null)
-    },
-  }
+  const value = useMemo<AuthContextValue>(
+    () => ({
+      user,
+      loading,
+      configured,
+      login: async (email, password) => {
+        const { loginWithEmail } = await import('./lib/firebase/auth')
+        const signed = toAuthUser(await loginWithEmail(email, password))
+        if (signed.email && signed.emailVerified) {
+          saveRecentAccount({
+            email: signed.email,
+            displayName: signed.displayName || '',
+            provider: 'password',
+          })
+        }
+        setUser(signed)
+        setLoading(false)
+        return signed
+      },
+      register: async (email, password, nickname, locale) => {
+        const { registerWithEmail } = await import('./lib/firebase/auth')
+        const created = toAuthUser(
+          await registerWithEmail(email, password, nickname, locale),
+        )
+        setUser(created)
+        setLoading(false)
+        return created
+      },
+      loginGoogle: async (loginHint) => {
+        const { loginWithGoogle } = await import('./lib/firebase/auth')
+        const signed = toAuthUser(await loginWithGoogle(loginHint))
+        if (signed.email && signed.emailVerified) {
+          saveRecentAccount({
+            email: signed.email,
+            displayName: signed.displayName || '',
+            provider: 'google',
+          })
+        }
+        setUser(signed)
+        setLoading(false)
+        return signed
+      },
+      resendVerification: async (locale) => {
+        const { resendVerificationEmail } = await import('./lib/firebase/auth')
+        await resendVerificationEmail(locale)
+      },
+      resetPassword: async (email, locale) => {
+        const { sendResetPasswordEmail } = await import('./lib/firebase/auth')
+        await sendResetPasswordEmail(email, locale)
+      },
+      refreshUser: async () => {
+        const { reloadCurrentUser } = await import('./lib/firebase/auth')
+        const updated = await reloadCurrentUser()
+        const next = updated ? toAuthUser(updated) : null
+        setUser(next)
+        return next
+      },
+      signOut: async () => {
+        const { logout } = await import('./lib/firebase/auth')
+        await logout()
+        setUser(null)
+      },
+    }),
+    [user, loading, configured],
+  )
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>
 }

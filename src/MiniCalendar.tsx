@@ -1,4 +1,4 @@
-import { useMemo, useState, type FormEvent } from 'react'
+import { useEffect, useMemo, useState, type FormEvent } from 'react'
 import { Link } from 'react-router-dom'
 import {
   AlertCircle,
@@ -17,7 +17,7 @@ import {
 } from 'lucide-react'
 import { useLocalWorkspace } from './localWorkspace'
 import { useLocale } from './locale'
-import { localDate } from './roomProcessDates'
+import { bangkokDate, localDate } from './roomProcessDates'
 
 type CalendarTask = {
   key: string
@@ -45,10 +45,20 @@ export default function MiniCalendar({
   } = useLocalWorkspace()
   const { locale } = useLocale()
   const l = (th: string, en: string) => (locale === 'th' ? th : en)
-  const today = localDate()
-  const claimedToday = data.lastDailyClaimDate === today
-  const nextStreak = claimedToday ? data.loginStreak : data.loginStreak + 1
-  const nextReward = nextStreak % 7 === 0 ? 50 : 10
+  const [today, setToday] = useState(localDate)
+  useEffect(() => {
+    const timer = window.setInterval(() => setToday(localDate()), 60_000)
+    return () => window.clearInterval(timer)
+  }, [])
+  const claimToday = bangkokDate(0)
+  const claimYesterday = bangkokDate(-1)
+  const claimedToday = data.lastDailyClaimDate === claimToday
+  const nextStreak = claimedToday
+    ? data.loginStreak
+    : data.lastDailyClaimDate === claimYesterday
+      ? data.loginStreak + 1
+      : 1
+  const nextReward = nextStreak % 7 === 0 ? 30 : 5
   const [dailyNotice, setDailyNotice] = useState('')
   const [month, setMonth] = useState(() => {
     const now = new Date()
@@ -66,6 +76,7 @@ export default function MiniCalendar({
       map.set(task.dueDate, list)
     }
     for (const room of data.rooms) {
+      if (room.deletedAt) continue
       for (const project of room.scene.projects) {
         if (project.archivedAt || project.deletedAt) continue
         for (const process of project.processes) {
@@ -194,13 +205,11 @@ export default function MiniCalendar({
                   </>
                 )}
               </button>
-              <small className="mini-cal-daily-hint" role="status">
-                {dailyNotice ||
-                  l(
-                    '10 gold/วัน · 50 gold ทุกๆ 7 วัน',
-                    '10 gold/day · 50 gold every 7 days',
-                  )}
-              </small>
+              {dailyNotice && (
+                <small className="mini-cal-daily-hint" role="status">
+                  {dailyNotice}
+                </small>
+              )}
             </div>
           )}
         </div>

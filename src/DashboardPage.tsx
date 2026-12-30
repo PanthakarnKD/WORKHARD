@@ -24,7 +24,7 @@ import RoomProcessCard from './RoomProcessCard'
 import { localDate, overdueDays, type RoomProcess } from './roomProcessDates'
 
 export default function DashboardPage() {
-  const { data, updateRoomScene } = useLocalWorkspace()
+  const { data, updateRoomScene, patchRoomProcess } = useLocalWorkspace()
   const { user, configured } = useAuth()
   const workspaceId = user?.uid ?? data.id
   const { l } = useTrackingText()
@@ -71,22 +71,11 @@ export default function DashboardPage() {
     item: Exclude<DashboardItem, { kind: 'personal' }>,
     next: RoomProcess,
   ) {
-    const scene = item.room.scene
     if (item.kind === 'process') {
-      updateRoomScene(item.room.id, {
-        ...scene,
-        projects: scene.projects.map((project) =>
-          project.id === item.projectId
-            ? {
-              ...project,
-              processes: project.processes.map((p) =>
-                p.id === next.id ? next : p,
-              ),
-            }
-            : project,
-        ),
-      })
+      // Concurrency-safe Firestore transaction: never clobbers teammates' edits made since cold load!
+      void patchRoomProcess(item.room.id, item.projectId, next.id, () => next)
     } else {
+      const scene = item.room.scene
       updateRoomScene(item.room.id, {
         ...scene,
         tasks: scene.tasks.map((task) =>

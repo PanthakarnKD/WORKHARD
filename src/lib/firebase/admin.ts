@@ -20,12 +20,15 @@ import {
 import { getWorkhardFirestore } from './firestore'
 import { assertSafeId } from '../validation'
 import { logAuditEvent } from './auditLogs'
+import {
+  ADMIN_UID,
+  ONLINE_WINDOW_MS,
+  effectivePlan,
+  isAdminUid,
+  isUserOnline,
+} from '../accountHelpers'
 
-export const ADMIN_UID = 'mgAKByjIySNJNdk6qfOJVuzDPpd2'
-
-export function isAdminUid(uid: string | null | undefined) {
-  return Boolean(uid) && uid === ADMIN_UID
-}
+export { ADMIN_UID, ONLINE_WINDOW_MS, effectivePlan, isAdminUid, isUserOnline }
 
 export type AdminUserRecord = {
   uid: string
@@ -38,26 +41,6 @@ export type AdminUserRecord = {
   lastDailyClaimDate: string
   blocked: boolean
   lastSeen: number
-}
-
-export const ONLINE_WINDOW_MS = 12 * 60 * 1000
-
-export function isUserOnline(lastSeen: number, now = Date.now()) {
-  return lastSeen > 0 && now - lastSeen <= ONLINE_WINDOW_MS
-}
-
-export function effectivePlan(
-  record: Pick<AdminUserRecord, 'plan' | 'goldExpiresAt'>,
-  now = Date.now(),
-): 'member' | 'gold' {
-  if (
-    record.plan === 'gold' &&
-    record.goldExpiresAt !== null &&
-    record.goldExpiresAt > now
-  ) {
-    return 'gold'
-  }
-  return 'member'
 }
 
 export async function upsertOwnUserRecord(input: {
@@ -86,7 +69,9 @@ export async function upsertOwnUserRecord(input: {
       typeof err === 'object' && err !== null && 'code' in err
         ? String((err as { code?: unknown }).code)
         : ''
-    if (code !== 'not-found' && code !== 'permission-denied') throw err
+    // Do NOT retry setDoc on permission-denied (e.g. 30s heartbeat cooldown); only create on not-found!
+    if (code === 'permission-denied') return
+    if (code !== 'not-found') throw err
     await setDoc(ref, {
       uid: safeUid,
       email,
@@ -176,7 +161,7 @@ export async function claimDailyLoginAtomic(input: {
   fallbackStreak: number
 }): Promise<{
   claimed: boolean
-  coins: 10 | 50 | 0
+  coins: 5 | 30 | 0
   streak: number
   goldCoins: number
   lastDailyClaimDate: string
@@ -209,7 +194,7 @@ export async function claimDailyLoginAtomic(input: {
     }
 
     const nextStreak = serverDate === input.yesterday ? serverStreak + 1 : 1
-    const coins: 10 | 50 = nextStreak % 7 === 0 ? 50 : 10
+    const coins: 5 | 30 = nextStreak % 7 === 0 ? 30 : 5
     const nextGold = Math.min(1_000_000, serverGold + coins)
     const email = input.email.trim().toLowerCase()
     const nickname = input.nickname.trim().slice(0, 40) || email.split('@')[0]
@@ -253,60 +238,25 @@ export async function claimDailyLoginAtomic(input: {
   })
 }
 
-/**
- * Atomically deducts Gold coins from the user's authoritative `workhard_users/{uid}`
- * record when purchasing wardrobe items or room furniture.
- */
-export async function spendOwnGoldAtomic(
-  uid: string,
-  amount: number,
-): Promise<{ spent: boolean; goldCoins: number }> {
-  const safeUid = assertSafeId(uid)
-  const cost = Math.floor(amount)
-  const db = getWorkhardFirestore()
-  const userRef = doc(db, 'workhard_users', safeUid)
-  return runTransaction(db, async (tx) => {
-    const snap = await tx.get(userRef)
-    if (!snap.exists()) return { spent: false, goldCoins: 0 }
-    const raw = snap.data()
-    const current =
-      typeof raw.goldCoins === 'number' && Number.isFinite(raw.goldCoins)
-        ? Math.max(0, Math.floor(raw.goldCoins))
-        : 0
-    if (!Number.isFinite(cost) || cost <= 0) {
-      return { spent: true, goldCoins: current }
-    }
-    if (current < cost) {
-      return { spent: false, goldCoins: current }
-    }
-    const nextGold = current - cost
-    tx.update(userRef, {
-      goldCoins: nextGold,
-      updatedAt: serverTimestamp(),
-    })
-    return { spent: true, goldCoins: nextGold }
-  })
-}
-
 export async function listAllUsers(): Promise<AdminUserRecord[]> {
   const db = getWorkhardFirestore()
-  const snapshot = await getDocsFromServer(collection(db, 'workhard_users'))
+  const snapshot = await getDocsFromServer(
+    query(collection(db, 'workhard_users'), limit(200)),
+  )
   return snapshot.docs
     .map((entry) => parseRecord(entry.id, entry.data()))
     .sort((a, b) => b.lastSeen - a.lastSeen)
 }
 
 /**
- * Admin-only backfill: ensures every user in `workhard_user_emails` also has
- * a corresponding `workhard_users/{uid}` document so no user is ever missing from Admin.
+ * Admin-only bounded backfill (capped at 250 directory entries per click so it never
+ * triggers an unbounded full-collection read explosion at 10K+ users).
  */
 export async function syncMissingUsersFromDirectory(): Promise<number> {
   const db = getWorkhardFirestore()
-  const [usersSnap, dirSnap] = await Promise.all([
-    getDocsFromServer(collection(db, 'workhard_users')),
-    getDocsFromServer(collection(db, 'workhard_user_emails')),
-  ])
-  const existingUids = new Set(usersSnap.docs.map((d) => d.id))
+  const dirSnap = await getDocsFromServer(
+    query(collection(db, 'workhard_user_emails'), limit(250)),
+  )
   const batch = writeBatch(db)
   let created = 0
   for (const entry of dirSnap.docs) {
@@ -314,8 +264,9 @@ export async function syncMissingUsersFromDirectory(): Promise<number> {
     const uid = typeof raw.uid === 'string' ? raw.uid.trim() : ''
     const email =
       typeof raw.email === 'string' ? raw.email.trim().toLowerCase() : entry.id
-    if (!uid || existingUids.has(uid)) continue
-    existingUids.add(uid)
+    if (!uid) continue
+    const userSnap = await getDocFromServer(doc(db, 'workhard_users', uid))
+    if (userSnap.exists()) continue
     const nickname =
       typeof raw.nickname === 'string' && raw.nickname.trim()
         ? raw.nickname.trim().slice(0, 40)
@@ -337,7 +288,7 @@ export async function syncMissingUsersFromDirectory(): Promise<number> {
       updatedAt: serverTimestamp(),
     })
     created += 1
-    if (created >= 400) break
+    if (created >= 250) break
   }
   if (created > 0) {
     await batch.commit()
@@ -346,7 +297,7 @@ export async function syncMissingUsersFromDirectory(): Promise<number> {
 }
 
 export async function listUsersPage(
-  pageSize = 200,
+  pageSize = 50,
   cursor?: QueryDocumentSnapshot,
 ): Promise<{
   items: AdminUserRecord[]
@@ -355,7 +306,7 @@ export async function listUsersPage(
 }> {
   const db = getWorkhardFirestore()
   // Do NOT use orderBy('lastSeen') in the Firestore query because Firestore omits
-  // documents missing that field. Fetch all docs and sort client-side instead.
+  // documents missing that field. Fetch a bounded page and sort client-side instead.
   const q = query(
     collection(db, 'workhard_users'),
     ...(cursor ? [startAfter(cursor)] : []),
@@ -377,12 +328,58 @@ export async function getTotalUsersCount(): Promise<number> {
   return snap.data().count
 }
 
+export async function getAdminStatsCounts(): Promise<{
+  total: number
+  gold: number
+  blocked: number
+}> {
+  const db = getWorkhardFirestore()
+  const usersCol = collection(db, 'workhard_users')
+  const [totalSnap, goldSnap, blockedSnap] = await Promise.all([
+    getCountFromServer(usersCol),
+    getCountFromServer(
+      query(
+        usersCol,
+        where('plan', '==', 'gold'),
+        where('goldExpiresAt', '>', Date.now()),
+      ),
+    ).catch(() => getCountFromServer(query(usersCol, where('plan', '==', 'gold')))),
+    getCountFromServer(query(usersCol, where('blocked', '==', true))),
+  ])
+  return {
+    total: totalSnap.data().count,
+    gold: goldSnap.data().count,
+    blocked: blockedSnap.data().count,
+  }
+}
+
+/**
+ * O(1) direct email lookup (2 Firestore reads even at 1,000,000 users!) via
+ * `workhard_user_emails/{email}` -> `workhard_users/{uid}`, with fallback to indexed query.
+ */
 export async function searchUsersByEmailServer(
   email: string,
 ): Promise<AdminUserRecord[]> {
   const normalized = email.trim().toLowerCase()
   if (!normalized) return []
   const db = getWorkhardFirestore()
+  try {
+    const dirSnap = await getDocFromServer(
+      doc(db, 'workhard_user_emails', normalized),
+    )
+    if (dirSnap.exists()) {
+      const uid =
+        typeof dirSnap.data().uid === 'string' ? dirSnap.data().uid.trim() : ''
+      if (uid) {
+        const userSnap = await getDocFromServer(doc(db, 'workhard_users', uid))
+        if (userSnap.exists()) {
+          return [parseRecord(userSnap.id, userSnap.data())]
+        }
+      }
+    }
+  } catch {
+    // Fall through to indexed query fallback
+  }
   const snap = await getDocsFromServer(
     query(
       collection(db, 'workhard_users'),
@@ -461,12 +458,16 @@ export async function adjustGoldDays(
     goldExpiresAt: nextExpiry,
     updatedAt: serverTimestamp(),
   })
-  if (normEmail) {
+  if (normEmail && !normEmail.includes('/')) {
     try {
-      await updateDoc(doc(db, 'workhard_user_emails', normEmail), {
-        plan: nextPlan,
-        updatedAt: serverTimestamp(),
-      })
+      const dirRef = doc(db, 'workhard_user_emails', normEmail)
+      const dirSnap = await getDocFromServer(dirRef)
+      if (dirSnap.exists() && dirSnap.data()?.uid === safeUid) {
+        await updateDoc(dirRef, {
+          plan: nextPlan,
+          updatedAt: serverTimestamp(),
+        })
+      }
     } catch {
       // Directory doc may not exist yet if user never published profile.
     }
@@ -492,12 +493,16 @@ export async function revokeGold(uid: string, targetEmail = '') {
     updatedAt: serverTimestamp(),
   })
   const normEmail = targetEmail.trim().toLowerCase()
-  if (normEmail) {
+  if (normEmail && !normEmail.includes('/')) {
     try {
-      await updateDoc(doc(db, 'workhard_user_emails', normEmail), {
-        plan: 'member',
-        updatedAt: serverTimestamp(),
-      })
+      const dirRef = doc(db, 'workhard_user_emails', normEmail)
+      const dirSnap = await getDocFromServer(dirRef)
+      if (dirSnap.exists() && dirSnap.data()?.uid === safeUid) {
+        await updateDoc(dirRef, {
+          plan: 'member',
+          updatedAt: serverTimestamp(),
+        })
+      }
     } catch {
       // Directory doc may not exist yet.
     }
@@ -571,8 +576,16 @@ export async function deleteUserFromDatabase(uid: string, email: string) {
   batch.delete(doc(db, 'workhard_users', safeUid))
   batch.delete(doc(db, 'workhard_workspaces', safeUid))
   const normalizedEmail = email.trim().toLowerCase()
-  if (normalizedEmail) {
-    batch.delete(doc(db, 'workhard_user_emails', normalizedEmail))
+  if (normalizedEmail && !normalizedEmail.includes('/')) {
+    try {
+      const dirRef = doc(db, 'workhard_user_emails', normalizedEmail)
+      const dirSnap = await getDocFromServer(dirRef)
+      if (dirSnap.exists() && dirSnap.data()?.uid === safeUid) {
+        batch.delete(dirRef)
+      }
+    } catch {
+      // Skip unverified directory entry
+    }
   }
   await batch.commit()
   void logAuditEvent({

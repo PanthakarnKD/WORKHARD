@@ -1,5 +1,4 @@
 import { createSign } from 'node:crypto'
-import type { VercelRequest } from '@vercel/node'
 
 export type ServiceAccountConfig = {
   project_id: string
@@ -7,10 +6,15 @@ export type ServiceAccountConfig = {
   private_key: string
 }
 
-let cachedToken: { token: string; expiresAt: number } | null = null
+let cachedToken: { token: string; expiresAt: number; cacheKey: string } | null = null
 
-export function getServiceAccount(): ServiceAccountConfig {
-  const raw = process.env.FIREBASE_SERVICE_ACCOUNT_JSON?.trim()
+export function getServiceAccount(overrideJson?: string): ServiceAccountConfig {
+  const raw = (
+    overrideJson ||
+    (typeof process !== 'undefined'
+      ? process.env?.FIREBASE_SERVICE_ACCOUNT_JSON
+      : undefined)
+  )?.trim()
   if (!raw) {
     throw new Error('MISSING_FIREBASE_SERVICE_ACCOUNT_JSON')
   }
@@ -35,16 +39,21 @@ function base64Url(input: Buffer | string): string {
 }
 
 /**
- * Generates an OAuth2 access token for Cloud Firestore REST API using pure Node `crypto`
- * (zero `firebase-admin` / `jwks-rsa` / `jose` ESM conflicts on Vercel Node 26).
+ * Generates an OAuth2 access token for Cloud Firestore & Identity Toolkit Admin REST APIs
+ * using pure Node `crypto` (zero `firebase-admin` / `jwks-rsa` / `jose` conflicts on Workers).
  */
-export async function getGoogleAccessToken(): Promise<{
+export async function getGoogleAccessToken(overrideJson?: string): Promise<{
   token: string
   projectId: string
 }> {
-  const sa = getServiceAccount()
+  const sa = getServiceAccount(overrideJson)
+  const cacheKey = `${sa.project_id}:${sa.client_email}`
   const now = Date.now()
-  if (cachedToken && cachedToken.expiresAt > now + 60_000) {
+  if (
+    cachedToken &&
+    cachedToken.cacheKey === cacheKey &&
+    cachedToken.expiresAt > now + 60_000
+  ) {
     return { token: cachedToken.token, projectId: sa.project_id }
   }
 
@@ -54,7 +63,8 @@ export async function getGoogleAccessToken(): Promise<{
   const claimSet = base64Url(
     JSON.stringify({
       iss: sa.client_email,
-      scope: 'https://www.googleapis.com/auth/datastore',
+      scope:
+        'https://www.googleapis.com/auth/datastore https://www.googleapis.com/auth/identitytoolkit',
       aud: 'https://oauth2.googleapis.com/token',
       iat,
       exp,
@@ -89,47 +99,7 @@ export async function getGoogleAccessToken(): Promise<{
   cachedToken = {
     token: json.access_token,
     expiresAt: now + (json.expires_in ?? 3500) * 1000,
+    cacheKey,
   }
   return { token: cachedToken.token, projectId: sa.project_id }
-}
-
-/**
- * Verifies a Firebase Auth ID token via Google's official Identity Toolkit API.
- */
-export async function verifyBearerUser(
-  req: VercelRequest,
-): Promise<{ uid: string; email: string } | null> {
-  const header = req.headers.authorization || ''
-  const match = /^Bearer\s+(.+)$/i.exec(header.trim())
-  if (!match) return null
-
-  const apiKey = process.env.VITE_FIREBASE_API_KEY?.trim()
-  if (!apiKey) return null
-
-  try {
-    const resp = await fetch(
-      `https://identitytoolkit.googleapis.com/v1/accounts:lookup?key=${encodeURIComponent(apiKey)}`,
-      {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ idToken: match[1] }),
-      },
-    )
-    if (!resp.ok) return null
-    const data = (await resp.json()) as {
-      users?: Array<{
-        localId?: string
-        email?: string
-        emailVerified?: boolean
-        disabled?: boolean
-      }>
-    }
-    const u = data.users?.[0]
-    if (!u?.localId || !u.email || !u.emailVerified || u.disabled) {
-      return null
-    }
-    return { uid: u.localId, email: u.email.trim().toLowerCase() }
-  } catch {
-    return null
-  }
 }

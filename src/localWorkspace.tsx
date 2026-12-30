@@ -1,16 +1,17 @@
+/* eslint-disable react-refresh/only-export-components */
 import {
   createContext,
   useContext,
   useEffect,
+  useMemo,
   useRef,
   useState,
   type ReactNode,
 } from 'react'
 import { httpsUrlSchema } from './lib/validation'
-import { localDate } from './roomProcessDates'
+import { bangkokDate, localDate, type RoomProcess } from './roomProcessDates'
 import { useAuth } from './authContext'
 import { z } from 'zod'
-import { furnitureCatalog } from './furnitureCatalog'
 import {
   defaultOutfit,
   outfitSchema,
@@ -26,6 +27,7 @@ import {
   roomSceneSchema,
   type RoomScene,
 } from './roomScene'
+import type { FriendRequest } from './lib/firebase/friendRequests'
 import type { RoomInvite } from './lib/firebase/roomInvites'
 import type { SharedRoomDoc } from './lib/firebase/sharedRooms'
 
@@ -49,12 +51,12 @@ export const roomTierSchema = z.enum(['office', 'premium'])
 export type RoomTier = z.infer<typeof roomTierSchema>
 export const demoLimits = {
   member: {
-    rooms: 3,
-    officeRooms: 3,
+    rooms: 1,
+    officeRooms: 1,
     premiumRooms: 0,
-    people: 7,
-    projects: 7,
-    processes: 7,
+    people: 5,
+    projects: 3,
+    processes: 5,
   },
   gold: {
     rooms: 10,
@@ -81,19 +83,19 @@ export function getRoomPeopleLimit(
   tier?: RoomTier,
   ownerPlan: DemoPlan = 'gold',
 ) {
-  return isRoomPremiumActive(tier, ownerPlan) ? 35 : 7
+  return isRoomPremiumActive(tier, ownerPlan) ? 35 : 5
 }
 export function getRoomProjectLimit(
   tier?: RoomTier,
   ownerPlan: DemoPlan = 'gold',
 ) {
-  return isRoomPremiumActive(tier, ownerPlan) ? 30 : 7
+  return isRoomPremiumActive(tier, ownerPlan) ? 30 : 3
 }
 export function getRoomProcessLimit(
   tier?: RoomTier,
   ownerPlan: DemoPlan = 'gold',
 ) {
-  return isRoomPremiumActive(tier, ownerPlan) ? 30 : 7
+  return isRoomPremiumActive(tier, ownerPlan) ? 30 : 5
 }
 const INACTIVE_WARN_DAYS = 30
 const INACTIVE_DELETE_DAYS = 35
@@ -132,6 +134,7 @@ const friendSchema = z.object({
   email: z.string().email().optional(),
   plan: planSchema.default('member'),
   status: z.object({ value: workStatusSchema, date: z.string() }).optional(),
+  starred: z.boolean().optional(),
 })
 const roomSchema = z.object({
   id: z.string(),
@@ -152,18 +155,19 @@ const calendarNoteSchema = z.object({
 })
 export type CalendarNote = z.infer<typeof calendarNoteSchema>
 const workspaceSchema = z.object({
-  id: z.string(),
-  nickname: z.string(),
-  friends: z.array(friendSchema),
-  rooms: z.array(roomSchema),
+  id: z.string().default('WH-0000000000000000'),
+  nickname: z.string().default(''),
+  friends: z.array(friendSchema).default([]),
+  rooms: z.array(roomSchema).default([]),
   plan: planSchema.default('member'),
-  avatar: avatarSchema.default({ type: 'animal', animal: 'cat' }),
+  avatar: avatarSchema.catch({ type: 'animal', animal: 'cat' }).default({ type: 'animal', animal: 'cat' }),
   goldCoins: z.number().int().min(0).default(0),
-  outfit: outfitSchema.default(defaultOutfit),
-  gender: genderSchema.default('male'),
+  outfit: outfitSchema.catch(defaultOutfit).default(defaultOutfit),
+  gender: genderSchema.catch('male').default('male'),
   status: z
     .object({ value: workStatusSchema, date: z.string() })
     .nullable()
+    .catch(null)
     .default(null),
   calendarNotes: z.record(z.string(), z.array(calendarNoteSchema)).default({}),
   leaveDays: z.record(z.string(), z.string()).default({}),
@@ -178,6 +182,10 @@ const workspaceSchema = z.object({
   lastDailyClaimDate: z.string().default(''),
   santaGoldDate: z.string().default(''),
   santaGoldToday: z.number().int().min(0).default(0),
+  starredRoomIds: z.array(z.string()).default([]),
+  starredProjectIds: z.array(z.string()).default([]),
+  starredPersonalTaskIds: z.array(z.string()).default([]),
+  removedFriendKeys: z.array(z.string()).default([]),
 })
 type Workspace = z.infer<typeof workspaceSchema>
 const GUEST_STORAGE_KEY = 'workhard-local-workspace-v1'
@@ -235,6 +243,10 @@ function loadWorkspace(
     lastDailyClaimDate: '',
     santaGoldDate: '',
     santaGoldToday: 0,
+    starredRoomIds: [],
+    starredProjectIds: [],
+    starredPersonalTaskIds: [],
+    removedFriendKeys: [],
   }
   try {
     const stored = localStorage.getItem(storageKey)
@@ -267,8 +279,11 @@ type WorkspaceContextValue = {
   persistent: boolean
   cloudLoaded: boolean
   blocked: boolean
+  userRecordLoaded: boolean
   sharedRoomsById: Record<string, SharedRoomDoc>
   incomingRoomInvites: RoomInvite[]
+  incomingFriendRequests: FriendRequest[]
+  pendingPurchaseKeys: string[]
   setProfile: (
     nickname: string,
     avatar: Avatar,
@@ -318,13 +333,24 @@ type WorkspaceContextValue = {
     roomTier: RoomTier
     ownerUid?: string
   }) => void
+  leaveRoom: (roomId: string) => Promise<boolean>
+  kickRoomMember: (roomId: string, memberUid: string) => Promise<boolean>
   updateRoomMembers: (roomId: string, ids: string[]) => boolean
-  updateRoomScene: (roomId: string, scene: RoomScene) => void
+  updateRoomScene: (
+    roomId: string,
+    scene: RoomScene,
+    opts?: { skipProjectWrite?: boolean },
+  ) => void
+  patchRoomProcess: (
+    roomId: string,
+    projectId: string,
+    processId: string,
+    mutator: (current: RoomProcess) => RoomProcess,
+  ) => Promise<boolean>
   updateRoomInfo: (roomId: string, name: string, description: string) => void
   touchRoomActivity: (roomId: string) => void
   scheduleRoomDelete: (roomId: string) => void
-  cancelRoomDelete: (roomId: string) => void
-  purchaseFurniture: (roomId: string, itemId: string) => boolean
+  cancelRoomDelete: (roomId: string) => boolean
   collectGift: (coins: 1 | 2) => { awarded: number; capped: boolean }
   addCalendarNote: (date: string, text: string) => void
   removeCalendarNote: (date: string, noteId: string) => void
@@ -333,7 +359,12 @@ type WorkspaceContextValue = {
   buyWardrobeItem: (itemKey: string, price: number) => boolean
   setAvatarBg: (bgId: string) => void
   setPosition: (position: string) => void
-  claimDailyReward: () => { coins: 10 | 50; streak: number } | null
+  claimDailyReward: () => { coins: 5 | 30; streak: number } | null
+  toggleStarFriend: (friendId: string) => void
+  toggleStarRoom: (roomId: string) => void
+  toggleStarProject: (projectId: string) => void
+  toggleStarPersonalTask: (taskId: string) => void
+  flushPendingSave: () => Promise<void>
 }
 const WorkspaceContext = createContext<WorkspaceContextValue | null>(null)
 
@@ -377,12 +408,19 @@ function LocalWorkspaceSession({
   )
   const [cloudLoaded, setCloudLoaded] = useState(() => !(uid && configured))
   const [blocked, setBlocked] = useState(false)
+  const [userRecordLoaded, setUserRecordLoaded] = useState(
+    () => !(uid && configured),
+  )
   const [sharedRoomsById, setSharedRoomsById] = useState<
     Record<string, SharedRoomDoc>
   >({})
   const [incomingRoomInvites, setIncomingRoomInvites] = useState<RoomInvite[]>(
     [],
   )
+  const [incomingFriendRequests, setIncomingFriendRequests] = useState<
+    FriendRequest[]
+  >([])
+  const [pendingPurchaseKeys, setPendingPurchaseKeys] = useState<string[]>([])
   const serverAuthRef = useRef<{
     plan: DemoPlan
     goldExpiresAt: number | null
@@ -478,7 +516,9 @@ function LocalWorkspaceSession({
       .then(({ subscribeOwnUserRecord, effectivePlan }) => {
         if (!active) return
         unsubUser = subscribeOwnUserRecord(uid, (record) => {
-          if (!active || !record) return
+          if (!active) return
+          setUserRecordLoaded(true)
+          if (!record) return
           setBlocked(record.blocked === true)
           const serverPlan = effectivePlan(record)
           const cur = stateRef.current.data
@@ -581,7 +621,9 @@ function LocalWorkspaceSession({
     }
   }, [uid, email, configured, displayName, storageKey])
   useEffect(() => {
-    if (!uid || !email || !configured) return
+    // CRITICAL: Never publish local defaults to `workhard_user_emails` before cloudLoaded === true,
+    // otherwise logging in on a new device overwrites the user's real outfit & position!
+    if (!uid || !email || !configured || !cloudLoaded) return
     const d = stateRef.current.data
     const profilePayload = {
       uid,
@@ -600,7 +642,7 @@ function LocalWorkspaceSession({
     import('./lib/firebase/userDirectory')
       .then(({ publishUserProfile }) => publishUserProfile(profilePayload))
       .catch(() => {})
-  }, [uid, email, configured, displayName])
+  }, [uid, email, configured, displayName, cloudLoaded])
   useEffect(() => {
     if (!uid || !configured) return
     let active = true
@@ -621,8 +663,27 @@ function LocalWorkspaceSession({
                 parsed.data.rooms.length > 0 ||
                 parsed.data.friends.length > 0)
             const authOverlay = serverAuthRef.current
+            const existingById = new Map(
+              stateRef.current.data.rooms.map((r) => [r.id, r]),
+            )
+            // Preserve locally hydrated subcollection projects because cloud workspace strips them to prevent 1 MiB overflow
+            const mergedRooms = parsed.data.rooms.map((r) => {
+              const prev = existingById.get(r.id)
+              if (
+                prev &&
+                r.scene.projects.length === 0 &&
+                prev.scene.projects.length > 0
+              ) {
+                return {
+                  ...r,
+                  scene: { ...r.scene, projects: prev.scene.projects },
+                }
+              }
+              return r
+            })
             const normalized: Workspace = {
               ...parsed.data,
+              rooms: mergedRooms,
               ...(isLegacyEstablished ? { profileSetupDone: true } : {}),
               // Never allow stale workspace doc to clobber authoritative Gold/Plan from workhard_users
               ...(authOverlay
@@ -651,9 +712,43 @@ function LocalWorkspaceSession({
           },
           () => {
             if (!active) return
-            setCloudLoaded(true)
-            // First time this account connects: seed Firestore with local data.
-            void saveWorkspaceRemote(uid, stateRef.current.data).catch(() => { })
+            // Truly new cloud workspace doc: check if public profile already has outfit/position/gender to restore!
+            const seedWorkspace = async () => {
+              let seed = stateRef.current.data
+              if (email) {
+                try {
+                  const { lookupUserByEmail } = await import(
+                    './lib/firebase/userDirectory'
+                  )
+                  const existingProfile = await lookupUserByEmail(email)
+                  if (existingProfile && existingProfile.uid === uid) {
+                    seed = {
+                      ...seed,
+                      nickname: existingProfile.nickname || seed.nickname,
+                      position: existingProfile.position || seed.position,
+                      gender: existingProfile.gender ?? seed.gender,
+                      outfit: existingProfile.outfit ?? seed.outfit,
+                    }
+                    try {
+                      localStorage.setItem(storageKey, JSON.stringify(seed))
+                    } catch {
+                      // ignore
+                    }
+                    const nextState = { data: seed, persistent: true }
+                    stateRef.current = nextState
+                    setState(nextState)
+                  }
+                } catch {
+                  // ignore lookup errors
+                }
+              }
+              if (!active) return
+              setCloudLoaded(true)
+              void saveWorkspaceRemote(uid, seed, { initialCreate: true }).catch(
+                () => {},
+              )
+            }
+            void seedWorkspace()
           },
           () => {
             // Keep working from local cache if offline or rules deny; do NOT flip cloudLoaded
@@ -670,86 +765,101 @@ function LocalWorkspaceSession({
         saveTimer.current = null
       }
     }
-  }, [uid, configured, storageKey])
+  }, [uid, email, configured, storageKey])
   useEffect(() => {
     if (!uid || !configured) return
     let active = true
     let unsubscribe: (() => void) | null = null
     import('./lib/firebase/roomInvites')
-      .then(({ subscribeOutgoingRoomInvites }) => {
+      .then(({ subscribeOutgoingRoomInvites, deleteRoomInvite }) => {
         if (!active) return
-        unsubscribe = subscribeOutgoingRoomInvites(uid, (invites) => {
-          if (!active) return
-          const accepted = invites.filter((inv) => inv.status === 'accepted')
-          if (!accepted.length) return
-          const current = stateRef.current.data
-          let changed = false
-          let nextFriends = [...current.friends]
-          const nextRooms = current.rooms.map((room) => {
-            const roomAccepted = accepted.filter((inv) => inv.roomId === room.id)
-            if (!roomAccepted.length) return room
-            const cap = getRoomPeopleLimit(room.tier, current.plan)
-            let memberIds = [...room.memberIds]
-            let roomChanged = false
-            for (const inv of roomAccepted) {
-              const lowerEmail = inv.toEmail.trim().toLowerCase()
-              const realMemberUid = inv.acceptedByUid || inv.toUid
-              let friend = nextFriends.find(
-                (f) =>
-                  f.id === realMemberUid ||
-                  f.id === inv.toUid ||
-                  (f.email && f.email.trim().toLowerCase() === lowerEmail),
+        unsubscribe = subscribeOutgoingRoomInvites(
+          uid,
+          (accepted) => {
+            if (!active || !accepted.length) return
+            const current = stateRef.current.data
+            const removedSet = new Set(
+              current.removedFriendKeys.map((k) => k.toLowerCase()),
+            )
+            let changed = false
+            let nextFriends = [...current.friends]
+            const nextRooms = current.rooms.map((room) => {
+              const roomAccepted = accepted.filter(
+                (inv) => inv.roomId === room.id,
               )
-              if (!friend) {
-                friend = {
-                  id: realMemberUid,
-                  nickname: inv.toNickname || inv.toEmail,
-                  email: lowerEmail,
-                  plan: 'member',
-                }
-                nextFriends = [...nextFriends, friend]
-                changed = true
-              } else if (friend.id !== realMemberUid && inv.acceptedByUid) {
-                friend = { ...friend, id: realMemberUid }
-                nextFriends = nextFriends.map((f) =>
-                  f.email?.trim().toLowerCase() === lowerEmail ? friend! : f,
+              if (!roomAccepted.length) return room
+              const cap = getRoomPeopleLimit(room.tier, current.plan)
+              let memberIds = [...room.memberIds]
+              let roomChanged = false
+              for (const inv of roomAccepted) {
+                const lowerEmail = inv.toEmail.trim().toLowerCase()
+                const realMemberUid = inv.acceptedByUid || inv.toUid
+                const isRemoved =
+                  removedSet.has(realMemberUid.toLowerCase()) ||
+                  (Boolean(lowerEmail) && removedSet.has(lowerEmail))
+                let friend = nextFriends.find(
+                  (f) =>
+                    f.id === realMemberUid ||
+                    f.id === inv.toUid ||
+                    (f.email && f.email.trim().toLowerCase() === lowerEmail),
                 )
-                changed = true
+                if (!friend && !isRemoved) {
+                  friend = {
+                    id: realMemberUid,
+                    nickname: inv.toNickname || inv.toEmail,
+                    email: lowerEmail,
+                    plan: 'member',
+                  }
+                  nextFriends = [...nextFriends, friend]
+                  changed = true
+                } else if (friend && friend.id !== realMemberUid && inv.acceptedByUid) {
+                  friend = { ...friend, id: realMemberUid }
+                  nextFriends = nextFriends.map((f) =>
+                    f.email?.trim().toLowerCase() === lowerEmail ? friend! : f,
+                  )
+                  changed = true
+                }
+                const targetId = friend ? friend.id : realMemberUid
+                if (!memberIds.includes(targetId) && memberIds.length + 1 < cap) {
+                  memberIds = [...memberIds, targetId]
+                  roomChanged = true
+                  changed = true
+                }
               }
-              if (!memberIds.includes(friend.id) && memberIds.length + 1 < cap) {
-                memberIds = [...memberIds, friend.id]
-                roomChanged = true
-                changed = true
+              if (!roomChanged) return room
+              return {
+                ...room,
+                memberIds,
+                scene: reconcileScene(room.scene, memberIds),
               }
+            })
+            // Clean up accepted invite docs so they are never re-read on future sessions
+            for (const inv of accepted) {
+              void deleteRoomInvite(inv.id)
             }
-            if (!roomChanged) return room
-            return {
-              ...room,
-              memberIds,
-              scene: reconcileScene(room.scene, memberIds),
+            if (changed) {
+              const nextData: Workspace = {
+                ...current,
+                friends: nextFriends.slice(0, 200),
+                rooms: nextRooms,
+              }
+              try {
+                localStorage.setItem(storageKey, JSON.stringify(nextData))
+              } catch {
+                // ignore storage errors
+              }
+              const nextState = { data: nextData, persistent: true }
+              stateRef.current = nextState
+              setState(nextState)
+              import('./lib/firebase/workspaceSync')
+                .then(({ saveWorkspaceRemote }) =>
+                  saveWorkspaceRemote(uid, nextData),
+                )
+                .catch(() => {})
             }
-          })
-          if (changed) {
-            const nextData: Workspace = {
-              ...current,
-              friends: nextFriends,
-              rooms: nextRooms,
-            }
-            try {
-              localStorage.setItem(storageKey, JSON.stringify(nextData))
-            } catch {
-              // ignore storage errors
-            }
-            const nextState = { data: nextData, persistent: true }
-            stateRef.current = nextState
-            setState(nextState)
-            import('./lib/firebase/workspaceSync')
-              .then(({ saveWorkspaceRemote }) =>
-                saveWorkspaceRemote(uid, nextData),
-              )
-              .catch(() => {})
-          }
-        })
+          },
+          'accepted',
+        )
       })
       .catch(() => {})
     return () => {
@@ -757,6 +867,24 @@ function LocalWorkspaceSession({
       unsubscribe?.()
     }
   }, [uid, configured, storageKey])
+  // Single centralized incoming friend requests subscription (shared by NotificationBell & TeamPanel)
+  useEffect(() => {
+    if (!uid || !configured) return
+    let active = true
+    let unsubscribe: (() => void) | null = null
+    import('./lib/firebase/friendRequests')
+      .then(({ subscribeIncomingRequests }) => {
+        if (!active) return
+        unsubscribe = subscribeIncomingRequests(uid, (list) => {
+          if (active) setIncomingFriendRequests(list)
+        })
+      })
+      .catch(() => {})
+    return () => {
+      active = false
+      unsubscribe?.()
+    }
+  }, [uid, configured])
   // Single centralized incoming room invites subscription (shared by NotificationBell & LocalWorkspacePage)
   useEffect(() => {
     if (!uid || !configured) return
@@ -796,6 +924,9 @@ function LocalWorkspaceSession({
           let nextFriends = [...current.friends]
           const byId = new Map(sharedList.map((s) => [s.id, s]))
 
+          const removedSet = new Set(
+            current.removedFriendKeys.map((k) => k.toLowerCase()),
+          )
           const syncSharedToLocal = (
             shared: (typeof sharedList)[number],
             existing?: Workspace['rooms'][number],
@@ -805,12 +936,19 @@ function LocalWorkspaceSession({
               const info = shared.members[mUid]
               if (!info) continue
               const lower = info.email.trim().toLowerCase()
+              // Never resurrect explicitly unfriended users from shared room rosters
+              if (
+                removedSet.has(mUid.toLowerCase()) ||
+                (lower && removedSet.has(lower))
+              ) {
+                continue
+              }
               const exists = nextFriends.some(
                 (f) =>
                   f.id === mUid ||
                   (lower && f.email?.trim().toLowerCase() === lower),
               )
-              if (!exists) {
+              if (!exists && nextFriends.length < 200) {
                 nextFriends = [
                   ...nextFriends,
                   {
@@ -981,7 +1119,7 @@ function LocalWorkspaceSession({
     window.addEventListener('storage', sync)
     return () => window.removeEventListener('storage', sync)
   }, [storageKey])
-  const save = (data: Workspace) => {
+  const save = (data: Workspace, opts?: { immediate?: boolean }) => {
     try {
       localStorage.setItem(storageKey, JSON.stringify(data))
       const nextState = { data, persistent: true }
@@ -997,16 +1135,17 @@ function LocalWorkspaceSession({
       const targetUid = uid
       const targetEmail = email
       const fallbackName = displayName
-      // Lean 1500ms debounce + diff-check avoids redundant writes on rapid edits,
-      // with automatic flush on pagehide/visibilitychange so no edit is lost.
+      // Lean 1500ms debounce for rapid edits; immediate (0ms) for critical profile/outfit/position/star changes!
       const runFlush = () => {
         const wsHash = JSON.stringify(data)
         if (wsHash !== lastSavedWorkspaceHash.current) {
-          lastSavedWorkspaceHash.current = wsHash
           import('./lib/firebase/workspaceSync')
             .then(({ saveWorkspaceRemote }) =>
               saveWorkspaceRemote(targetUid, data),
             )
+            .then(() => {
+              lastSavedWorkspaceHash.current = wsHash
+            })
             .catch(() => {})
         }
         if (targetEmail) {
@@ -1022,32 +1161,43 @@ function LocalWorkspaceSession({
             leaveDays: data.leaveDays,
           }
           const profileHash = JSON.stringify(profilePayload)
-          // Only write to public email directory when public profile fields actually changed.
           if (profileHash !== lastPublishedProfileHash.current) {
-            lastPublishedProfileHash.current = profileHash
             import('./lib/firebase/userDirectory')
               .then(({ publishUserProfile }) =>
                 publishUserProfile(profilePayload),
               )
+              .then(() => {
+                lastPublishedProfileHash.current = profileHash
+              })
               .catch(() => {})
           }
         }
       }
-      pendingWorkspaceFlush.current = runFlush
-      saveTimer.current = setTimeout(() => {
+      if (opts?.immediate) {
         saveTimer.current = null
         pendingWorkspaceFlush.current = null
         runFlush()
-      }, 1500)
+      } else {
+        pendingWorkspaceFlush.current = runFlush
+        saveTimer.current = setTimeout(() => {
+          saveTimer.current = null
+          pendingWorkspaceFlush.current = null
+          runFlush()
+        }, 1500)
+      }
     }
   }
   const { data } = state
-  const value: WorkspaceContextValue = {
+  const value = useMemo<WorkspaceContextValue>(
+    () => ({
     data,
     cloudLoaded,
     blocked,
+    userRecordLoaded,
     sharedRoomsById,
     incomingRoomInvites,
+    incomingFriendRequests,
+    pendingPurchaseKeys,
     collectGift: (coins) => {
       // Disable client-side gift minting for signed-in cloud accounts to prevent Gold spoofing
       if (uid && configured) {
@@ -1070,7 +1220,7 @@ function LocalWorkspaceSession({
       return { awarded, capped: earnedToday + awarded >= 20 }
     },
     setGender: (gender) =>
-      save({ ...data, gender: genderSchema.parse(gender) }),
+      save({ ...data, gender: genderSchema.parse(gender) }, { immediate: true }),
     setWorkStatus: (value) => {
       const status = { value: workStatusSchema.parse(value), date: localDate() }
       save({
@@ -1146,58 +1296,7 @@ function LocalWorkspaceSession({
       })
     },
     setOutfit: (outfit) =>
-      save({ ...data, outfit: outfitSchema.parse(outfit) }),
-    purchaseFurniture: (roomId, itemId) => {
-      const item = furnitureCatalog.find((entry) => entry.id === itemId)
-      const room = data.rooms.find((entry) => entry.id === roomId)
-      if (!item || !room || data.goldCoins < item.price) return false
-      const scene = room.scene
-      const id = uniqueId()
-      const next: RoomScene =
-        item.category === 'desk'
-          ? {
-            ...scene,
-            desks: [
-              ...scene.desks,
-              {
-                id,
-                style: item.style,
-                occupant:
-                  room.memberIds.find(
-                    (member) =>
-                      !scene.desks.some((desk) => desk.occupant === member),
-                  ) ?? '',
-                x: 12 + (scene.desks.length % 6) * 15,
-                y: 15 + (Math.floor(scene.desks.length / 6) % 5) * 16,
-              },
-            ],
-          }
-          : {
-            ...scene,
-            decor: [
-              ...scene.decor,
-              {
-                id,
-                kind: item.kind,
-                x: 25 + (scene.decor.length % 4) * 15,
-                y: 75,
-              },
-            ],
-          }
-      save({
-        ...data,
-        goldCoins: data.goldCoins - item.price,
-        rooms: data.rooms.map((entry) =>
-          entry.id === roomId ? { ...entry, scene: next } : entry,
-        ),
-      })
-      if (uid && configured) {
-        import('./lib/firebase/admin')
-          .then(({ spendOwnGoldAtomic }) => spendOwnGoldAtomic(uid, item.price))
-          .catch(() => {})
-      }
-      return true
-    },
+      save({ ...data, outfit: outfitSchema.parse(outfit) }, { immediate: true }),
     persistent: state.persistent,
     setPlan: (plan, gender = data.gender) => {
       // Signed-in accounts cannot self-upgrade plan on client; plan is strictly server-authoritative.
@@ -1224,7 +1323,16 @@ function LocalWorkspaceSession({
         ownedItems: [...data.ownedItems, itemKey],
       }
       if (uid && configured) {
-        // Optimistically update local UI, then deduct Gold atomically on server BEFORE persisting ownedItems to cloud.
+        // Flush any queued workspace edits before executing the server transaction so edits are never discarded.
+        if (saveTimer.current !== null) {
+          clearTimeout(saveTimer.current)
+          saveTimer.current = null
+        }
+        if (pendingWorkspaceFlush.current) {
+          const flush = pendingWorkspaceFlush.current
+          pendingWorkspaceFlush.current = null
+          flush()
+        }
         try {
           localStorage.setItem(storageKey, JSON.stringify(optimistic))
         } catch {
@@ -1233,30 +1341,106 @@ function LocalWorkspaceSession({
         const optState = { data: optimistic, persistent: stateRef.current.persistent }
         stateRef.current = optState
         setState(optState)
-        import('./lib/firebase/admin')
-          .then(({ spendOwnGoldAtomic }) => spendOwnGoldAtomic(uid, cleanPrice))
-          .then((res) => {
-            if (!res.spent) {
-              // Roll back if server rejected (e.g., concurrent 2-tab double-spend attempt)
-              const cur = stateRef.current.data
-              const rolledBack: Workspace = {
-                ...cur,
-                goldCoins: res.goldCoins,
-                ownedItems: cur.ownedItems.filter((k) => k !== itemKey),
-              }
-              try {
-                localStorage.setItem(storageKey, JSON.stringify(rolledBack))
-              } catch {
-                // ignore
-              }
-              const rbState = { data: rolledBack, persistent: stateRef.current.persistent }
-              stateRef.current = rbState
-              setState(rbState)
+        setPendingPurchaseKeys((prev) =>
+          prev.includes(itemKey) ? prev : [...prev, itemKey],
+        )
+
+        const clearPending = () =>
+          setPendingPurchaseKeys((prev) => prev.filter((k) => k !== itemKey))
+
+        const rollbackPurchase = (
+          serverGold?: number,
+          serverOwned?: string[],
+          reason?: string,
+        ) => {
+          clearPending()
+          const cur = stateRef.current.data
+          // Also unequip the rolled-back item if the user somehow wore it so future saves pass validOutfitFor()
+          const [slot, idxStr] = itemKey.split(':')
+          const idxNum = Number(idxStr)
+          const nextOutfit = { ...cur.outfit }
+          if (
+            slot &&
+            slot in nextOutfit &&
+            Number.isFinite(idxNum) &&
+            (nextOutfit as Record<string, number>)[slot] === idxNum
+          ) {
+            ;(nextOutfit as Record<string, number>)[slot] =
+              slot === 'top' || slot === 'bottom' ? 0 : -1
+          }
+          const rolledBack: Workspace = {
+            ...cur,
+            outfit: nextOutfit,
+            goldCoins:
+              typeof serverGold === 'number'
+                ? serverGold
+                : cur.goldCoins + cleanPrice,
+            ownedItems: Array.isArray(serverOwned)
+              ? Array.from(new Set([...serverOwned, ...STARTER_OWNED_ITEMS]))
+              : cur.ownedItems.filter((k) => k !== itemKey),
+          }
+          try {
+            localStorage.setItem(storageKey, JSON.stringify(rolledBack))
+          } catch {
+            // ignore
+          }
+          const rbState = {
+            data: rolledBack,
+            persistent: stateRef.current.persistent,
+          }
+          stateRef.current = rbState
+          setState(rbState)
+          lastSavedWorkspaceHash.current = JSON.stringify(rolledBack)
+          window.dispatchEvent(
+            new CustomEvent('workhard:toast', {
+              detail: {
+                kind: 'error',
+                message:
+                  reason ||
+                  'ไม่สามารถยืนยันการซื้อบนเซิร์ฟเวอร์ได้ ระบบคืน Gold ให้เรียบร้อยแล้ว',
+              },
+            }),
+          )
+        }
+
+        import('./lib/firebase/auth')
+          .then(({ getCurrentIdToken }) => getCurrentIdToken())
+          .then(async (token) => {
+            if (!token) {
+              rollbackPurchase()
               return
             }
+            const resp = await fetch('/api/wardrobe-buy', {
+              method: 'POST',
+              headers: {
+                'Content-Type': 'application/json',
+                Authorization: `Bearer ${token}`,
+              },
+              body: JSON.stringify({ itemKey }),
+            })
+            const body = (await resp.json().catch(() => ({}))) as {
+              ok?: boolean
+              goldCoins?: number
+              ownedItems?: string[]
+              error?: string
+            }
+            if (!resp.ok || !body.ok) {
+              rollbackPurchase(body.goldCoins, body.ownedItems, body.error)
+              return
+            }
+            clearPending()
+            const cur = stateRef.current.data
             const confirmed: Workspace = {
-              ...stateRef.current.data,
-              goldCoins: res.goldCoins,
+              ...cur,
+              goldCoins:
+                typeof body.goldCoins === 'number'
+                  ? body.goldCoins
+                  : cur.goldCoins,
+              ownedItems: Array.isArray(body.ownedItems)
+                ? Array.from(
+                    new Set([...body.ownedItems, ...STARTER_OWNED_ITEMS]),
+                  )
+                : cur.ownedItems,
             }
             try {
               localStorage.setItem(storageKey, JSON.stringify(confirmed))
@@ -1267,39 +1451,9 @@ function LocalWorkspaceSession({
             stateRef.current = nextState
             setState(nextState)
             lastSavedWorkspaceHash.current = JSON.stringify(confirmed)
-            import('./lib/firebase/workspaceSync')
-              .then(({ saveWorkspaceRemote }) =>
-                saveWorkspaceRemote(uid, confirmed),
-              )
-              .catch(() => {})
-            import('./lib/firebase/auditLogs')
-              .then(({ logAuditEvent }) =>
-                logAuditEvent({
-                  actorUid: uid,
-                  actorEmail: email || '',
-                  actorNickname: confirmed.nickname || displayName,
-                  action: 'wardrobe_purchased',
-                  detail: `Bought wardrobe item ${itemKey} for ${cleanPrice} Gold`,
-                }),
-              )
-              .catch(() => {})
           })
           .catch(() => {
-            // Roll back optimistic item on network/permission failure so unpaid items never persist
-            const cur = stateRef.current.data
-            const rolledBack: Workspace = {
-              ...cur,
-              goldCoins: cur.goldCoins + cleanPrice,
-              ownedItems: cur.ownedItems.filter((k) => k !== itemKey),
-            }
-            try {
-              localStorage.setItem(storageKey, JSON.stringify(rolledBack))
-            } catch {
-              // ignore
-            }
-            const rbState = { data: rolledBack, persistent: stateRef.current.persistent }
-            stateRef.current = rbState
-            setState(rbState)
+            rollbackPurchase()
           })
       } else {
         save(optimistic)
@@ -1307,14 +1461,12 @@ function LocalWorkspaceSession({
       return true
     },
     claimDailyReward: () => {
-      const today = localDate()
+      const today = bangkokDate(0)
       if (data.lastDailyClaimDate === today) return null
-      const yesterdayDate = new Date()
-      yesterdayDate.setDate(yesterdayDate.getDate() - 1)
-      const yesterday = localDate(yesterdayDate)
+      const yesterday = bangkokDate(-1)
       const streak =
         data.lastDailyClaimDate === yesterday ? data.loginStreak + 1 : 1
-      const coins: 10 | 50 = streak % 7 === 0 ? 50 : 10
+      const coins: 5 | 30 = streak % 7 === 0 ? 30 : 5
       const optimistic: Workspace = {
         ...data,
         goldCoins: data.goldCoins + coins,
@@ -1322,7 +1474,6 @@ function LocalWorkspaceSession({
         lastDailyClaimDate: today,
       }
       if (uid && configured) {
-        // Update local UI optimistically; write to cloud workspace ONLY after atomic server claim succeeds
         try {
           localStorage.setItem(storageKey, JSON.stringify(optimistic))
         } catch {
@@ -1331,9 +1482,98 @@ function LocalWorkspaceSession({
         const optState = { data: optimistic, persistent: stateRef.current.persistent }
         stateRef.current = optState
         setState(optState)
-        import('./lib/firebase/admin')
-          .then(({ claimDailyLoginAtomic }) =>
-            claimDailyLoginAtomic({
+
+        const applyServerClaim = (res: {
+          goldCoins: number
+          streak: number
+          lastDailyClaimDate: string
+        }) => {
+          const reconciled: Workspace = {
+            ...stateRef.current.data,
+            goldCoins: res.goldCoins,
+            loginStreak: res.streak,
+            lastDailyClaimDate: res.lastDailyClaimDate,
+          }
+          try {
+            localStorage.setItem(storageKey, JSON.stringify(reconciled))
+          } catch {
+            // ignore storage errors
+          }
+          const nextState = { data: reconciled, persistent: true }
+          stateRef.current = nextState
+          setState(nextState)
+          lastSavedWorkspaceHash.current = JSON.stringify(reconciled)
+        }
+
+        const rollbackDaily = (reason?: string) => {
+          const cur = stateRef.current.data
+          const rolledBack: Workspace = {
+            ...cur,
+            goldCoins: Math.max(0, cur.goldCoins - coins),
+            loginStreak: data.loginStreak,
+            lastDailyClaimDate: data.lastDailyClaimDate,
+          }
+          try {
+            localStorage.setItem(storageKey, JSON.stringify(rolledBack))
+          } catch {
+            // ignore
+          }
+          const rbState = { data: rolledBack, persistent: stateRef.current.persistent }
+          stateRef.current = rbState
+          setState(rbState)
+          window.dispatchEvent(
+            new CustomEvent('workhard:toast', {
+              detail: {
+                kind: 'error',
+                message:
+                  reason ||
+                  'ไม่สามารถรับรางวัลรายวันได้ในขณะนี้ กรุณาลองใหม่อีกครั้ง',
+              },
+            }),
+          )
+        }
+
+        // Primary path: server-authoritative Asia/Bangkok calendar date (/api/daily-claim)
+        import('./lib/firebase/auth')
+          .then(({ getCurrentIdToken }) => getCurrentIdToken())
+          .then(async (token) => {
+            if (token) {
+              const resp = await fetch('/api/daily-claim', {
+                method: 'POST',
+                headers: {
+                  'Content-Type': 'application/json',
+                  Authorization: `Bearer ${token}`,
+                },
+              })
+              if (resp.ok) {
+                const body = (await resp.json()) as {
+                  ok?: boolean
+                  goldCoins?: number
+                  streak?: number
+                  claimDate?: string
+                }
+                if (body.ok && typeof body.goldCoins === 'number') {
+                  applyServerClaim({
+                    goldCoins: body.goldCoins,
+                    streak: body.streak ?? streak,
+                    lastDailyClaimDate: body.claimDate ?? today,
+                  })
+                  return
+                }
+              }
+              if (resp.status !== 503 && resp.status !== 404) {
+                const errBody = (await resp.json().catch(() => ({}))) as {
+                  error?: string
+                }
+                rollbackDaily(errBody.error)
+                return
+              }
+            }
+            // Fallback for local dev without Worker: Firestore atomic claim
+            const { claimDailyLoginAtomic } = await import(
+              './lib/firebase/admin'
+            )
+            const res = await claimDailyLoginAtomic({
               uid,
               email: email || '',
               nickname: data.nickname || displayName || email || uid,
@@ -1341,108 +1581,170 @@ function LocalWorkspaceSession({
               yesterday,
               fallbackGold: data.goldCoins,
               fallbackStreak: data.loginStreak,
-            }),
-          )
-          .then((res) => {
-            const reconciled: Workspace = {
-              ...stateRef.current.data,
-              goldCoins: res.goldCoins,
-              loginStreak: res.streak,
-              lastDailyClaimDate: res.lastDailyClaimDate,
-            }
-            try {
-              localStorage.setItem(storageKey, JSON.stringify(reconciled))
-            } catch {
-              // ignore storage errors
-            }
-            const nextState = { data: reconciled, persistent: true }
-            stateRef.current = nextState
-            setState(nextState)
-            // Flush immediately to Firestore workspace so refresh/other device never loses Gold.
-            lastSavedWorkspaceHash.current = JSON.stringify(reconciled)
-            import('./lib/firebase/workspaceSync')
-              .then(({ saveWorkspaceRemote }) =>
-                saveWorkspaceRemote(uid, reconciled),
-              )
-              .catch(() => {})
+            })
+            applyServerClaim(res)
           })
           .catch(() => {
-            // Roll back optimistic daily claim if Firestore 20h server-time lock or network rejected it
-            const cur = stateRef.current.data
-            const rolledBack: Workspace = {
-              ...cur,
-              goldCoins: Math.max(0, cur.goldCoins - coins),
-              loginStreak: data.loginStreak,
-              lastDailyClaimDate: data.lastDailyClaimDate,
-            }
-            try {
-              localStorage.setItem(storageKey, JSON.stringify(rolledBack))
-            } catch {
-              // ignore
-            }
-            const rbState = { data: rolledBack, persistent: stateRef.current.persistent }
-            stateRef.current = rbState
-            setState(rbState)
+            rollbackDaily()
           })
       } else {
         save(optimistic)
       }
       return { coins, streak }
     },
-    setAvatarBg: (avatarBg) => save({ ...data, avatarBg }),
+    setAvatarBg: (avatarBg) => save({ ...data, avatarBg }, { immediate: true }),
     setPosition: (position) => {
       const clean = position.trim().slice(0, 60)
       if (clean === data.position) return
-      save({
-        ...data,
-        position: clean,
-        positionChangedAt: Date.now(),
-      })
+      save(
+        {
+          ...data,
+          position: clean,
+          positionChangedAt: Date.now(),
+        },
+        { immediate: true },
+      )
+    },
+    toggleStarFriend: (friendId) =>
+      save(
+        {
+          ...data,
+          friends: data.friends.map((friend) =>
+            friend.id === friendId
+              ? { ...friend, starred: !friend.starred }
+              : friend,
+          ),
+        },
+        { immediate: true },
+      ),
+    toggleStarRoom: (roomId) => {
+      const exists = data.starredRoomIds.includes(roomId)
+      const next = exists
+        ? data.starredRoomIds.filter((id) => id !== roomId)
+        : [...data.starredRoomIds, roomId].slice(-100)
+      save({ ...data, starredRoomIds: next }, { immediate: true })
+    },
+    toggleStarProject: (projectId) => {
+      const exists = data.starredProjectIds.includes(projectId)
+      const next = exists
+        ? data.starredProjectIds.filter((id) => id !== projectId)
+        : [...data.starredProjectIds, projectId].slice(-300)
+      save({ ...data, starredProjectIds: next }, { immediate: true })
+    },
+    toggleStarPersonalTask: (taskId) => {
+      const exists = data.starredPersonalTaskIds.includes(taskId)
+      const next = exists
+        ? data.starredPersonalTaskIds.filter((id) => id !== taskId)
+        : [...data.starredPersonalTaskIds, taskId].slice(-100)
+      save({ ...data, starredPersonalTaskIds: next }, { immediate: true })
+    },
+    flushPendingSave: async () => {
+      if (saveTimer.current) {
+        clearTimeout(saveTimer.current)
+        saveTimer.current = null
+      }
+      pendingWorkspaceFlush.current = null
+      // Flush any pending room scene edits before sign-out so edits within 1.5s are never dropped
+      if (sharedSceneTimers.current.size > 0) {
+        for (const timer of sharedSceneTimers.current.values()) {
+          clearTimeout(timer)
+        }
+        sharedSceneTimers.current.clear()
+      }
+      if (pendingSceneFlushes.current.size > 0) {
+        const flushes = Array.from(pendingSceneFlushes.current.values())
+        pendingSceneFlushes.current.clear()
+        await Promise.allSettled(flushes.map((fn) => Promise.resolve(fn())))
+      }
+      if (!uid || !configured) return
+      const cur = stateRef.current.data
+      const wsHash = JSON.stringify(cur)
+      if (wsHash !== lastSavedWorkspaceHash.current) {
+        try {
+          const { saveWorkspaceRemote } = await import(
+            './lib/firebase/workspaceSync'
+          )
+          await saveWorkspaceRemote(uid, cur)
+          lastSavedWorkspaceHash.current = wsHash
+        } catch {
+          // ignore network errors on logout
+        }
+      }
+      if (email) {
+        const profilePayload = {
+          uid,
+          email,
+          nickname: cur.nickname || displayName,
+          position: cur.position,
+          status: cur.status,
+          gender: cur.gender,
+          outfit: cur.outfit,
+          plan: cur.plan,
+          leaveDays: cur.leaveDays,
+        }
+        const profileHash = JSON.stringify(profilePayload)
+        if (profileHash !== lastPublishedProfileHash.current) {
+          try {
+            const { publishUserProfile } = await import(
+              './lib/firebase/userDirectory'
+            )
+            await publishUserProfile(profilePayload)
+            lastPublishedProfileHash.current = profileHash
+          } catch {
+            // ignore
+          }
+        }
+      }
     },
     setProfile: (nickname, avatar, gender = data.gender) => {
       const cleanName = nickname.trim().slice(0, 40)
       const nameChanged = cleanName !== data.nickname
-      save({
-        ...data,
-        nickname: cleanName,
-        avatar,
-        gender,
-        nicknameChangedAt: nameChanged
-          ? Date.now()
-          : data.nicknameChangedAt,
-      })
-      if (uid && email && configured) {
-        import('./lib/firebase/userDirectory')
-          .then(({ publishUserProfile }) =>
-            publishUserProfile({ uid, email, nickname: cleanName }),
-          )
-          .catch(() => { })
-      }
+      // save(..., { immediate: true }) already writes both workhard_workspaces and workhard_user_emails (no duplicate write!)
+      save(
+        {
+          ...data,
+          nickname: cleanName,
+          avatar,
+          gender,
+          nicknameChangedAt: nameChanged
+            ? Date.now()
+            : data.nicknameChangedAt,
+        },
+        { immediate: true },
+      )
     },
     addFriend: (id, nickname, plan = 'member', friendEmail) => {
       const normalized = id.trim()
+      const lowerEmail = friendEmail?.trim().toLowerCase() || ''
       if (
         !normalized ||
         normalized === data.id ||
         normalized === uid ||
+        data.friends.length >= 200 ||
         data.friends.some(
           (friend) =>
             friend.id.toUpperCase() === normalized.toUpperCase() ||
-            (friendEmail &&
+            (lowerEmail &&
               friend.email &&
-              friend.email.toLowerCase() === friendEmail.trim().toLowerCase()),
+              friend.email.toLowerCase() === lowerEmail),
         )
       )
         return false
+      const nextRemoved = data.removedFriendKeys.filter(
+        (k) =>
+          k.toLowerCase() !== normalized.toLowerCase() &&
+          (!lowerEmail || k.toLowerCase() !== lowerEmail),
+      )
       save({
         ...data,
+        removedFriendKeys: nextRemoved,
         friends: [
           ...data.friends,
           {
             id: /^WH-/i.test(normalized) ? normalized.toUpperCase() : normalized,
             nickname,
             plan,
-            ...(friendEmail ? { email: friendEmail.trim().toLowerCase() } : {}),
+            ...(lowerEmail ? { email: lowerEmail } : {}),
           },
         ],
       })
@@ -1483,19 +1785,40 @@ function LocalWorkspaceSession({
             : friend,
         ),
       }),
-    removeFriend: (id) =>
-      save({
-        ...data,
-        friends: data.friends.filter((friend) => friend.id !== id),
-        rooms: data.rooms.map((room) => ({
-          ...room,
-          memberIds: room.memberIds.filter((member) => member !== id),
-          scene: reconcileScene(
-            room.scene,
-            room.memberIds.filter((member) => member !== id),
-          ),
-        })),
-      }),
+    removeFriend: (id) => {
+      const target = data.friends.find((friend) => friend.id === id)
+      const keysToRemember = [
+        id.toLowerCase(),
+        ...(target?.email ? [target.email.trim().toLowerCase()] : []),
+      ]
+      const nextRemoved = Array.from(
+        new Set([...data.removedFriendKeys, ...keysToRemember]),
+      ).slice(-200)
+      save(
+        {
+          ...data,
+          removedFriendKeys: nextRemoved,
+          friends: data.friends.filter((friend) => friend.id !== id),
+          rooms: data.rooms.map((room) => ({
+            ...room,
+            memberIds: room.memberIds.filter((member) => member !== id),
+            scene: reconcileScene(
+              room.scene,
+              room.memberIds.filter((member) => member !== id),
+            ),
+          })),
+        },
+        { immediate: true },
+      )
+      // Delete directional friend request docs so unfriended contacts NEVER resurrect on reload
+      if (uid && configured && !/^WH-/i.test(id)) {
+        import('./lib/firebase/friendRequests')
+          .then(({ deleteFriendRequestsBetween }) =>
+            deleteFriendRequestsBetween(uid, id),
+          )
+          .catch(() => {})
+      }
+    },
     createRoom: (name, description, tier = 'office') => {
       const limits = demoLimits[data.plan]
       const ownedActive = data.rooms.filter(
@@ -1576,6 +1899,65 @@ function LocalWorkspaceSession({
         ],
       })
     },
+    leaveRoom: async (roomId) => {
+      const target = data.rooms.find((r) => r.id === roomId)
+      if (!target) return false
+      if (!target.ownerUid || (uid && target.ownerUid === uid)) return false
+      if (uid && configured) {
+        try {
+          const { leaveSharedRoomRemote } = await import(
+            './lib/firebase/sharedRooms'
+          )
+          await leaveSharedRoomRemote(roomId, uid)
+        } catch {
+          return false
+        }
+      }
+      save(
+        {
+          ...data,
+          rooms: data.rooms.filter((r) => r.id !== roomId),
+          starredRoomIds: data.starredRoomIds.filter((id) => id !== roomId),
+        },
+        { immediate: true },
+      )
+      return true
+    },
+    kickRoomMember: async (roomId, memberUid) => {
+      const target = data.rooms.find((r) => r.id === roomId)
+      if (!target) return false
+      if (target.ownerUid && uid && target.ownerUid !== uid) return false
+      if (uid && memberUid === uid) return false
+      if (uid && configured) {
+        try {
+          const { removeRoomMemberRemote } = await import(
+            './lib/firebase/sharedRooms'
+          )
+          await removeRoomMemberRemote(roomId, memberUid)
+        } catch {
+          return false
+        }
+      }
+      save(
+        {
+          ...data,
+          rooms: data.rooms.map((room) =>
+            room.id === roomId
+              ? {
+                  ...room,
+                  memberIds: room.memberIds.filter((id) => id !== memberUid),
+                  scene: reconcileScene(
+                    room.scene,
+                    room.memberIds.filter((id) => id !== memberUid),
+                  ),
+                }
+              : room,
+          ),
+        },
+        { immediate: true },
+      )
+      return true
+    },
     updateRoomMembers: (roomId, ids) => {
       const targetRoom = data.rooms.find((r) => r.id === roomId)
       const cap = getRoomPeopleLimit(targetRoom?.tier, data.plan)
@@ -1616,6 +1998,7 @@ function LocalWorkspaceSession({
         rooms: data.rooms.map((room) =>
           room.id === roomId ? { ...room, deletedAt: now } : room,
         ),
+        starredRoomIds: data.starredRoomIds.filter((id) => id !== roomId),
       })
       if (uid && configured) {
         import('./lib/firebase/sharedRooms')
@@ -1638,8 +2021,27 @@ function LocalWorkspaceSession({
     },
     cancelRoomDelete: (roomId) => {
       const target = data.rooms.find((r) => r.id === roomId)
-      if (!target || !target.deletedAt) return
-      if (target.ownerUid && uid && target.ownerUid !== uid) return
+      if (!target || !target.deletedAt) return false
+      if (target.ownerUid && uid && target.ownerUid !== uid) return false
+      // Enforce room quota before restoring so soft-delete -> create -> cancel cannot bypass limits!
+      const limits = demoLimits[data.plan]
+      const ownedActive = data.rooms.filter(
+        (r) =>
+          r.id !== roomId &&
+          !r.deletedAt &&
+          (!r.ownerUid || !uid || r.ownerUid === uid),
+      )
+      const tier = target.tier ?? 'office'
+      if (tier === 'premium') {
+        const usedPremium = ownedActive.filter((r) => r.tier === 'premium').length
+        if (usedPremium >= limits.premiumRooms) return false
+      } else {
+        const usedOffice = ownedActive.filter(
+          (r) => (r.tier ?? 'office') === 'office',
+        ).length
+        if (usedOffice >= limits.officeRooms) return false
+      }
+      if (ownedActive.length >= limits.rooms) return false
       save({
         ...data,
         rooms: data.rooms.map((room) =>
@@ -1653,6 +2055,7 @@ function LocalWorkspaceSession({
           )
           .catch(() => {})
       }
+      return true
     },
     upgradeRoomToPremium: (roomId) => {
       const target = data.rooms.find((r) => r.id === roomId)
@@ -1695,23 +2098,26 @@ function LocalWorkspaceSession({
       const nextTop = gender === 'female' ? 16 : 10
       const nextBottom = gender === 'female' ? 16 : 10
       const nextShoes = gender === 'female' ? 12 : 6
-      save({
-        ...data,
-        nickname: cleanName || data.nickname,
-        position: cleanPos,
-        gender,
-        profileSetupDone: true,
-        outfit: {
-          ...data.outfit,
-          hairStyle: nextHairStyle,
-          top: nextTop,
-          bottom: nextBottom,
-          shoes: nextShoes,
+      save(
+        {
+          ...data,
+          nickname: cleanName || data.nickname,
+          position: cleanPos,
+          gender,
+          profileSetupDone: true,
+          outfit: {
+            ...data.outfit,
+            hairStyle: nextHairStyle,
+            top: nextTop,
+            bottom: nextBottom,
+            shoes: nextShoes,
+          },
+          ownedItems: Array.from(
+            new Set([...data.ownedItems, ...STARTER_OWNED_ITEMS]),
+          ),
         },
-        ownedItems: Array.from(
-          new Set([...data.ownedItems, ...STARTER_OWNED_ITEMS]),
-        ),
-      })
+        { immediate: true },
+      )
     },
     updateRoomInfo: (roomId, name, description) => {
       const cleanName = name.trim().slice(0, 100)
@@ -1737,32 +2143,50 @@ function LocalWorkspaceSession({
           .catch(() => {})
       }
     },
-    updateRoomScene: (roomId, scene) => {
+    updateRoomScene: (roomId, scene, opts) => {
       const curData = stateRef.current.data
       const target = curData.rooms.find((r) => r.id === roomId)
       const reconciled = reconcileScene(
         roomSceneSchema.parse(scene),
         target?.memberIds ?? [],
       )
-      // Detect any project edited from Dashboard / Assigned Tasks / RoomPage so subcollection stays synced!
       const prevProjects = target?.scene.projects ?? []
       const changedProjects = reconciled.projects.filter((proj) => {
         const old = prevProjects.find((p) => p.id === proj.id)
         return !old || JSON.stringify(old) !== JSON.stringify(proj)
       })
-      save({
+      // Detect whether non-project scene fields (desks, decor, roles, tasks) actually changed
+      const stripProj = (s: RoomScene | undefined) =>
+        s ? JSON.stringify({ ...s, projects: [] }) : ''
+      const nonProjectChanged = stripProj(target?.scene) !== stripProj(reconciled)
+
+      const nextWorkspace: Workspace = {
         ...curData,
         rooms: curData.rooms.map((room) =>
-          room.id === roomId
-            ? {
-              ...room,
-              scene: reconciled,
-            }
-            : room,
+          room.id === roomId ? { ...room, scene: reconciled } : room,
         ),
-      })
+      }
+
+      if (uid && configured && !nonProjectChanged) {
+        // Project-only update on a cloud room: update local state & cache directly WITHOUT triggering
+        // a redundant full `saveWorkspaceRemote()` OR a useless `updateSharedRoomScene()` N-member fan-out!
+        try {
+          localStorage.setItem(storageKey, JSON.stringify(nextWorkspace))
+        } catch {
+          // ignore
+        }
+        const nextState = {
+          data: nextWorkspace,
+          persistent: stateRef.current.persistent,
+        }
+        stateRef.current = nextState
+        setState(nextState)
+      } else {
+        save(nextWorkspace)
+      }
+
       if (uid && configured) {
-        if (changedProjects.length > 0) {
+        if (!opts?.skipProjectWrite && changedProjects.length > 0) {
           import('./lib/firebase/sharedRooms')
             .then(({ saveRoomProject }) =>
               Promise.all(
@@ -1771,27 +2195,137 @@ function LocalWorkspaceSession({
             )
             .catch(() => {})
         }
-        const existingTimer = sharedSceneTimers.current.get(roomId)
-        if (existingTimer) clearTimeout(existingTimer)
-        const flushScene = () => {
-          import('./lib/firebase/sharedRooms')
-            .then(({ updateSharedRoomScene }) =>
-              updateSharedRoomScene(roomId, reconciled),
-            )
-            .catch(() => {})
+        if (nonProjectChanged) {
+          const existingTimer = sharedSceneTimers.current.get(roomId)
+          if (existingTimer) clearTimeout(existingTimer)
+          const flushScene = () => {
+            import('./lib/firebase/sharedRooms')
+              .then(({ updateSharedRoomScene }) =>
+                updateSharedRoomScene(roomId, reconciled),
+              )
+              .catch(() => {})
+          }
+          pendingSceneFlushes.current.set(roomId, flushScene)
+          sharedSceneTimers.current.set(
+            roomId,
+            setTimeout(() => {
+              sharedSceneTimers.current.delete(roomId)
+              pendingSceneFlushes.current.delete(roomId)
+              flushScene()
+            }, 1500),
+          )
         }
-        pendingSceneFlushes.current.set(roomId, flushScene)
-        sharedSceneTimers.current.set(
-          roomId,
-          setTimeout(() => {
-            sharedSceneTimers.current.delete(roomId)
-            pendingSceneFlushes.current.delete(roomId)
-            flushScene()
-          }, 1500),
-        )
       }
     },
-  }
+    patchRoomProcess: async (roomId, projectId, processId, mutator) => {
+      const curData = stateRef.current.data
+      const target = curData.rooms.find((r) => r.id === roomId)
+      if (!target) return false
+      const optimisticProjects = target.scene.projects.map((proj) =>
+        proj.id === projectId
+          ? {
+              ...proj,
+              processes: proj.processes.map((proc) =>
+                proc.id === processId ? mutator(proc) : proc,
+              ),
+            }
+          : proj,
+      )
+      const nextWorkspace: Workspace = {
+        ...curData,
+        rooms: curData.rooms.map((room) =>
+          room.id === roomId
+            ? { ...room, scene: { ...room.scene, projects: optimisticProjects } }
+            : room,
+        ),
+      }
+      try {
+        localStorage.setItem(storageKey, JSON.stringify(nextWorkspace))
+      } catch {
+        // ignore
+      }
+      const optState = {
+        data: nextWorkspace,
+        persistent: stateRef.current.persistent,
+      }
+      stateRef.current = optState
+      setState(optState)
+
+      if (!uid || !configured) return true
+
+      try {
+        const { patchRoomProjectProcess } = await import(
+          './lib/firebase/sharedRooms'
+        )
+        const updatedProject = await patchRoomProjectProcess(
+          roomId,
+          projectId,
+          processId,
+          mutator,
+        )
+        if (updatedProject) {
+          const latest = stateRef.current.data
+          const reconciled: Workspace = {
+            ...latest,
+            rooms: latest.rooms.map((room) =>
+              room.id === roomId
+                ? {
+                    ...room,
+                    scene: {
+                      ...room.scene,
+                      projects: room.scene.projects.map((p) =>
+                        p.id === projectId ? updatedProject : p,
+                      ),
+                    },
+                  }
+                : room,
+            ),
+          }
+          try {
+            localStorage.setItem(storageKey, JSON.stringify(reconciled))
+          } catch {
+            // ignore
+          }
+          const recState = { data: reconciled, persistent: true }
+          stateRef.current = recState
+          setState(recState)
+        }
+        return true
+      } catch {
+        // Revert optimistic update on permission/network failure and alert user
+        const reverted = { data: curData, persistent: stateRef.current.persistent }
+        stateRef.current = reverted
+        setState(reverted)
+        window.dispatchEvent(
+          new CustomEvent('workhard:toast', {
+            detail: {
+              kind: 'error',
+              message: 'ไม่สามารถบันทึกสถานะงานได้ กรุณาลองใหม่อีกครั้ง',
+            },
+          }),
+        )
+        return false
+      }
+    },
+  }),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [
+      data,
+      state.persistent,
+      cloudLoaded,
+      blocked,
+      userRecordLoaded,
+      sharedRoomsById,
+      incomingRoomInvites,
+      incomingFriendRequests,
+      pendingPurchaseKeys,
+      uid,
+      email,
+      configured,
+      storageKey,
+      displayName,
+    ],
+  )
   return (
     <WorkspaceContext.Provider value={value}>
       {children}

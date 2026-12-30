@@ -1,5 +1,4 @@
 import { Component, type ReactNode } from 'react'
-import { Button } from './components/ui/button'
 import { useLocale } from './locale'
 
 function ErrorMessage() {
@@ -8,7 +7,13 @@ function ErrorMessage() {
     <main className="content" role="alert">
       <h1>{t('errorTitle')}</h1>
       <p>{t('errorText')}</p>
-      <Button onClick={() => window.location.reload()}>{t('reload')}</Button>
+      <button
+        type="button"
+        className="primary-action"
+        onClick={() => window.location.reload()}
+      >
+        {t('reload')}
+      </button>
     </main>
   )
 }

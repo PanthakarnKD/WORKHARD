@@ -1,3 +1,4 @@
+import { memo } from 'react'
 import {
   bottomStyles,
   earringStyles,
@@ -12,7 +13,7 @@ import {
   type WardrobeItem,
 } from './characterStyle'
 
-export default function ItemArtwork({ item }: { item: WardrobeItem }) {
+function ItemArtworkInner({ item }: { item: WardrobeItem }) {
   if (item.category === 'top') {
     const s = topStyles[item.index] ?? topStyles[0]
     return (
@@ -29,6 +30,12 @@ export default function ItemArtwork({ item }: { item: WardrobeItem }) {
         <polygon points="19,15 24,12 66,12 61,15" fill={s.accent} opacity=".45" />
         {/* Collar Cutout */}
         <path d="M31 15 Q40 23 49 15" fill="#f8fafc" />
+        {s.detail === 'plain' && (
+          <g>
+            <rect x="46" y="29" width="9" height="9" rx="1.5" fill={s.side} opacity=".85" />
+            <rect x="46" y="29" width="9" height="2" fill={s.accent} opacity=".9" />
+          </g>
+        )}
         {s.detail === 'stripe' && (
           <path d="M20 29h40 M20 39h40 M20 49h40" stroke={s.accent} strokeWidth="3.5" />
         )}
@@ -118,6 +125,12 @@ export default function ItemArtwork({ item }: { item: WardrobeItem }) {
             <polygon points="36,28 40,26 40,60 36,62" fill={s.side} />
             <rect x="44" y="28" width="18" height={s.shape === 'shorts' ? 20 : 34} rx="2" fill={s.color} />
             <polygon points="62,14 67,11 67,59 62,62" fill={s.side} />
+            {s.cargo && (
+              <g>
+                <rect x="14" y="34" width="6" height="12" rx="1.5" fill={s.side} stroke={s.accent} strokeWidth="1" />
+                <rect x="60" y="34" width="6" height="12" rx="1.5" fill={s.side} stroke={s.accent} strokeWidth="1" />
+              </g>
+            )}
             <rect x="18" y="14" width="44" height="5" fill="#1e293b" opacity=".55" />
             <rect x="35" y="13" width="10" height="7" rx="1.5" fill={s.accent} />
           </g>
@@ -424,3 +437,6 @@ export default function ItemArtwork({ item }: { item: WardrobeItem }) {
     </svg>
   )
 }
+
+const ItemArtwork = memo(ItemArtworkInner)
+export default ItemArtwork

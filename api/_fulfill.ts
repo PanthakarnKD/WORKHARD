@@ -103,11 +103,11 @@ export async function fulfillPromptPayOrder(input: {
 
   const payPath = `workhard_payments/${encodeURIComponent(input.paymentIntentId)}`
   const userPath = `workhard_users/${encodeURIComponent(input.uid)}`
+  const wsPath = `workhard_workspaces/${encodeURIComponent(input.uid)}`
   const normEmail = input.email.trim().toLowerCase()
 
   const MAX_ATTEMPTS = 4
   for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
-    // 1. Begin Firestore read-write transaction
     const beginResp = await fetch(`${dbBase}:beginTransaction`, {
       method: 'POST',
       headers: authHeaders,
@@ -139,7 +139,7 @@ export async function fulfillPromptPayOrder(input: {
     }
 
     try {
-      // 2. Check idempotency inside transaction
+      // 1. Check idempotency inside transaction
       const payDoc = await getDocInTx(payPath)
       if (payDoc && readStr(payDoc.fields, 'status') === 'fulfilled') {
         const existingUser = await getDocInTx(userPath)
@@ -155,8 +155,11 @@ export async function fulfillPromptPayOrder(input: {
         }
       }
 
-      // 3. Read current user record inside transaction
-      const userDoc = await getDocInTx(userPath)
+      // 2. Read user + workspace inside the same transaction
+      const [userDoc, wsDoc] = await Promise.all([
+        getDocInTx(userPath),
+        getDocInTx(wsPath),
+      ])
       const uFields = userDoc?.fields
       const currentGold = Math.max(
         0,
@@ -164,7 +167,8 @@ export async function fulfillPromptPayOrder(input: {
       )
       const currentExpiry = readNum(uFields, 'goldExpiresAt')
       const currentPlan = readStr(uFields, 'plan')
-      const safeEmail = readStr(uFields, 'email') || normEmail
+      // Always prefer verified token/metadata email over potentially stale user doc email
+      const safeEmail = normEmail || readStr(uFields, 'email').trim().toLowerCase()
       const currentNickname =
         readStr(uFields, 'nickname') || safeEmail.split('@')[0] || 'User'
 
@@ -188,6 +192,7 @@ export async function fulfillPromptPayOrder(input: {
       }
 
       const userName = `${docRoot}/workhard_users/${input.uid}`
+      const wsName = `${docRoot}/workhard_workspaces/${input.uid}`
       const payName = `${docRoot}/workhard_payments/${input.paymentIntentId}`
       const auditName = `${docRoot}/workhard_audit_logs/${randomUUID()}`
 
@@ -240,7 +245,6 @@ export async function fulfillPromptPayOrder(input: {
               status: { stringValue: 'fulfilled' },
             },
           },
-          // Storage-engine-level guarantee: prevents concurrent Webhook + Poller double-crediting
           currentDocument: { exists: false },
           updateTransforms: [
             { fieldPath: 'fulfilledAt', setToServerValue: 'REQUEST_TIME' },
@@ -271,7 +275,30 @@ export async function fulfillPromptPayOrder(input: {
         },
       ]
 
-      // 4. Commit atomically
+      // Atomically sync workspace doc inside the same transaction if it exists
+      if (wsDoc) {
+        writes.push({
+          update: {
+            name: wsName,
+            fields: {
+              goldCoins: { integerValue: String(nextGold) },
+              plan: { stringValue: nextPlan },
+              goldExpiresAt:
+                nextExpiry !== null
+                  ? { integerValue: String(Math.floor(nextExpiry)) }
+                  : { nullValue: null },
+            },
+          },
+          updateMask: {
+            fieldPaths: ['goldCoins', 'plan', 'goldExpiresAt'],
+          },
+          updateTransforms: [
+            { fieldPath: 'updatedAt', setToServerValue: 'REQUEST_TIME' },
+          ],
+        })
+      }
+
+      // 3. Commit atomically
       const commitResp = await fetch(`${dbBase}:commit`, {
         method: 'POST',
         headers: authHeaders,
@@ -287,7 +314,6 @@ export async function fulfillPromptPayOrder(input: {
           // ignore
         }
 
-        // Distinguish optimistic-concurrency ABORTED (must retry!) from ALREADY_EXISTS (verify receipt first!)
         if (fsErrorStatus === 'ABORTED' && attempt < MAX_ATTEMPTS) {
           const backoffMs = 120 * attempt + Math.floor(Math.random() * 150)
           await new Promise((resolve) => setTimeout(resolve, backoffMs))
@@ -328,39 +354,19 @@ export async function fulfillPromptPayOrder(input: {
         )
       }
 
-      // 5. Sync Gold Member badge & expiry to public email directory + workspace doc
-      if (product.kind === 'member' && safeEmail) {
-        const dirUrl = `${dbBase}/workhard_user_emails/${encodeURIComponent(safeEmail)}?updateMask.fieldPaths=plan&updateMask.fieldPaths=goldExpiresAt&currentDocument.exists=true`
+      // 4. Sync public plan badge ONLY (do NOT expose private goldExpiresAt in public email directory)
+      if (product.kind === 'member' && safeEmail && !safeEmail.includes('/')) {
+        const dirUrl = `${dbBase}/workhard_user_emails/${encodeURIComponent(safeEmail)}?updateMask.fieldPaths=plan&currentDocument.exists=true`
         await fetch(dirUrl, {
           method: 'PATCH',
           headers: authHeaders,
           body: JSON.stringify({
             fields: {
               plan: { stringValue: 'gold' },
-              goldExpiresAt:
-                nextExpiry !== null
-                  ? { integerValue: String(Math.floor(nextExpiry)) }
-                  : { nullValue: null },
             },
           }),
         }).catch(() => {})
       }
-
-      const wsUrl = `${dbBase}/workhard_workspaces/${encodeURIComponent(input.uid)}?updateMask.fieldPaths=goldCoins&updateMask.fieldPaths=plan&updateMask.fieldPaths=goldExpiresAt&currentDocument.exists=true`
-      await fetch(wsUrl, {
-        method: 'PATCH',
-        headers: authHeaders,
-        body: JSON.stringify({
-          fields: {
-            goldCoins: { integerValue: String(nextGold) },
-            plan: { stringValue: nextPlan },
-            goldExpiresAt:
-              nextExpiry !== null
-                ? { integerValue: String(Math.floor(nextExpiry)) }
-                : { nullValue: null },
-          },
-        }),
-      }).catch(() => {})
 
       return {
         alreadyFulfilled: false,
@@ -375,4 +381,228 @@ export async function fulfillPromptPayOrder(input: {
   }
 
   throw new Error('Firestore transaction retries exhausted')
+}
+
+/**
+ * Atomic clawback for Stripe `charge.refunded` and `charge.dispute.created` webhooks.
+ * Deducts credited Gold or revokes granted Gold Member days at most once per PaymentIntent.
+ */
+export async function revokeRefundedPromptPayOrder(input: {
+  paymentIntentId: string
+  reason: 'refunded' | 'disputed'
+}): Promise<{ revoked: boolean }> {
+  if (!/^pi_[A-Za-z0-9_]+$/.test(input.paymentIntentId)) {
+    return { revoked: false }
+  }
+
+  const { token, projectId } = await getGoogleAccessToken()
+  const dbBase = `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(projectId)}/databases/(default)/documents`
+  const docRoot = `projects/${projectId}/databases/(default)/documents`
+  const authHeaders = {
+    Authorization: `Bearer ${token}`,
+    'Content-Type': 'application/json',
+  }
+
+  const payPath = `workhard_payments/${encodeURIComponent(input.paymentIntentId)}`
+  const MAX_ATTEMPTS = 4
+
+  for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
+    const beginResp = await fetch(`${dbBase}:beginTransaction`, {
+      method: 'POST',
+      headers: authHeaders,
+      body: JSON.stringify({ options: { readWrite: {} } }),
+    })
+    if (!beginResp.ok) {
+      throw new Error(`beginTransaction failed (${beginResp.status})`)
+    }
+    const { transaction } = (await beginResp.json()) as { transaction: string }
+
+    const getDocInTx = async (relPath: string): Promise<FsDoc | null> => {
+      const resp = await fetch(
+        `${dbBase}/${relPath}?transaction=${encodeURIComponent(transaction)}`,
+        { headers: { Authorization: `Bearer ${token}` } },
+      )
+      if (resp.status === 404) return null
+      if (!resp.ok) throw new Error(`getDoc failed (${resp.status})`)
+      return (await resp.json()) as FsDoc
+    }
+
+    const rollback = async () => {
+      await fetch(`${dbBase}:rollback`, {
+        method: 'POST',
+        headers: authHeaders,
+        body: JSON.stringify({ transaction }),
+      }).catch(() => {})
+    }
+
+    try {
+      const payDoc = await getDocInTx(payPath)
+      if (!payDoc || readStr(payDoc.fields, 'status') !== 'fulfilled') {
+        await rollback()
+        return { revoked: false }
+      }
+
+      const uid = readStr(payDoc.fields, 'uid')
+      const email = readStr(payDoc.fields, 'email').trim().toLowerCase()
+      const productId = readStr(payDoc.fields, 'productId')
+      const product = Object.prototype.hasOwnProperty.call(
+        STORE_CATALOG,
+        productId,
+      )
+        ? STORE_CATALOG[productId]
+        : undefined
+      if (!uid || !product) {
+        await rollback()
+        return { revoked: false }
+      }
+
+      const userPath = `workhard_users/${encodeURIComponent(uid)}`
+      const wsPath = `workhard_workspaces/${encodeURIComponent(uid)}`
+      const [userDoc, wsDoc] = await Promise.all([
+        getDocInTx(userPath),
+        getDocInTx(wsPath),
+      ])
+
+      const currentGold = Math.max(
+        0,
+        Math.floor(readNum(userDoc?.fields, 'goldCoins') ?? 0),
+      )
+      const currentExpiry = readNum(userDoc?.fields, 'goldExpiresAt')
+      const nickname =
+        readStr(userDoc?.fields, 'nickname') || email.split('@')[0] || 'User'
+
+      let nextGold = currentGold
+      let nextExpiry = currentExpiry
+      let nextPlan: 'member' | 'gold' =
+        readStr(userDoc?.fields, 'plan') === 'gold' &&
+        currentExpiry !== null &&
+        currentExpiry > Date.now()
+          ? 'gold'
+          : 'member'
+
+      if (product.kind === 'gold') {
+        nextGold = Math.max(0, currentGold - product.gold)
+      } else {
+        const reduced =
+          currentExpiry !== null ? currentExpiry - product.days * 86_400_000 : 0
+        if (reduced <= Date.now()) {
+          nextExpiry = null
+          nextPlan = 'member'
+        } else {
+          nextExpiry = reduced
+          nextPlan = 'gold'
+        }
+      }
+
+      const writes: unknown[] = [
+        {
+          update: {
+            name: `${docRoot}/workhard_payments/${input.paymentIntentId}`,
+            fields: {
+              status: { stringValue: input.reason },
+            },
+          },
+          updateMask: { fieldPaths: ['status'] },
+          updateTransforms: [
+            { fieldPath: 'revokedAt', setToServerValue: 'REQUEST_TIME' },
+          ],
+        },
+        {
+          update: {
+            name: `${docRoot}/workhard_audit_logs/${randomUUID()}`,
+            fields: {
+              actorUid: { stringValue: uid },
+              actorEmail: { stringValue: email },
+              actorNickname: { stringValue: nickname },
+              action: {
+                stringValue:
+                  product.kind === 'gold'
+                    ? 'gold_adjusted'
+                    : 'gold_member_revoked',
+              },
+              detail: {
+                stringValue: `Stripe ${input.reason}: clawed back ${product.labelEn} (PI: ${input.paymentIntentId})`,
+              },
+              createdAtMs: { integerValue: String(Date.now()) },
+            },
+          },
+          updateTransforms: [
+            { fieldPath: 'createdAt', setToServerValue: 'REQUEST_TIME' },
+          ],
+        },
+      ]
+
+      if (userDoc) {
+        writes.push({
+          update: {
+            name: `${docRoot}/workhard_users/${uid}`,
+            fields: {
+              goldCoins: { integerValue: String(nextGold) },
+              plan: { stringValue: nextPlan },
+              goldExpiresAt:
+                nextExpiry !== null
+                  ? { integerValue: String(Math.floor(nextExpiry)) }
+                  : { nullValue: null },
+            },
+          },
+          updateMask: { fieldPaths: ['goldCoins', 'plan', 'goldExpiresAt'] },
+          updateTransforms: [
+            { fieldPath: 'updatedAt', setToServerValue: 'REQUEST_TIME' },
+          ],
+        })
+      }
+
+      if (wsDoc) {
+        writes.push({
+          update: {
+            name: `${docRoot}/workhard_workspaces/${uid}`,
+            fields: {
+              goldCoins: { integerValue: String(nextGold) },
+              plan: { stringValue: nextPlan },
+              goldExpiresAt:
+                nextExpiry !== null
+                  ? { integerValue: String(Math.floor(nextExpiry)) }
+                  : { nullValue: null },
+            },
+          },
+          updateMask: { fieldPaths: ['goldCoins', 'plan', 'goldExpiresAt'] },
+          updateTransforms: [
+            { fieldPath: 'updatedAt', setToServerValue: 'REQUEST_TIME' },
+          ],
+        })
+      }
+
+      const commitResp = await fetch(`${dbBase}:commit`, {
+        method: 'POST',
+        headers: authHeaders,
+        body: JSON.stringify({ transaction, writes }),
+      })
+
+      if (commitResp.ok) {
+        if (product.kind === 'member' && email && !email.includes('/')) {
+          const dirUrl = `${dbBase}/workhard_user_emails/${encodeURIComponent(email)}?updateMask.fieldPaths=plan&currentDocument.exists=true`
+          await fetch(dirUrl, {
+            method: 'PATCH',
+            headers: authHeaders,
+            body: JSON.stringify({
+              fields: { plan: { stringValue: nextPlan } },
+            }),
+          }).catch(() => {})
+        }
+        return { revoked: true }
+      }
+
+      const errText = await commitResp.text().catch(() => '')
+      if (errText.includes('ABORTED') && attempt < MAX_ATTEMPTS) {
+        await new Promise((r) => setTimeout(r, 100 * attempt))
+        continue
+      }
+      throw new Error(`Refund clawback commit failed (${commitResp.status})`)
+    } catch (err) {
+      await rollback()
+      throw err
+    }
+  }
+
+  return { revoked: false }
 }

@@ -25,11 +25,22 @@ const roleSchema = z.object({
   responsibilities: z.array(z.enum(responsibilities)),
 })
 export const processStatusSchema = z.enum([
+  'assigned',
   'acknowledged',
   'in_progress',
   'completed',
 ])
 export type ProcessStatus = z.infer<typeof processStatusSchema>
+export type NormalizedProcessStatus = 'assigned' | 'in_progress' | 'completed'
+
+export function normalizeProcessStatus(
+  status?: ProcessStatus,
+  completed?: boolean,
+): NormalizedProcessStatus {
+  if (status === 'completed' || completed) return 'completed'
+  if (status === 'in_progress') return 'in_progress'
+  return 'assigned'
+}
 
 const projectProcessSchema = z.object({
   id: z.string(),

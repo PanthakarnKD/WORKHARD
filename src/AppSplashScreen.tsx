@@ -23,16 +23,28 @@ export default function AppSplashScreen({
   }, [onComplete])
 
   useEffect(() => {
+    const prefersReduced =
+      typeof window !== 'undefined' &&
+      typeof window.matchMedia === 'function' &&
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    const totalMs = prefersReduced ? 350 : SPLASH_DURATION_MS
     const fadeTimer = window.setTimeout(
       () => setFading(true),
-      SPLASH_DURATION_MS - 360,
+      Math.max(50, totalMs - 360),
     )
     const doneTimer = window.setTimeout(() => {
       onCompleteRef.current()
-    }, SPLASH_DURATION_MS)
+    }, totalMs)
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' || e.key === 'Enter' || e.key === ' ') {
+        onCompleteRef.current()
+      }
+    }
+    window.addEventListener('keydown', onKey)
     return () => {
       window.clearTimeout(fadeTimer)
       window.clearTimeout(doneTimer)
+      window.removeEventListener('keydown', onKey)
     }
   }, [])
 
@@ -48,6 +60,8 @@ export default function AppSplashScreen({
       className={`app-splash-screen ${fading ? 'is-fading' : ''}`}
       role="status"
       aria-live="polite"
+      onClick={() => onCompleteRef.current()}
+      title={locale === 'th' ? 'คลิกเพื่อข้าม' : 'Click to skip'}
     >
       <div className="app-splash-card">
         <div className="app-splash-brand">
@@ -85,8 +99,8 @@ export default function AppSplashScreen({
           </div>
           <span className="app-splash-hint">
             {locale === 'th'
-              ? 'กำลังเตรียมพื้นที่ทำงานของคุณ...'
-              : 'Preparing your workspace...'}
+              ? 'กำลังเตรียมพื้นที่ทำงานของคุณ… (แตะเพื่อข้าม)'
+              : 'Preparing your workspace… (tap to skip)'}
           </span>
         </div>
       </div>

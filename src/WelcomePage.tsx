@@ -57,7 +57,7 @@ function authMessageKey(error: unknown): MessageKey {
 }
 
 export default function WelcomePage() {
-  const { locale, setLocale, t } = useLocale()
+  const { locale, activeLocale, setLocale, t } = useLocale()
   const { data, setPlan } = useLocalWorkspace()
   const {
     user,
@@ -80,8 +80,8 @@ export default function WelcomePage() {
     if (typeof window === 'undefined') return null
     const params = new URLSearchParams(window.location.search)
     const inv = params.get('invite')
-    const room = params.get('room') || ''
-    const invEmail = params.get('email') || ''
+    const room = (params.get('room') || '').trim().slice(0, 80)
+    const invEmail = (params.get('email') || '').trim().slice(0, 160)
     if (inv || room) {
       try {
         sessionStorage.setItem('workhard-pending-invite', inv || room)
@@ -91,6 +91,10 @@ export default function WelcomePage() {
       return { room, email: invEmail }
     }
     return null
+  })
+  const [verifiedParamNotice] = useState(() => {
+    if (typeof window === 'undefined') return false
+    return window.location.search.includes('verified=1')
   })
   const [recentAccounts, setRecentAccounts] = useState<RecentAccount[]>(() =>
     loadRecentAccounts(),
@@ -195,6 +199,11 @@ export default function WelcomePage() {
   const changeMode = (next: boolean) => {
     setRegister(next)
     setError(null)
+    if (next && !inviteBanner?.email) {
+      setEmail('')
+    } else if (!next && !email) {
+      setEmail(inviteBanner?.email || recentAccounts[0]?.email || '')
+    }
   }
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
@@ -206,14 +215,14 @@ export default function WelcomePage() {
       setError('required')
       return
     }
-    const authGate = checkActionRateLimit('auth:submit', 6, 60_000)
-    if (!authGate.allowed) {
-      setError('authTooManyRequests')
-      return
-    }
     const cleanEmail = sanitizeEmailInput(email)
     if (register && password.length < 6) {
       setError('authWeakPassword')
+      return
+    }
+    const authGate = checkActionRateLimit('auth:submit', 6, 60_000)
+    if (!authGate.allowed) {
+      setError('authTooManyRequests')
       return
     }
     setBusy(true)
@@ -563,7 +572,14 @@ export default function WelcomePage() {
           </span>
           <span className="brand-name">
             <strong>WORKHARD</strong>
-            <small>by pasework</small>
+            <a
+              href="https://pasework.vercel.app/"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="brand-pase-link"
+            >
+              by pasework
+            </a>
           </span>
         </div>
         <div
@@ -572,18 +588,18 @@ export default function WelcomePage() {
           aria-label={t('language')}
         >
           <Globe size={17} aria-hidden="true" />
-          <span className={`lang-pill-track is-${locale}`}>
+          <span className={`lang-pill-track is-${activeLocale}`}>
             <span className="lang-pill-thumb" aria-hidden="true" />
             <button
               lang="th"
-              aria-pressed={locale === 'th'}
+              aria-pressed={activeLocale === 'th'}
               onClick={() => setLocale('th')}
             >
               ไทย
             </button>
             <button
               lang="en"
-              aria-pressed={locale === 'en'}
+              aria-pressed={activeLocale === 'en'}
               onClick={() => setLocale('en')}
             >
               EN
@@ -596,6 +612,19 @@ export default function WelcomePage() {
           <h1>{t('welcomeTitle')}</h1>
           <p>{t('welcomeIntro')}</p>
         </section>
+        {verifiedParamNotice && !user && (
+          <div className="welcome-invite-banner" role="status">
+            <strong>
+              {l('ยืนยันอีเมลเรียบร้อยแล้ว!', 'Email verified!')}
+            </strong>
+            <span>
+              {l(
+                'กรุณาเข้าสู่ระบบด้านล่างเพื่อเริ่มใช้งาน WORKHARD',
+                'Please sign in below to enter WORKHARD.',
+              )}
+            </span>
+          </div>
+        )}
         {user && !user.emailVerified ? (
           <section className="auth-card" data-mode="login">
             <div className="auth-panel">

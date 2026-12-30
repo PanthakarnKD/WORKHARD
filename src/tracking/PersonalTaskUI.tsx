@@ -25,6 +25,7 @@ import {
   Pencil,
   Plus,
   Sparkles,
+  Star,
   Trash2,
 } from 'lucide-react'
 import Modal from '../Modal'
@@ -37,6 +38,7 @@ import {
   type TrackingTask,
 } from './model'
 import { useTrackingText } from './ui'
+import { useFlipList } from '../useFlipList'
 
 type DraftStep = {
   id: string
@@ -57,7 +59,8 @@ const STEP_THEMES = [
 function toStamp(dateStr: string): number | null {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(dateStr)) return null
   const [y, m, d] = dateStr.split('-').map(Number)
-  return new Date(y, m - 1, d, 23, 59, 59).getTime()
+  // Store at 12:00 UTC so viewing across UTC-11..UTC+12 timezones never shifts the calendar date by ±1 day
+  return Date.UTC(y, m - 1, d, 12, 0, 0)
 }
 
 function formatThaiDue(stamp: number | null): string {
@@ -81,6 +84,7 @@ function InlineCalendarPicker({
   onChange: (next: string) => void
 }) {
   const { l } = useTrackingText()
+  const isThai = l('th', 'en') === 'th'
   const today = localDate()
   const [month, setMonth] = useState(() => {
     const base = /^\d{4}-\d{2}-\d{2}$/.test(value)
@@ -93,7 +97,9 @@ function InlineCalendarPicker({
   const leadingBlanks = (new Date(year, monthIndex, 1).getDay() + 6) % 7
   const daysInMonth = new Date(year, monthIndex + 1, 0).getDate()
   const trailingBlanks = Math.max(0, 42 - leadingBlanks - daysInMonth)
-  const weekdays = ['จ', 'อ', 'พ', 'พฤ', 'ศ', 'ส', 'อา']
+  const weekdays = isThai
+    ? ['จ', 'อ', 'พ', 'พฤ', 'ศ', 'ส', 'อา']
+    : ['Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa', 'Su']
   const formatKey = (day: number) =>
     `${year}-${String(monthIndex + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`
 
@@ -102,7 +108,7 @@ function InlineCalendarPicker({
       <div className="proj-inline-cal-head">
         <span className="proj-inline-cal-title">
           <CalendarDays size={15} aria-hidden="true" />
-          {month.toLocaleDateString('th-TH', {
+          {month.toLocaleDateString(isThai ? 'th-TH' : 'en-GB', {
             month: 'long',
             year: 'numeric',
           })}
@@ -181,7 +187,7 @@ function msToIsoDate(ms: number | null): string {
 export function PersonalTaskCreator({
   actor,
   initialTask,
-  maxSteps = 7,
+  maxSteps = 5,
   onRequestGold,
   onClose,
   onSave,
@@ -438,6 +444,7 @@ export function PersonalTaskCreator({
               {l('รายละเอียด', 'Description')}
               <textarea
                 rows={4}
+                maxLength={2000}
                 value={description}
                 onChange={(e) => setDescription(e.target.value)}
                 placeholder={l(
@@ -610,10 +617,10 @@ export function PersonalTaskCreator({
 
             <button
               type="button"
-              className={`step-ghost-add-card personal-step-ghost ${steps.length >= maxSteps && maxSteps <= 7 ? 'is-premium-lock' : ''}`}
+              className={`step-ghost-add-card personal-step-ghost ${steps.length >= maxSteps && maxSteps <= 5 ? 'is-premium-lock' : ''}`}
               onClick={() => {
                 if (steps.length >= maxSteps) {
-                  if (maxSteps <= 7) {
+                  if (maxSteps <= 5) {
                     setGoldUpsellOpen(true)
                     return
                   }
@@ -634,13 +641,13 @@ export function PersonalTaskCreator({
               }}
             >
               <span className="step-ghost-add-inner">
-                {steps.length >= maxSteps && maxSteps <= 7 ? (
+                {steps.length >= maxSteps && maxSteps <= 5 ? (
                   <>
                     <span className="step-ghost-plus is-gold" aria-hidden="true">
                       <Crown size={22} />
                     </span>
                     <strong className="step-ghost-gold-title">
-                      {l('เพิ่มขั้นตอนที่ 8+', 'Add Step 8+')}
+                      {l('เพิ่มขั้นตอนที่ 6+', 'Add Step 6+')}
                     </strong>
                     <span className="step-ghost-premium-hint">
                       Gold Member
@@ -695,8 +702,8 @@ export function PersonalTaskCreator({
               <div style={{ display: 'grid', gap: 2 }}>
                 <strong style={{ fontSize: 16, color: '#78350f' }}>
                   {l(
-                    'งานใหญ่ไม่ควรถูกจำกัดแค่ 7 ขั้นตอน!',
-                    'Big goals deserve more than 7 steps!',
+                    'งานใหญ่ไม่ควรถูกจำกัดแค่ 5 ขั้นตอน!',
+                    'Big goals deserve more than 5 steps!',
                   )}
                 </strong>
                 <small style={{ color: '#92400e', fontWeight: 600 }}>
@@ -721,14 +728,14 @@ export function PersonalTaskCreator({
             >
               <li>
                 {l(
-                  'สร้างขั้นตอนงานส่วนตัวได้สูงสุดถึง 30 ขั้นตอนต่องาน (จากเดิม 7)',
-                  'Up to 30 steps per personal task (was 7)',
+                  'สร้างขั้นตอนงานส่วนตัวได้สูงสุดถึง 30 ขั้นตอนต่องาน (จากเดิม 5)',
+                  'Up to 30 steps per personal task (was 5)',
                 )}
               </li>
               <li>
                 {l(
-                  'สร้างงานส่วนตัวได้มากถึง 30 งาน (จากเดิม 7 งาน)',
-                  'Up to 30 personal tasks (was 7)',
+                  'สร้างงานส่วนตัวได้มากถึง 30 งาน (จากเดิม 3 งาน)',
+                  'Up to 30 personal tasks (was 3)',
                 )}
               </li>
               <li>
@@ -779,6 +786,8 @@ export function PersonalTaskList({
   tasks,
   now,
   initialExpandedId = null,
+  starredIds = [],
+  onToggleStar,
   onEditTask,
   onDeleteTask,
   onChangeProcessStatus,
@@ -787,6 +796,8 @@ export function PersonalTaskList({
   tasks: TrackingTask[]
   now: number
   initialExpandedId?: string | null
+  starredIds?: string[]
+  onToggleStar?: (taskId: string) => void
   onEditTask: (task: TrackingTask) => void
   onDeleteTask: (task: TrackingTask) => Promise<void>
   onChangeProcessStatus: (
@@ -804,6 +815,9 @@ export function PersonalTaskList({
   const { l } = useTrackingText()
   const [expandedId, setExpandedId] = useState<string | null>(initialExpandedId)
   const [busyKey, setBusyKey] = useState<string | null>(null)
+  const [confirmDeleteTask, setConfirmDeleteTask] = useState<TrackingTask | null>(
+    null,
+  )
   const [pendingStatuses, setPendingStatuses] = useState<
     Record<string, 'NOT_STARTED' | 'IN_PROGRESS' | 'COMPLETED'>
   >({})
@@ -818,6 +832,9 @@ export function PersonalTaskList({
   const [dueInput, setDueInput] = useState('')
   const [dueReason, setDueReason] = useState('')
 
+  const todayIso = localDate(new Date(now))
+  const isOverdueStamp = (stamp: number | null) =>
+    stamp !== null && msToIsoDate(stamp) < todayIso
   const totalCount = tasks.length
   const completedCount = tasks.filter(
     (t) =>
@@ -832,13 +849,21 @@ export function PersonalTaskList({
         t.processes.length > 0 &&
         t.processes.every((p) => p.status === 'COMPLETED')
       ) &&
-      ((t.dueDate !== null && t.dueDate < now) ||
+      (isOverdueStamp(t.dueDate) ||
         t.processes.some(
-          (p) =>
-            p.status !== 'COMPLETED' && p.dueDate !== null && p.dueDate < now,
+          (p) => p.status !== 'COMPLETED' && isOverdueStamp(p.dueDate),
         )),
   ).length
   const activeCount = Math.max(0, totalCount - completedCount)
+  const sortedTasks = [...tasks].sort((a, b) => {
+    const sa = starredIds.includes(a.id) ? 1 : 0
+    const sb = starredIds.includes(b.id) ? 1 : 0
+    return sb - sa
+  })
+  const tasksFlipRef = useFlipList<HTMLDivElement>(
+    sortedTasks.map((t) => t.id).join(','),
+    1000,
+  )
 
   return (
     <div className="ptask-container">
@@ -894,9 +919,10 @@ export function PersonalTaskList({
           </p>
         </div>
       ) : (
-        <div className="ptask-list">
-          {tasks.map((task, idx) => {
+        <div className="ptask-list" ref={tasksFlipRef}>
+          {sortedTasks.map((task, idx) => {
             const isOpen = expandedId === task.id
+            const isStarred = starredIds.includes(task.id)
             const doneSteps = task.processes.filter(
               (p) => p.status === 'COMPLETED',
             ).length
@@ -905,47 +931,74 @@ export function PersonalTaskList({
               task.state === 'CLOSED' ||
               (task.processes.length > 0 &&
                 doneSteps === task.processes.length)
-            const isLate =
-              !isAllDone && task.dueDate !== null && task.dueDate < now
+            const isLate = !isAllDone && isOverdueStamp(task.dueDate)
 
             return (
               <article
                 key={task.id}
-                className={`ptask-item ${isOpen ? 'is-open' : ''} ${isAllDone ? 'is-done' : isLate ? 'is-late' : ''}`}
+                data-flip-id={task.id}
+                className={`ptask-item ${isOpen ? 'is-open' : ''} ${isAllDone ? 'is-done' : isLate ? 'is-late' : ''} ${isStarred ? 'is-starred' : ''}`}
               >
-                <button
-                  type="button"
-                  className="ptask-row-btn"
-                  aria-expanded={isOpen}
-                  onClick={() => setExpandedId(isOpen ? null : task.id)}
-                >
-                  <span className="ptask-row-main">
-                    <span className="ptask-num">{idx + 1}.</span>
-                    <strong className="ptask-title">{task.name}</strong>
-                    {task.processes.length > 0 && (
-                      <span
-                        className={`ptask-progress-chip ${isAllDone ? 'is-done' : ''}`}
-                      >
-                        {doneSteps}/{task.processes.length} · {pct}%
-                      </span>
-                    )}
-                  </span>
-                  <span className="ptask-row-right">
-                    <span
-                      className={`ptask-due-chip ${isAllDone ? 'is-done' : isLate ? 'is-late' : ''}`}
+                <div className="ptask-row-head">
+                  {onToggleStar && (
+                    <button
+                      type="button"
+                      className={`star-toggle-btn is-ptask ${isStarred ? 'is-starred' : ''}`}
+                      aria-label={
+                        isStarred
+                          ? l('ยกเลิกติดดาวงาน', 'Unstar task')
+                          : l('ติดดาวงาน', 'Star task')
+                      }
+                      title={
+                        isStarred
+                          ? l('ยกเลิกติดดาว', 'Remove star')
+                          : l('ติดดาวไว้ด้านบน', 'Pin to top')
+                      }
+                      aria-pressed={isStarred}
+                      onClick={() => onToggleStar(task.id)}
                     >
-                      <CalendarDays size={13} aria-hidden="true" />
-                      {task.dueDate !== null
-                        ? `${l('กำหนดส่ง', 'Due')} ${formatThaiDue(task.dueDate)}`
-                        : l('ไม่มีกำหนดส่ง', 'No due date')}
+                      <Star
+                        size={15}
+                        fill={isStarred ? '#f59e0b' : 'none'}
+                        stroke={isStarred ? '#f59e0b' : 'currentColor'}
+                        aria-hidden="true"
+                      />
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    className="ptask-row-btn"
+                    aria-expanded={isOpen}
+                    onClick={() => setExpandedId(isOpen ? null : task.id)}
+                  >
+                    <span className="ptask-row-main">
+                      <span className="ptask-num">{idx + 1}.</span>
+                      <strong className="ptask-title">{task.name}</strong>
+                      {task.processes.length > 0 && (
+                        <span
+                          className={`ptask-progress-chip ${isAllDone ? 'is-done' : ''}`}
+                        >
+                          {doneSteps}/{task.processes.length} · {pct}%
+                        </span>
+                      )}
                     </span>
-                    <ChevronDown
-                      className={`ptask-chevron ${isOpen ? 'is-open' : ''}`}
-                      size={18}
-                      aria-hidden="true"
-                    />
-                  </span>
-                </button>
+                    <span className="ptask-row-right">
+                      <span
+                        className={`ptask-due-chip ${isAllDone ? 'is-done' : isLate ? 'is-late' : ''}`}
+                      >
+                        <CalendarDays size={13} aria-hidden="true" />
+                        {task.dueDate !== null
+                          ? `${l('กำหนดส่ง', 'Due')} ${formatThaiDue(task.dueDate)}`
+                          : l('ไม่มีกำหนดส่ง', 'No due date')}
+                      </span>
+                      <ChevronDown
+                        className={`ptask-chevron ${isOpen ? 'is-open' : ''}`}
+                        size={18}
+                        aria-hidden="true"
+                      />
+                    </span>
+                  </button>
+                </div>
 
                 <div className={`ptask-drawer ${isOpen ? 'is-open' : ''}`}>
                   <div className="ptask-drawer-inner">
@@ -991,10 +1044,7 @@ export function PersonalTaskList({
                                   ? 'st-in_progress'
                                   : 'st-acknowledged'
                             const done = savedStatus === 'COMPLETED'
-                            const pLate =
-                              !done &&
-                              proc.dueDate !== null &&
-                              proc.dueDate < now
+                            const pLate = !done && isOverdueStamp(proc.dueDate)
                             return (
                               <div
                                 key={proc.id}
@@ -1189,15 +1239,7 @@ export function PersonalTaskList({
                           borderColor: '#fecaca',
                           background: '#fef2f2',
                         }}
-                        onClick={() => {
-                          const ok = window.confirm(
-                            l(
-                              `ยืนยันลบงาน "${task.name}" หรือไม่?`,
-                              `Delete task "${task.name}"?`,
-                            ),
-                          )
-                          if (ok) void onDeleteTask(task)
-                        }}
+                        onClick={() => setConfirmDeleteTask(task)}
                       >
                         <Trash2 size={14} aria-hidden="true" />
                         {l('ลบงาน', 'Delete')}
@@ -1209,6 +1251,42 @@ export function PersonalTaskList({
             )
           })}
         </div>
+      )}
+      {confirmDeleteTask && (
+        <Modal
+          title={l('ยืนยันการลบงาน', 'Confirm Task Deletion')}
+          onClose={() => setConfirmDeleteTask(null)}
+        >
+          <div style={{ display: 'grid', gap: 14 }}>
+            <p style={{ margin: 0, color: '#334155', lineHeight: 1.6 }}>
+              {l(
+                `ยืนยันลบงาน "${confirmDeleteTask.name}" หรือไม่?`,
+                `Delete task "${confirmDeleteTask.name}"?`,
+              )}
+            </p>
+            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10 }}>
+              <button
+                type="button"
+                className="secondary-button"
+                onClick={() => setConfirmDeleteTask(null)}
+              >
+                {l('ยกเลิก', 'Cancel')}
+              </button>
+              <button
+                type="button"
+                className="room-delete-button"
+                onClick={() => {
+                  const target = confirmDeleteTask
+                  setConfirmDeleteTask(null)
+                  void onDeleteTask(target)
+                }}
+              >
+                <Trash2 size={14} aria-hidden="true" />
+                {l('ยืนยันลบงาน', 'Delete')}
+              </button>
+            </div>
+          </div>
+        </Modal>
       )}
       {detailDialog && (
         <Modal
@@ -1257,9 +1335,7 @@ export function PersonalTaskList({
             style={{ display: 'grid', gap: 12 }}
             onSubmit={async (e) => {
               e.preventDefault()
-              const ms = dueInput
-                ? new Date(`${dueInput}T23:59:59`).getTime()
-                : null
+              const ms = dueInput ? toStamp(dueInput) : null
               await onPostponeProcess(
                 dueDialog.task,
                 dueDialog.proc.id,

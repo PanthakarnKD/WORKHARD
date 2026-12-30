@@ -1,7 +1,10 @@
 import {
   createContext,
+  useCallback,
   useContext,
   useEffect,
+  useMemo,
+  useRef,
   useState,
   type ReactNode,
 } from 'react'
@@ -458,6 +461,7 @@ export type Locale = keyof typeof messages
 export type MessageKey = keyof typeof messages.en
 type LocaleContextValue = {
   locale: Locale
+  activeLocale: Locale
   setLocale: (locale: Locale) => void
   t: (key: MessageKey) => string
 }
@@ -474,7 +478,11 @@ function initialLocale(): Locale {
 }
 
 export function LocaleProvider({ children }: { children: ReactNode }) {
-  const [locale, setLocale] = useState<Locale>(initialLocale)
+  const [locale, setLocaleState] = useState<Locale>(initialLocale)
+  const [activeLocale, setActiveLocale] = useState<Locale>(locale)
+  const swapTimerRef = useRef<number | null>(null)
+  const clearTimerRef = useRef<number | null>(null)
+
   useEffect(() => {
     document.documentElement.lang = locale
     try {
@@ -483,15 +491,138 @@ export function LocaleProvider({ children }: { children: ReactNode }) {
       /* Storage is optional. */
     }
   }, [locale])
+
+  const styledNodesRef = useRef<HTMLElement[]>([])
+
+  const clearRandomTiming = useCallback(() => {
+    for (const el of styledNodesRef.current) {
+      el.removeAttribute('data-lang-reveal')
+      el.style.removeProperty('--lang-in-dur')
+      el.style.removeProperty('--lang-in-delay')
+    }
+    styledNodesRef.current = []
+  }, [])
+
+  useEffect(() => {
+    return () => {
+      if (swapTimerRef.current !== null) window.clearTimeout(swapTimerRef.current)
+      if (clearTimerRef.current !== null) window.clearTimeout(clearTimerRef.current)
+      clearRandomTiming()
+      document.documentElement.classList.remove('locale-fade-out')
+    }
+  }, [clearRandomTiming])
+
+  const setLocale = useCallback(
+    (next: Locale) => {
+      if (next === activeLocale && next === locale) return
+      setActiveLocale(next)
+
+      // Keep unit tests and prefers-reduced-motion users instant & synchronous
+      const prefersReduced =
+        typeof window !== 'undefined' &&
+        typeof window.matchMedia === 'function' &&
+        window.matchMedia('(prefers-reduced-motion: reduce)').matches
+      if (
+        import.meta.env.MODE === 'test' ||
+        typeof window === 'undefined' ||
+        prefersReduced
+      ) {
+        setLocaleState(next)
+        return
+      }
+
+      if (swapTimerRef.current !== null) window.clearTimeout(swapTimerRef.current)
+      if (clearTimerRef.current !== null) window.clearTimeout(clearTimerRef.current)
+      clearRandomTiming()
+
+      const root = document.documentElement
+      root.classList.add('locale-fade-out')
+
+      swapTimerRef.current = window.setTimeout(() => {
+        swapTimerRef.current = null
+        setLocaleState(next)
+        // Wait 2 animation frames so React commits new text cleanly on mobile Safari/Chrome before revealing
+        window.requestAnimationFrame(() => {
+          window.requestAnimationFrame(() => {
+            const containers = document.querySelectorAll<HTMLElement>(
+              '.app-shell, .welcome-screen, .legal-page, .modal-card, .mobile-bottom-nav',
+            )
+            const touched: HTMLElement[] = []
+            const seen = new Set<HTMLElement>()
+            containers.forEach((container) => {
+              const all = container.querySelectorAll<HTMLElement>('*')
+              all.forEach((el) => {
+                if (
+                  seen.has(el) ||
+                  el.closest('.language-switch') ||
+                  el.closest('svg') ||
+                  el.tagName === 'SVG' ||
+                  el.tagName === 'SCRIPT' ||
+                  el.tagName === 'STYLE' ||
+                  el.tagName === 'INPUT' ||
+                  el.tagName === 'TEXTAREA' ||
+                  el.tagName === 'SELECT'
+                ) {
+                  return
+                }
+                // Only animate leaf elements that actually hold visible direct text nodes!
+                // Avoids parent-inheritance flattening on mobile Safari & Android Chrome.
+                let hasDirectText = false
+                for (let i = 0; i < el.childNodes.length; i++) {
+                  const node = el.childNodes[i]
+                  if (
+                    node.nodeType === Node.TEXT_NODE &&
+                    node.textContent &&
+                    node.textContent.trim().length > 0
+                  ) {
+                    hasDirectText = true
+                    break
+                  }
+                }
+                if (!hasDirectText) return
+                seen.add(el)
+                // Total reveal time randomly distributed between 2.0s and 3.0s per text element
+                const totalSec = 2 + Math.random()
+                const delaySec = 0.04 + Math.random() * Math.min(1.1, totalSec * 0.42)
+                const durSec = Math.max(1.0, totalSec - delaySec)
+                el.style.setProperty('--lang-in-dur', `${durSec.toFixed(2)}s`)
+                el.style.setProperty('--lang-in-delay', `${delaySec.toFixed(2)}s`)
+                el.setAttribute('data-lang-reveal', '1')
+                touched.push(el)
+              })
+            })
+            styledNodesRef.current = touched
+            root.classList.remove('locale-fade-out')
+          })
+        })
+
+        clearTimerRef.current = window.setTimeout(() => {
+          clearTimerRef.current = null
+          clearRandomTiming()
+        }, 3300)
+      }, 220)
+    },
+    [activeLocale, locale, clearRandomTiming],
+  )
+
+  const contextValue = useMemo<LocaleContextValue>(
+    () => ({
+      locale,
+      activeLocale,
+      setLocale,
+      t: (key) => messages[locale][key],
+    }),
+    [locale, activeLocale, setLocale],
+  )
+
   return (
-    <LocaleContext.Provider
-      value={{ locale, setLocale, t: (key) => messages[locale][key] }}
-    >
+    <LocaleContext.Provider value={contextValue}>
       {children}
     </LocaleContext.Provider>
   )
 }
 
+// eslint-disable-next-line react-refresh/only-export-components
 export function useLocale() {
   const context = useContext(LocaleContext)
   if (!context) throw new Error('LocaleProvider is required')

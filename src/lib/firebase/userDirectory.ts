@@ -125,6 +125,10 @@ const profileMemoryCache = new Map<
   { value: DirectoryUser | null; expiresAt: number }
 >()
 
+export function clearProfileMemoryCache() {
+  profileMemoryCache.clear()
+}
+
 export async function lookupUserByEmail(
   email: string,
   options?: { forceFresh?: boolean },

@@ -1,13 +1,16 @@
 import { lazy, Suspense, useEffect, useState } from 'react'
-import { Link, useParams } from 'react-router-dom'
+import { Link, useNavigate, useParams } from 'react-router-dom'
 import {
   AlertTriangle,
   ArrowLeft,
   Crown,
   History,
+  LogOut,
+  Pencil,
   RotateCcw,
   Shield,
   Trash2,
+  UserMinus,
   Users,
   ListTodo,
   UserPlus,
@@ -56,10 +59,15 @@ export default function RoomPage() {
 function RoomInterior({ room }: { room: Room }) {
   const { t, locale } = useLocale()
   const l = (th: string, en: string) => (locale === 'th' ? th : en)
+  const navigate = useNavigate()
   const {
     data,
     sharedRoomsById,
     updateRoomScene,
+    patchRoomProcess,
+    updateRoomInfo,
+    leaveRoom,
+    kickRoomMember,
     touchRoomActivity,
     scheduleRoomDelete,
     cancelRoomDelete,
@@ -72,6 +80,13 @@ function RoomInterior({ room }: { room: Room }) {
   const [upgradeOpen, setUpgradeOpen] = useState(false)
   const [upgradeError, setUpgradeError] = useState('')
   const [goldStoreOpen, setGoldStoreOpen] = useState(false)
+  const [editRoomOpen, setEditRoomOpen] = useState(false)
+  const [editName, setEditName] = useState(room.name)
+  const [editDesc, setEditDesc] = useState(room.description)
+  const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false)
+  const [confirmLeaveOpen, setConfirmLeaveOpen] = useState(false)
+  const [kickTarget, setKickTarget] = useState<{ id: string; name: string } | null>(null)
+  const [cancelQuotaMsg, setCancelQuotaMsg] = useState('')
   const sharedMeta = sharedRoomsById[room.id] ?? null
   const [subProjects, setSubProjects] = useState<RoomScene['projects'] | null>(
     null,
@@ -145,13 +160,6 @@ function RoomInterior({ room }: { room: Room }) {
           (!room.ownerUid || room.ownerUid === user.uid) &&
           (room.scene.projects.length > 0 || room.memberIds.length > 0)
         ) {
-          const extraMembers = data.friends
-            .filter((f) => room.memberIds.includes(f.id))
-            .map((f) => ({
-              uid: f.id,
-              email: f.email || '',
-              nickname: f.nickname,
-            }))
           publishSharedRoom({
             id: room.id,
             name: room.name,
@@ -161,7 +169,6 @@ function RoomInterior({ room }: { room: Room }) {
             ownerEmail: user.email || '',
             ownerNickname:
               data.nickname || user.displayName || user.email || 'Host',
-            extraMembers,
             scene: room.scene,
           }).catch(() => {})
         }
@@ -223,6 +230,31 @@ function RoomInterior({ room }: { room: Room }) {
     }),
   ]
   const commit = (next: RoomScene) => updateRoomScene(room.id, next)
+
+  // Block non-owners from entering a room that is scheduled for deletion (even via direct URL)
+  if (deleteCountdown && !isOwnRoom) {
+    return (
+      <div className="content room-page">
+        <Link to="/rooms" className="room-back">
+          <ArrowLeft size={17} />
+          {t('rooms')}
+        </Link>
+        <section className="room-deleting-blocked-card" role="status">
+          <h1>{room.name}</h1>
+          <p>
+            {l(
+              'ห้องนี้กำลังอยู่ในขั้นตอนการลบโดยเจ้าของห้อง จึงไม่สามารถเข้าใช้งานได้',
+              'This Office is currently being deleted by its owner and cannot be accessed.',
+            )}
+          </p>
+          <Link to="/rooms" className="primary-action">
+            {l('กลับไปหน้า Work zone', 'Back to Work zone')}
+          </Link>
+        </section>
+      </div>
+    )
+  }
+
   return (
     <div className={`content room-page ${deleteCountdown ? 'is-pending-delete' : ''}`}>
       <Link to="/rooms" className="room-back">
@@ -301,7 +333,10 @@ function RoomInterior({ room }: { room: Room }) {
                 <div className="room-roster-list">
                   {people.map((person, idx) => {
                     const live = getProfile(person.email, person.name, person.id)
-                    const isOwnerRow = person.id === 'owner'
+                    const isOwnerRow =
+                      person.id === 'owner' ||
+                      (Boolean(sharedMeta?.ownerUid) &&
+                        person.id === sharedMeta?.ownerUid)
                     const isManager =
                       isOwnerRow ||
                       sharedMeta?.memberRoles[person.id] === 'manager'
@@ -329,31 +364,48 @@ function RoomInterior({ room }: { room: Room }) {
                         </div>
                         <div className="room-roster-mid">
                           {!isOwnerRow && myRole === 'owner' ? (
-                            <label className="room-roster-perm-check">
-                              <input
-                                type="checkbox"
-                                checked={isManager}
-                                onChange={(e) => {
-                                  const nextRole = e.target.checked
-                                    ? 'manager'
-                                    : 'member'
-                                  if (sharedMeta) {
-                                    import('./lib/firebase/sharedRooms')
-                                      .then(({ updateRoomMemberRole }) =>
-                                        updateRoomMemberRole(
-                                          room.id,
-                                          person.id,
-                                          nextRole,
-                                        ),
-                                      )
-                                      .catch(() => {})
-                                  }
-                                }}
-                              />
-                              <span>
-                                {l('จัดการโปรเจค', 'Manage projects')}
-                              </span>
-                            </label>
+                            <div style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
+                              <label className="room-roster-perm-check">
+                                <input
+                                  type="checkbox"
+                                  checked={isManager}
+                                  onChange={(e) => {
+                                    const nextRole = e.target.checked
+                                      ? 'manager'
+                                      : 'member'
+                                    if (sharedMeta) {
+                                      import('./lib/firebase/sharedRooms')
+                                        .then(({ updateRoomMemberRole }) =>
+                                          updateRoomMemberRole(
+                                            room.id,
+                                            person.id,
+                                            nextRole,
+                                          ),
+                                        )
+                                        .catch(() => {})
+                                    }
+                                  }}
+                                />
+                                <span>
+                                  {l('จัดการโปรเจค', 'Manage projects')}
+                                </span>
+                              </label>
+                              <button
+                                type="button"
+                                className="icon-button"
+                                title={l('นำออกจากห้อง', 'Remove from room')}
+                                aria-label={l('นำออกจากห้อง', 'Remove from room')}
+                                style={{ color: '#dc2626' }}
+                                onClick={() =>
+                                  setKickTarget({
+                                    id: person.id,
+                                    name: live.nickname,
+                                  })
+                                }
+                              >
+                                <UserMinus size={14} aria-hidden="true" />
+                              </button>
+                            </div>
                           ) : (
                             <span />
                           )}
@@ -401,7 +453,21 @@ function RoomInterior({ room }: { room: Room }) {
               <UserPlus size={17} /> {l('เชิญคน', 'Invite')}
             </button>
           )}
+          {canEditRoom && !deleteCountdown && (
+            <button
+              type="button"
+              className="room-history-button"
+              onClick={() => {
+                setEditName(room.name)
+                setEditDesc(room.description)
+                setEditRoomOpen(true)
+              }}
+            >
+              <Pencil size={15} /> {l('แก้ไขห้อง', 'Edit room')}
+            </button>
+          )}
           <button
+            type="button"
             className="room-history-button"
             aria-expanded={historyOpen}
             aria-controls="room-project-history"
@@ -409,19 +475,21 @@ function RoomInterior({ room }: { room: Room }) {
           >
             <History size={17} /> {t('projectHistory')}
           </button>
+          {!canEditRoom && (
+            <button
+              type="button"
+              className="room-delete-button"
+              onClick={() => setConfirmLeaveOpen(true)}
+            >
+              <LogOut size={16} />
+              {l('ออกจากห้อง', 'Leave room')}
+            </button>
+          )}
           {canEditRoom && !deleteCountdown && (
             <button
               type="button"
               className="room-delete-button"
-              onClick={() => {
-                const ok = window.confirm(
-                  l(
-                    `ยืนยันลบห้อง "${room.name}" หรือไม่?\nห้องจะยังแสดงเป็นสีจางและนับถอยหลัง 7 วันก่อนถูกลบถาวร (สามารถยกเลิกการลบได้ภายใน 7 วัน)`,
-                    `Schedule "${room.name}" for deletion?\nIt will remain faded for 7 days before permanent removal and can be canceled anytime before then.`,
-                  ),
-                )
-                if (ok) scheduleRoomDelete(room.id)
-              }}
+              onClick={() => setConfirmDeleteOpen(true)}
             >
               <Trash2 size={16} />
               {l('ลบห้อง', 'Delete room')}
@@ -449,13 +517,30 @@ function RoomInterior({ room }: { room: Room }) {
           {canEditRoom && (
             <button
               type="button"
-              onClick={() => cancelRoomDelete(room.id)}
+              onClick={() => {
+                const ok = cancelRoomDelete(room.id)
+                if (!ok) {
+                  setCancelQuotaMsg(
+                    l(
+                      'ไม่สามารถกู้คืนห้องนี้ได้เนื่องจากโควต้าห้องของคุณเต็มแล้ว กรุณาลบห้องอื่นหรืออัปเกรดเป็น Gold Member',
+                      'Cannot restore this room because your active room quota is full. Delete another room or upgrade to Gold Member.',
+                    ),
+                  )
+                } else {
+                  setCancelQuotaMsg('')
+                }
+              }}
             >
               <RotateCcw size={14} aria-hidden="true" />{' '}
               {l('ยกเลิกการลบ', 'Cancel delete')}
             </button>
           )}
         </div>
+      )}
+      {cancelQuotaMsg && (
+        <p className="form-error" role="alert" style={{ margin: '0 0 12px' }}>
+          {cancelQuotaMsg}
+        </p>
       )}
       {inactivity && (
         <div className="room-inactivity-banner" role="alert">
@@ -464,13 +549,13 @@ function RoomInterior({ room }: { room: Room }) {
             <strong>
               {l(
                 `แจ้งเตือน: ห้องนี้ไม่มีความเคลื่อนไหว ${inactivity.daysInactive} วัน`,
-                `Warning: This Office has been inactive for ${inactivity.daysInactive} days`,
+                `Notice: This Office has been inactive for ${inactivity.daysInactive} days`,
               )}
             </strong>
             <small>
               {l(
-                `ระบบจะลบห้องนี้อัตโนมัติในอีก ${inactivity.daysLeft} วัน หากไม่มีการเชิญสมาชิกหรือใช้งาน`,
-                `This room will be automatically deleted in ${inactivity.daysLeft} day(s) without activity.`,
+                'กดยืนยันการใช้งานหรือเชิญสมาชิกเพิ่มเพื่ออัปเดตสถานะความเคลื่อนไหวของห้อง',
+                'Click Keep active or invite members to mark this workspace as active.',
               )}
             </small>
           </div>
@@ -515,16 +600,25 @@ function RoomInterior({ room }: { room: Room }) {
               .catch(() => {})
           }
         }}
-        onChange={(projects, changedProject) => {
+        onPatchProcess={(projectId, next) => {
+          setSubProjects((prev) =>
+            (prev ?? scene.projects).map((proj) =>
+              proj.id === projectId
+                ? {
+                    ...proj,
+                    processes: proj.processes.map((p) =>
+                      p.id === next.id ? next : p,
+                    ),
+                  }
+                : proj,
+            ),
+          )
+          void patchRoomProcess(room.id, projectId, next.id, () => next)
+        }}
+        onChange={(projects) => {
           setSubProjects(projects)
+          // Single write path via updateRoomScene (eliminates duplicate saveRoomProject + N-member room fan-out!)
           commit({ ...scene, projects })
-          if (user?.uid && configured && changedProject) {
-            import('./lib/firebase/sharedRooms')
-              .then(({ saveRoomProject }) =>
-                saveRoomProject(room.id, changedProject),
-              )
-              .catch(() => {})
-          }
         }}
       />
       {scene.tasks.length > 0 && (
@@ -590,9 +684,9 @@ function RoomInterior({ room }: { room: Room }) {
                 fontSize: 14,
               }}
             >
-              <li>{l('สมาชิกสูงสุด 35 คน (จากเดิม 7 คน)', 'Up to 35 members (was 7)')}</li>
-              <li>{l('โปรเจกต์สูงสุด 30 โปรเจกต์ (จากเดิม 7 โปรเจกต์)', 'Up to 30 projects (was 7)')}</li>
-              <li>{l('ขั้นตอนงานสูงสุด 30 ขั้นตอน/โปรเจกต์ (จากเดิม 7)', 'Up to 30 steps/project (was 7)')}</li>
+              <li>{l('สมาชิกสูงสุด 35 คน (จากเดิม 5 คน)', 'Up to 35 members (was 5)')}</li>
+              <li>{l('โปรเจกต์สูงสุด 30 โปรเจกต์ (จากเดิม 3 โปรเจกต์)', 'Up to 30 projects (was 3)')}</li>
+              <li>{l('ขั้นตอนงานสูงสุด 30 ขั้นตอน/โปรเจกต์ (จากเดิม 5)', 'Up to 30 steps/project (was 5)')}</li>
             </ul>
             <div
               style={{
@@ -679,6 +773,161 @@ function RoomInterior({ room }: { room: Room }) {
                 {data.plan !== 'gold'
                   ? l('สมัคร Gold Member', 'Buy Gold Member')
                   : l('ยืนยันอัปเกรดเป็น Premium', 'Confirm Upgrade')}
+              </button>
+            </div>
+          </div>
+        </Modal>
+      )}
+      {editRoomOpen && (
+        <Modal
+          title={l('แก้ไขข้อมูลห้อง', 'Edit Office Info')}
+          onClose={() => setEditRoomOpen(false)}
+        >
+          <form
+            className="stack-form"
+            onSubmit={(e) => {
+              e.preventDefault()
+              if (!editName.trim()) return
+              updateRoomInfo(room.id, editName, editDesc)
+              setEditRoomOpen(false)
+            }}
+          >
+            <label>
+              <span>{l('ชื่อห้อง', 'Office name')}</span>
+              <input
+                value={editName}
+                maxLength={100}
+                required
+                onChange={(e) => setEditName(e.target.value)}
+              />
+            </label>
+            <label>
+              <span>{l('รายละเอียด (ไม่บังคับ)', 'Description (optional)')}</span>
+              <textarea
+                rows={3}
+                value={editDesc}
+                maxLength={240}
+                onChange={(e) => setEditDesc(e.target.value)}
+              />
+            </label>
+            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10 }}>
+              <button
+                type="button"
+                className="secondary-button"
+                onClick={() => setEditRoomOpen(false)}
+              >
+                {t('cancel')}
+              </button>
+              <button type="submit" className="primary-action">
+                {t('save')}
+              </button>
+            </div>
+          </form>
+        </Modal>
+      )}
+      {confirmDeleteOpen && (
+        <Modal
+          title={l('ยืนยันการลบห้อง', 'Confirm Room Deletion')}
+          onClose={() => setConfirmDeleteOpen(false)}
+        >
+          <div style={{ display: 'grid', gap: 14 }}>
+            <p style={{ margin: 0, color: '#334155', lineHeight: 1.6 }}>
+              {l(
+                `ยืนยันลบห้อง "${room.name}" หรือไม่? ห้องจะแสดงเป็นสีจางและนับถอยหลัง 7 วันก่อนถูกลบถาวร (สามารถยกเลิกได้ภายใน 7 วัน)`,
+                `Schedule "${room.name}" for deletion? It will stay faded for 7 days before permanent removal and can be canceled anytime before then.`,
+              )}
+            </p>
+            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10 }}>
+              <button
+                type="button"
+                className="secondary-button"
+                onClick={() => setConfirmDeleteOpen(false)}
+              >
+                {t('cancel')}
+              </button>
+              <button
+                type="button"
+                className="room-delete-button"
+                onClick={() => {
+                  setConfirmDeleteOpen(false)
+                  scheduleRoomDelete(room.id)
+                }}
+              >
+                <Trash2 size={15} aria-hidden="true" />
+                {l('ยืนยันลบห้อง', 'Delete room')}
+              </button>
+            </div>
+          </div>
+        </Modal>
+      )}
+      {confirmLeaveOpen && (
+        <Modal
+          title={l('ยืนยันออกจากห้อง', 'Leave Office')}
+          onClose={() => setConfirmLeaveOpen(false)}
+        >
+          <div style={{ display: 'grid', gap: 14 }}>
+            <p style={{ margin: 0, color: '#334155', lineHeight: 1.6 }}>
+              {l(
+                `ต้องการออกจากห้อง "${room.name}" หรือไม่? คุณจะต้องได้รับคำเชิญใหม่หากต้องการกลับเข้ามาอีกครั้ง`,
+                `Leave "${room.name}"? You will need a new invitation to rejoin.`,
+              )}
+            </p>
+            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10 }}>
+              <button
+                type="button"
+                className="secondary-button"
+                onClick={() => setConfirmLeaveOpen(false)}
+              >
+                {t('cancel')}
+              </button>
+              <button
+                type="button"
+                className="room-delete-button"
+                onClick={() => {
+                  setConfirmLeaveOpen(false)
+                  void leaveRoom(room.id).then((ok) => {
+                    if (ok) void navigate('/rooms')
+                  })
+                }}
+              >
+                <LogOut size={15} aria-hidden="true" />
+                {l('ยืนยันออกจากห้อง', 'Leave room')}
+              </button>
+            </div>
+          </div>
+        </Modal>
+      )}
+      {kickTarget && (
+        <Modal
+          title={l('นำสมาชิกออกจากห้อง', 'Remove Member')}
+          onClose={() => setKickTarget(null)}
+        >
+          <div style={{ display: 'grid', gap: 14 }}>
+            <p style={{ margin: 0, color: '#334155', lineHeight: 1.6 }}>
+              {l(
+                `ต้องการนำ "${kickTarget.name}" ออกจากห้อง "${room.name}" หรือไม่?`,
+                `Remove "${kickTarget.name}" from "${room.name}"?`,
+              )}
+            </p>
+            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10 }}>
+              <button
+                type="button"
+                className="secondary-button"
+                onClick={() => setKickTarget(null)}
+              >
+                {t('cancel')}
+              </button>
+              <button
+                type="button"
+                className="room-delete-button"
+                onClick={() => {
+                  const target = kickTarget
+                  setKickTarget(null)
+                  void kickRoomMember(room.id, target.id)
+                }}
+              >
+                <UserMinus size={15} aria-hidden="true" />
+                {l('นำออกจากห้อง', 'Remove')}
               </button>
             </div>
           </div>

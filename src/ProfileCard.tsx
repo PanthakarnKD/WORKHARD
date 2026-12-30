@@ -1,17 +1,18 @@
 import { lazy, Suspense, useEffect, useState } from 'react'
-import { Briefcase, Copy, Crown, Mail, Pencil, User } from 'lucide-react'
+import { Briefcase, Copy, Crown, Mail, Pencil, Trash2, User } from 'lucide-react'
 import { useLocale } from './locale'
 import { useLocalWorkspace } from './localWorkspace'
 import { useAuth } from './authContext'
+import { isAdminUid } from './lib/accountHelpers'
 import { useEmailProfiles } from './useEmailNicknames'
 import Modal from './Modal'
 import PlanBadge from './PlanBadge'
 import Character from './Character'
-import DressUp from './DressUp'
 import WorkStatusPicker from './WorkStatusPicker'
 import GoldPromoModal from './GoldPromoModal'
 
 const Character3D = lazy(() => import('./Character3D'))
+const DressUp = lazy(() => import('./DressUp'))
 
 const DAY_MS = 24 * 60 * 60 * 1000
 
@@ -27,11 +28,14 @@ export default function ProfileCard() {
   const { locale, t } = useLocale()
   const l = (th: string, en: string) => (locale === 'th' ? th : en)
   const { data, setProfile, setPosition } = useLocalWorkspace()
-  const { user } = useAuth()
+  const { user, configured, signOut } = useAuth()
+  // Cap friend presence lookup to first 25 visible friends (aligned with TeamPanel pagination)
+  // to eliminate 400-read cold-load explosions on 200-friend accounts.
+  const sampledFriends = data.friends.slice(0, 25)
   const { getProfile } = useEmailProfiles(
-    data.friends.flatMap((f) => (f.email ? [f.email] : [])),
+    sampledFriends.flatMap((f) => (f.email ? [f.email] : [])),
   )
-  const onlineFriendsCount = data.friends.filter(
+  const onlineFriendsCount = sampledFriends.filter(
     (f) => getProfile(f.email, f.nickname, f.id).online,
   ).length
   const [editing, setEditing] = useState(false)
@@ -41,13 +45,11 @@ export default function ProfileCard() {
   const [draftPos, setDraftPos] = useState('')
   const [copyMessage, setCopyMessage] = useState('')
   const [showPromo, setShowPromo] = useState(false)
+  const [deleteOpen, setDeleteOpen] = useState(false)
+  const [deleteConfirmText, setDeleteConfirmText] = useState('')
+  const [deleteBusy, setDeleteBusy] = useState(false)
+  const [deleteError, setDeleteError] = useState('')
   const [now, setNow] = useState(Date.now)
-
-  useEffect(() => {
-    if (!editing) return
-    const timer = window.setInterval(() => setNow(Date.now()), 1000)
-    return () => window.clearInterval(timer)
-  }, [editing])
 
   const nameCooldown = data.nicknameChangedAt
     ? Math.max(0, data.nicknameChangedAt + DAY_MS - now)
@@ -55,6 +57,13 @@ export default function ProfileCard() {
   const posCooldown = data.positionChangedAt
     ? Math.max(0, data.positionChangedAt + DAY_MS - now)
     : 0
+  const hasActiveCooldown = nameCooldown > 0 || posCooldown > 0
+
+  useEffect(() => {
+    if (!editing || !hasActiveCooldown) return
+    const timer = window.setInterval(() => setNow(Date.now()), 1000)
+    return () => window.clearInterval(timer)
+  }, [editing, hasActiveCooldown])
   const canEditName = nameCooldown <= 0
   const canEditPos = posCooldown <= 0
   const topIdentity = user?.email || data.id
@@ -73,6 +82,7 @@ export default function ProfileCard() {
     <>
       <div className={`profile-card ${data.plan === 'gold' ? 'is-gold-member' : ''}`}>
         <button
+          type="button"
           className="profile-edit"
           onClick={() => {
             setNow(Date.now())
@@ -115,7 +125,7 @@ export default function ProfileCard() {
                 <Mail size={15} aria-hidden="true" />
               </span>
               <div className="profile-field-body">
-                <small>Email</small>
+                <small>{l('อีเมล', 'Email')}</small>
                 <span className="profile-email-val">{topIdentity}</span>
               </div>
               <button
@@ -140,7 +150,7 @@ export default function ProfileCard() {
               <div className="profile-meta-tile">
                 <div className="profile-meta-head">
                   <span className="profile-meta-label">
-                    <User size={13} aria-hidden="true" /> Name
+                    <User size={13} aria-hidden="true" /> {l('ชื่อ', 'Name')}
                   </span>
                   {!editingName && (
                     <button
@@ -327,8 +337,140 @@ export default function ProfileCard() {
                 />
               </Suspense>
               <div className="avatar-stage-actions">
-                <DressUp iconOnly />
+                <Suspense fallback={null}>
+                  <DressUp iconOnly />
+                </Suspense>
               </div>
+            </div>
+
+            {/* 5. PDPA/GDPR Self-Service Account Deletion */}
+            {user && configured && !isAdminUid(user.uid) && (
+              <div
+                style={{
+                  marginTop: 6,
+                  paddingTop: 10,
+                  borderTop: '1px solid #e2e8f0',
+                  display: 'flex',
+                  justifyContent: 'flex-end',
+                }}
+              >
+                <button
+                  type="button"
+                  style={{
+                    background: 'transparent',
+                    border: 'none',
+                    color: '#dc2626',
+                    fontSize: 12.5,
+                    fontWeight: 700,
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: 5,
+                    cursor: 'pointer',
+                    padding: '4px 6px',
+                  }}
+                  onClick={() => {
+                    setDeleteConfirmText('')
+                    setDeleteError('')
+                    setDeleteOpen(true)
+                  }}
+                >
+                  <Trash2 size={13} aria-hidden="true" />
+                  {l('ลบบัญชีถาวร (PDPA)', 'Delete account permanently')}
+                </button>
+              </div>
+            )}
+          </div>
+        </Modal>
+      )}
+      {deleteOpen && user && (
+        <Modal
+          title={l('ยืนยันการลบบัญชีถาวร', 'Permanently Delete Account')}
+          onClose={() => !deleteBusy && setDeleteOpen(false)}
+        >
+          <div style={{ display: 'grid', gap: 14 }}>
+            <p style={{ margin: 0, color: '#334155', lineHeight: 1.6, fontSize: 14 }}>
+              {l(
+                'การลบบัญชีจะลบข้อมูลทั้งหมดของคุณอย่างถาวร (โปรไฟล์, ห้องที่สร้าง, งานส่วนตัว, เหรียญ Gold และบัญชีเข้าสู่ระบบ) ไม่สามารถกู้คืนได้ พิมพ์คำว่า DELETE เพื่อยืนยัน',
+                'Deleting your account permanently removes all your data (profile, owned offices, personal tasks, Gold balance, and login credentials). This cannot be undone. Type DELETE to confirm.',
+              )}
+            </p>
+            <input
+              value={deleteConfirmText}
+              onChange={(e) => setDeleteConfirmText(e.target.value)}
+              placeholder="DELETE"
+              aria-label={l('พิมพ์ DELETE เพื่อยืนยัน', 'Type DELETE to confirm')}
+            />
+            {deleteError && (
+              <p className="form-error" role="alert" style={{ margin: 0 }}>
+                {deleteError}
+              </p>
+            )}
+            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10 }}>
+              <button
+                type="button"
+                className="secondary-button"
+                disabled={deleteBusy}
+                onClick={() => setDeleteOpen(false)}
+              >
+                {t('cancel')}
+              </button>
+              <button
+                type="button"
+                className="friend-remove-btn"
+                disabled={
+                  deleteBusy || deleteConfirmText.trim().toUpperCase() !== 'DELETE'
+                }
+                onClick={() => {
+                  void (async () => {
+                    setDeleteBusy(true)
+                    setDeleteError('')
+                    try {
+                      const { getCurrentIdToken } = await import(
+                        './lib/firebase/auth'
+                      )
+                      const token = await getCurrentIdToken()
+                      if (!token) throw new Error('Not signed in')
+                      const resp = await fetch('/api/account-delete', {
+                        method: 'POST',
+                        headers: {
+                          'Content-Type': 'application/json',
+                          Authorization: `Bearer ${token}`,
+                        },
+                        body: JSON.stringify({ targetUid: user.uid }),
+                      })
+                      if (!resp.ok) {
+                        const body = (await resp.json().catch(() => ({}))) as {
+                          error?: string
+                        }
+                        throw new Error(body.error || 'Delete failed')
+                      }
+                      try {
+                        localStorage.removeItem(`workhard-workspace-v1:${user.uid}`)
+                        localStorage.removeItem(`workhard-last-payment-v1:${user.uid}`)
+                      } catch {
+                        // ignore
+                      }
+                      setDeleteOpen(false)
+                      setEditing(false)
+                      await signOut()
+                    } catch {
+                      setDeleteError(
+                        l(
+                          'ไม่สามารถลบบัญชีได้ในขณะนี้ กรุณาลองใหม่หรือติดต่อเจ้าหน้าที่',
+                          'Could not delete account right now. Please try again.',
+                        ),
+                      )
+                    } finally {
+                      setDeleteBusy(false)
+                    }
+                  })()
+                }}
+              >
+                <Trash2 size={14} aria-hidden="true" />
+                {deleteBusy
+                  ? l('กำลังลบ...', 'Deleting...')
+                  : l('ยืนยันลบบัญชีถาวร', 'Delete Permanently')}
+              </button>
             </div>
           </div>
         </Modal>

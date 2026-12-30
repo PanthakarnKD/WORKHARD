@@ -17,7 +17,7 @@ import Modal from './Modal'
 import { useLocale } from './locale'
 import { useLocalWorkspace } from './localWorkspace'
 import { useAuth } from './authContext'
-import { isAdminUid } from './lib/firebase/admin'
+import { isAdminUid } from './lib/accountHelpers'
 
 type GoldPack = {
   id: string
@@ -179,20 +179,20 @@ export default function GoldStoreModal({
       'Golden GOLD badge in Friends list',
     ),
     l(
-      'สร้าง Office ได้ 7 ห้อง + Premium Office 3 ห้อง (Member: 3 ห้อง)',
-      '7 Offices + 3 Premium Offices (Member: 3 Offices)',
+      'สร้าง Office ได้ 7 ห้อง + Premium Office 3 ห้อง (Member: 1 ห้อง)',
+      '7 Offices + 3 Premium Offices (Member: 1 Office)',
     ),
     l(
-      'สมาชิกสูงสุด 35 คน/Premium Office (Office ธรรมดา 7 คน)',
-      'Up to 35 people/Premium Office (Office: 7)',
+      'สมาชิกสูงสุด 35 คน/Premium Office (Office ธรรมดา 5 คน)',
+      'Up to 35 people/Premium Office (Office: 5)',
     ),
     l(
-      'สร้างงานส่วนตัวได้ 30 งาน (Member ปกติ 7 งาน)',
-      'Up to 30 personal tasks (Member: 7)',
+      'สร้างงานส่วนตัวได้ 30 งาน · 30 ขั้นตอน (Member ปกติ 3 งาน · 5 ขั้นตอน)',
+      'Up to 30 personal tasks · 30 steps (Member: 3 tasks · 5 steps)',
     ),
     l(
-      'Premium Office สูงสุด 30 โปรเจกต์ · 30 ขั้นตอน (Office: 7)',
-      'Premium Office: 30 projects · 30 steps (Office: 7)',
+      'Premium Office สูงสุด 30 โปรเจกต์ · 30 ขั้นตอน (Office: 3 โปรเจกต์ · 5 ขั้นตอน)',
+      'Premium Office: 30 projects · 30 steps (Office: 3 projects · 5 steps)',
     ),
     l(
       'ปลดล็อกมงกุฎทอง & ชุด Exclusive ระดับ Epic ฟรีในตู้',
@@ -954,7 +954,7 @@ export default function GoldStoreModal({
               </p>
             )}
 
-            {isAdmin && (
+            {import.meta.env.DEV && isAdmin && (
               <div className="admin-sim-strip">
                 <span className="admin-sim-label">
                   <Sparkles size={13} aria-hidden="true" />

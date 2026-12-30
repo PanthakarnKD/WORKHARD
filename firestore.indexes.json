@@ -7,6 +7,14 @@
         { "fieldPath": "action", "order": "ASCENDING" },
         { "fieldPath": "createdAtMs", "order": "DESCENDING" }
       ]
+    },
+    {
+      "collectionGroup": "workhard_users",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "plan", "order": "ASCENDING" },
+        { "fieldPath": "goldExpiresAt", "order": "ASCENDING" }
+      ]
     }
   ],
   "fieldOverrides": []

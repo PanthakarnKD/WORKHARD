@@ -1,5 +1,6 @@
 import {
   collection,
+  deleteDoc,
   doc,
   onSnapshot,
   query,
@@ -87,14 +88,40 @@ export async function sendRoomInvite(input: {
   const toUid = isExternal ? `ext:${cleanEmail}` : assertSafeId(input.toUid!)
   if (fromUid === toUid) throw new Error('SELF_INVITE')
   const id = isExternal ? `${roomId}__${cleanEmail}` : `${roomId}__${toUid}`
-  await setDoc(doc(getWorkhardFirestore(), 'workhard_room_invites', id), {
+  const ref = doc(getWorkhardFirestore(), 'workhard_room_invites', id)
+  const cleanRoomName = input.roomName.trim().slice(0, 80)
+  const cleanRoomDesc = input.roomDescription.trim().slice(0, 240)
+  const cleanTier = input.roomTier === 'premium' ? 'premium' : 'office'
+  const cleanFromEmail = input.fromEmail.trim().toLowerCase()
+  const cleanFromNick = input.fromNickname.trim().slice(0, 40) || input.fromEmail
+  // Try updateDoc first (re-inviting after rejection preserves createdAt & emailSentAtMs so affectedKeys() passes!).
+  try {
+    await updateDoc(ref, {
+      fromUid,
+      fromEmail: cleanFromEmail,
+      fromNickname: cleanFromNick,
+      roomName: cleanRoomName,
+      roomDescription: cleanRoomDesc,
+      roomTier: cleanTier,
+      status: 'pending',
+      updatedAt: serverTimestamp(),
+    })
+    return id
+  } catch (err) {
+    const code =
+      typeof err === 'object' && err !== null && 'code' in err
+        ? String((err as { code?: unknown }).code)
+        : ''
+    if (code !== 'not-found') throw err
+  }
+  await setDoc(ref, {
     roomId,
-    roomName: input.roomName.trim().slice(0, 80),
-    roomDescription: input.roomDescription.trim().slice(0, 240),
-    roomTier: input.roomTier === 'premium' ? 'premium' : 'office',
+    roomName: cleanRoomName,
+    roomDescription: cleanRoomDesc,
+    roomTier: cleanTier,
     fromUid,
-    fromEmail: input.fromEmail.trim().toLowerCase(),
-    fromNickname: input.fromNickname.trim().slice(0, 40) || input.fromEmail,
+    fromEmail: cleanFromEmail,
+    fromNickname: cleanFromNick,
     toUid,
     toEmail: cleanEmail,
     toNickname: (input.toNickname || cleanEmail).trim().slice(0, 40) || cleanEmail,
@@ -117,10 +144,13 @@ export function subscribeIncomingRoomInvites(
   let byEmail: RoomInvite[] = []
 
   const emit = () => {
-    const map = new Map<string, RoomInvite>()
-    for (const inv of byUid) map.set(inv.id, inv)
-    for (const inv of byEmail) map.set(inv.id, inv)
-    onChange(Array.from(map.values()))
+    // Deduplicate by roomId so external (roomId__email) + internal (roomId__uid) invites
+    // never show two duplicate cards for the same room.
+    const byRoom = new Map<string, RoomInvite>()
+    for (const inv of [...byEmail, ...byUid]) {
+      byRoom.set(inv.roomId, inv)
+    }
+    onChange(Array.from(byRoom.values()))
   }
 
   const qUid = query(
@@ -175,11 +205,15 @@ export function subscribeIncomingRoomInvites(
 export function subscribeOutgoingRoomInvites(
   uid: string,
   onChange: (invites: RoomInvite[]) => void,
+  statusFilter?: 'pending' | 'accepted',
 ): Unsubscribe {
   const safeUid = assertSafeId(uid)
+  const constraints = statusFilter
+    ? [where('fromUid', '==', safeUid), where('status', '==', statusFilter)]
+    : [where('fromUid', '==', safeUid)]
   const q = query(
     collection(getWorkhardFirestore(), 'workhard_room_invites'),
-    where('fromUid', '==', safeUid),
+    ...constraints,
   )
   return onSnapshot(
     q,
@@ -210,4 +244,10 @@ export async function respondRoomInvite(
     doc(getWorkhardFirestore(), 'workhard_room_invites', inviteId),
     payload,
   )
+}
+
+export async function deleteRoomInvite(inviteId: string) {
+  await deleteDoc(
+    doc(getWorkhardFirestore(), 'workhard_room_invites', inviteId),
+  ).catch(() => {})
 }

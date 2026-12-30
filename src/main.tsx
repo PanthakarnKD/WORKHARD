@@ -52,6 +52,22 @@ createRoot(document.getElementById('root')!).render(
   </React.StrictMode>,
 )
 
+// Recover gracefully from Vite ChunkLoadError right after a new deploy
+if (typeof window !== 'undefined') {
+  window.addEventListener('vite:preloadError', (event) => {
+    event.preventDefault()
+    try {
+      const key = 'workhard-preload-reloaded'
+      if (!sessionStorage.getItem(key)) {
+        sessionStorage.setItem(key, '1')
+        window.location.reload()
+      }
+    } catch {
+      window.location.reload()
+    }
+  })
+}
+
 if (import.meta.env.PROD && 'serviceWorker' in navigator) {
   window.addEventListener('load', () => {
     navigator.serviceWorker.register('/sw.js', { scope: '/' }).catch(() => {

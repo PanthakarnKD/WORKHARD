@@ -69,9 +69,17 @@
 }
 .auth-face-front {
   transform: rotateY(0deg);
+  z-index: 2;
 }
 .auth-face-back {
   transform: rotateY(180deg);
+  z-index: 1;
+}
+.auth-flip-inner.is-flipped .auth-face-front {
+  z-index: 1;
+}
+.auth-flip-inner.is-flipped .auth-face-back {
+  z-index: 2;
 }
 .auth-face .auth-panel {
   flex: 1;
@@ -98,8 +106,7 @@
 .welcome-screen.is-entering-from-logout .welcome-heading {
   animation: welcome-expand-in 520ms cubic-bezier(0.22, 1, 0.36, 1) 70ms both;
 }
-.welcome-screen.is-entering-from-logout .auth-flip-scene,
-.welcome-screen.is-entering-from-logout .auth-card {
+.welcome-screen.is-entering-from-logout .auth-flip-scene {
   animation: welcome-expand-in 560ms cubic-bezier(0.22, 1, 0.36, 1) 130ms both;
 }
 @keyframes welcome-expand-in {

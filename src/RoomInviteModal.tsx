@@ -71,9 +71,13 @@ export default function RoomInviteModal({
     import('./lib/firebase/roomInvites')
       .then(({ subscribeOutgoingRoomInvites }) => {
         if (!active) return
-        unsub = subscribeOutgoingRoomInvites(user.uid, (list) => {
-          if (active) setOutgoing(list.filter((inv) => inv.roomId === room.id))
-        })
+        unsub = subscribeOutgoingRoomInvites(
+          user.uid,
+          (list) => {
+            if (active) setOutgoing(list.filter((inv) => inv.roomId === room.id))
+          },
+          'pending',
+        )
       })
       .catch(() => {})
     return () => {
@@ -122,8 +126,8 @@ export default function RoomInviteModal({
         type: 'error',
         text: isExpiredPremium
           ? l(
-              'ตอนนี้ Gold Member คุณหมดอายุ จึงไม่สามารถเชิญคนเกิน 7 คนได้',
-              'Your Gold Member has expired. You cannot invite more than 7 people.',
+              'ตอนนี้ Gold Member คุณหมดอายุ จึงไม่สามารถเชิญคนเกิน 5 คนได้',
+              'Your Gold Member has expired. You cannot invite more than 5 people.',
             )
           : l(
               `ห้องเต็มแล้ว (${cap} คน)`,
@@ -158,13 +162,6 @@ export default function RoomInviteModal({
         })
         return
       }
-      const extraMembers = data.friends
-        .filter((f) => room.memberIds.includes(f.id))
-        .map((f) => ({
-          uid: f.id,
-          email: f.email || '',
-          nickname: f.nickname,
-        }))
       const hostName = data.nickname || user.displayName || user.email || 'Host'
       const isRoomOwner = !room.ownerUid || room.ownerUid === user.uid
       if (isRoomOwner) {
@@ -176,7 +173,6 @@ export default function RoomInviteModal({
           ownerUid: user.uid,
           ownerEmail: user.email || '',
           ownerNickname: hostName,
-          extraMembers,
           scene: room.scene,
         })
       }
@@ -211,12 +207,7 @@ export default function RoomInviteModal({
                 'Content-Type': 'application/json',
                 Authorization: `Bearer ${token}`,
               },
-              body: JSON.stringify({
-                toEmail: clean,
-                roomName: room.name,
-                fromName: hostName,
-                inviteUrl,
-              }),
+              body: JSON.stringify({ inviteId }),
             })
             if (resp.ok) {
               const json = (await resp.json()) as { emailSent?: boolean }
@@ -269,8 +260,8 @@ export default function RoomInviteModal({
             <AlertCircle size={16} aria-hidden="true" />
             <span>
               {l(
-                'ตอนนี้ Gold Member คุณหมดอายุ จึงไม่สามารถเชิญคนเกิน 7 คนได้',
-                'Your Gold Member has expired. You cannot invite more than 7 people.',
+                'ตอนนี้ Gold Member คุณหมดอายุ จึงไม่สามารถเชิญคนเกิน 5 คนได้',
+                'Your Gold Member has expired. You cannot invite more than 5 people.',
               )}
             </span>
           </div>

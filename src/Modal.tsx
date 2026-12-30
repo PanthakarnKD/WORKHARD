@@ -3,6 +3,10 @@ import { createPortal } from 'react-dom'
 import { X } from 'lucide-react'
 import { useLocale } from './locale'
 
+// Global stack so Escape only closes the topmost modal and body scroll locks cleanly
+const modalStack: symbol[] = []
+let savedBodyOverflow: string | null = null
+
 export default function Modal({
   title,
   onClose,
@@ -27,18 +31,32 @@ export default function Modal({
     onCloseRef.current = onClose
   }, [onClose])
   useEffect(() => {
+    const id = Symbol('modal')
+    modalStack.push(id)
+    if (modalStack.length === 1) {
+      savedBodyOverflow = document.body.style.overflow
+      document.body.style.overflow = 'hidden'
+    }
     const previous = document.activeElement as HTMLElement | null
     const dialog = ref.current
     const focusable = () =>
       Array.from(
         dialog?.querySelectorAll<HTMLElement>(
-          'input, textarea, button, [tabindex="0"]',
+          'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"]):not([disabled])',
         ) ?? [],
-      )
-    const inputs = dialog?.querySelector<HTMLElement>('input, textarea')
+      ).filter((el) => el.offsetParent !== null || el === document.activeElement)
+    const inputs = dialog?.querySelector<HTMLElement>(
+      'input:not([disabled]), textarea:not([disabled]), select:not([disabled])',
+    )
     ;(inputs ?? focusable()[0])?.focus({ preventScroll: true })
     const handleKey = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') onCloseRef.current()
+      // Only the topmost modal handles Escape and Tab trapping
+      if (modalStack[modalStack.length - 1] !== id) return
+      if (event.key === 'Escape') {
+        event.stopPropagation()
+        onCloseRef.current()
+        return
+      }
       if (event.key !== 'Tab') return
       const items = focusable()
       if (!items.length) return
@@ -56,6 +74,12 @@ export default function Modal({
     document.addEventListener('keydown', handleKey)
     return () => {
       document.removeEventListener('keydown', handleKey)
+      const idx = modalStack.lastIndexOf(id)
+      if (idx >= 0) modalStack.splice(idx, 1)
+      if (modalStack.length === 0) {
+        document.body.style.overflow = savedBodyOverflow ?? ''
+        savedBodyOverflow = null
+      }
       previous?.focus({ preventScroll: true })
     }
   }, [])
@@ -80,6 +104,7 @@ export default function Modal({
           )}
           {!hideClose && (
             <button
+              type="button"
               className="icon-button"
               onClick={onClose}
               aria-label={t('cancel')}

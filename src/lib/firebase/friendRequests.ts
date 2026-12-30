@@ -1,5 +1,6 @@
 import {
   collection,
+  deleteDoc,
   doc,
   onSnapshot,
   query,
@@ -40,10 +41,12 @@ function parseReq(id: string, raw: Record<string, unknown>): FriendRequest | nul
     id,
     fromUid: raw.fromUid,
     fromEmail: raw.fromEmail,
-    fromNickname: typeof raw.fromNickname === 'string' ? raw.fromNickname : raw.fromEmail,
+    fromNickname:
+      typeof raw.fromNickname === 'string' ? raw.fromNickname : raw.fromEmail,
     toUid: raw.toUid,
     toEmail: raw.toEmail,
-    toNickname: typeof raw.toNickname === 'string' ? raw.toNickname : raw.toEmail,
+    toNickname:
+      typeof raw.toNickname === 'string' ? raw.toNickname : raw.toEmail,
     status,
   }
 }
@@ -60,13 +63,32 @@ export async function sendFriendRequest(input: {
   const toUid = assertSafeId(input.toUid)
   if (fromUid === toUid) throw new Error('SELF_REQUEST')
   const id = `${fromUid}__${toUid}`
-  await setDoc(doc(getWorkhardFirestore(), 'workhard_friend_requests', id), {
+  const ref = doc(getWorkhardFirestore(), 'workhard_friend_requests', id)
+  const cleanFromNick = input.fromNickname.trim().slice(0, 40) || input.fromEmail
+  const cleanToNick = input.toNickname.trim().slice(0, 40) || input.toEmail
+  // Try updateDoc first when re-sending after rejection so createdAt stays untouched (passes affectedKeys() rule!)
+  try {
+    await updateDoc(ref, {
+      status: 'pending',
+      fromNickname: cleanFromNick,
+      toNickname: cleanToNick,
+      updatedAt: serverTimestamp(),
+    })
+    return
+  } catch (err) {
+    const code =
+      typeof err === 'object' && err !== null && 'code' in err
+        ? String((err as { code?: unknown }).code)
+        : ''
+    if (code !== 'not-found') throw err
+  }
+  await setDoc(ref, {
     fromUid,
     fromEmail: input.fromEmail.trim().toLowerCase(),
-    fromNickname: input.fromNickname.trim().slice(0, 40) || input.fromEmail,
+    fromNickname: cleanFromNick,
     toUid,
     toEmail: input.toEmail.trim().toLowerCase(),
-    toNickname: input.toNickname.trim().slice(0, 40) || input.toEmail,
+    toNickname: cleanToNick,
     status: 'pending',
     createdAt: serverTimestamp(),
     updatedAt: serverTimestamp(),
@@ -130,4 +152,19 @@ export async function respondFriendRequest(
       updatedAt: serverTimestamp(),
     },
   )
+}
+
+export async function deleteFriendRequest(requestId: string) {
+  await deleteDoc(
+    doc(getWorkhardFirestore(), 'workhard_friend_requests', requestId),
+  ).catch(() => {})
+}
+
+export async function deleteFriendRequestsBetween(uidA: string, uidB: string) {
+  const a = assertSafeId(uidA)
+  const b = assertSafeId(uidB)
+  await Promise.all([
+    deleteFriendRequest(`${a}__${b}`),
+    deleteFriendRequest(`${b}__${a}`),
+  ])
 }

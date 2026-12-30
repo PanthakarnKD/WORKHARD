@@ -3,15 +3,21 @@ import {
   CalendarDays,
   CalendarClock,
   CheckCircle2,
+  ClipboardCheck,
   Clock3,
-  Eye,
   History,
   MessageSquareText,
   Pencil,
+  Play,
+  RotateCcw,
   UserRound,
 } from 'lucide-react'
 import Modal from './Modal'
-import { sceneId, type ProcessStatus } from './roomScene'
+import {
+  normalizeProcessStatus,
+  sceneId,
+  type NormalizedProcessStatus,
+} from './roomScene'
 import {
   changeProcessDue,
   overdueDays,
@@ -41,25 +47,36 @@ export default function RoomProcessCard({
   const [text, setText] = useState('')
   const [date, setDate] = useState('')
   const [error, setError] = useState('')
-  const savedStatus: ProcessStatus =
-    process.status ?? (process.completed ? 'completed' : 'acknowledged')
-  const [pendingStatus, setPendingStatus] = useState<ProcessStatus | null>(null)
-  const draftStatus: ProcessStatus = pendingStatus ?? savedStatus
+  const savedStatus: NormalizedProcessStatus = normalizeProcessStatus(
+    process.status,
+    process.completed,
+  )
 
-  const statusMeta = {
-    acknowledged: {
-      label: l('รับทราบงาน', 'Acknowledged'),
-      icon: <Eye size={13} aria-hidden="true" />,
+  const statusMeta: Record<
+    NormalizedProcessStatus,
+    { label: string; icon: React.ReactNode }
+  > = {
+    assigned: {
+      label: l('มอบหมายงาน', 'Assigned'),
+      icon: <ClipboardCheck size={13} aria-hidden="true" />,
     },
     in_progress: {
       label: l('กำลังดำเนินการ', 'In progress'),
       icon: <Clock3 size={13} aria-hidden="true" />,
     },
     completed: {
-      label: l('งานสำเร็จ', 'Completed'),
+      label: l('สำเร็จ', 'Completed'),
       icon: <CheckCircle2 size={13} aria-hidden="true" />,
     },
-  } as const
+  }
+
+  const updateStatus = (next: NormalizedProcessStatus) => {
+    onChange({
+      ...process,
+      status: next,
+      completed: next === 'completed',
+    })
+  }
 
   const late = process.completed ? 0 : overdueDays(process.dueDate)
   const postponed = process.deadlineChanges.some((change) =>
@@ -120,41 +137,67 @@ export default function RoomProcessCard({
         title={
           !canToggleCompleted
             ? l(
-                'เปลี่ยนสถานะได้เฉพาะงานที่คุณได้รับมอบหมาย',
+                'เปลี่ยนสถานะได้เฉพาะผู้ที่ได้รับมอบหมายหรือผู้ดูแลห้อง',
                 'Only the assignee or a project manager can update this status',
               )
             : undefined
         }
       >
-        <div className="process-status-controls">
-          <select
-            className={`process-status-select st-${draftStatus}`}
-            aria-label={l('สถานะงาน', 'Task status')}
-            value={draftStatus}
-            disabled={!canToggleCompleted}
-            onChange={(e) => setPendingStatus(e.target.value as ProcessStatus)}
-          >
-            <option value="acknowledged">{l('รับทราบงาน', 'Acknowledged')}</option>
-            <option value="in_progress">{l('กำลังดำเนินการ', 'In progress')}</option>
-            <option value="completed">{l('งานสำเร็จ', 'Completed')}</option>
-          </select>
-          <button
-            type="button"
-            className={`process-status-submit st-${draftStatus}`}
-            disabled={!canToggleCompleted}
-            onClick={() => {
-              const next = draftStatus
-              setPendingStatus(null)
-              onChange({
-                ...process,
-                status: next,
-                completed: next === 'completed',
-              })
-            }}
-          >
-            {l('Submit', 'Submit')}
-          </button>
-        </div>
+        {savedStatus === 'assigned' ? (
+          canToggleCompleted ? (
+            <button
+              type="button"
+              className="process-action-flow-btn is-accept"
+              onClick={() => updateStatus('in_progress')}
+            >
+              <Play size={14} aria-hidden="true" />
+              <span>{l('รับงาน', 'Accept task')}</span>
+            </button>
+          ) : (
+            <div className="process-flow-readonly is-assigned">
+              <ClipboardCheck size={14} aria-hidden="true" />
+              <span>
+                {l('มอบหมายงานแล้ว · รอผู้รับผิดชอบกดรับงาน', 'Assigned · Waiting to accept')}
+              </span>
+            </div>
+          )
+        ) : savedStatus === 'in_progress' ? (
+          canToggleCompleted ? (
+            <div className="process-flow-row">
+              <button
+                type="button"
+                className="process-action-flow-btn is-complete"
+                onClick={() => updateStatus('completed')}
+              >
+                <CheckCircle2 size={15} aria-hidden="true" />
+                <span>{l('เปลี่ยนเป็นสำเร็จ', 'Mark completed')}</span>
+              </button>
+            </div>
+          ) : (
+            <div className="process-flow-readonly is-progress">
+              <Clock3 size={14} aria-hidden="true" />
+              <span>{l('กำลังดำเนินการอยู่', 'Currently in progress')}</span>
+            </div>
+          )
+        ) : (
+          <div className="process-flow-row is-done-row">
+            <span className="process-flow-done-badge">
+              <CheckCircle2 size={14} aria-hidden="true" />
+              {l('งานสำเร็จแล้ว', 'Completed')}
+            </span>
+            {canToggleCompleted && (
+              <button
+                type="button"
+                className="process-reopen-btn"
+                title={l('เปลี่ยนกลับเป็นกำลังดำเนินการ', 'Revert to in progress')}
+                onClick={() => updateStatus('in_progress')}
+              >
+                <RotateCcw size={13} aria-hidden="true" />
+                <span>{l('ทำต่อ', 'Reopen')}</span>
+              </button>
+            )}
+          </div>
+        )}
       </div>
 
       <div className="process-assignee-chip">

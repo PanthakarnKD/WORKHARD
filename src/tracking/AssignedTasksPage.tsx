@@ -3,8 +3,12 @@ import { Link } from 'react-router-dom'
 import {
   ArrowUpRight,
   CalendarDays,
+  CheckCircle2,
+  ClipboardCheck,
   ClipboardList,
+  Clock3,
   DoorOpen,
+  Play,
   Search,
 } from 'lucide-react'
 import { useLocalWorkspace } from '../localWorkspace'
@@ -12,9 +16,13 @@ import { useAuth } from '../authContext'
 import { useTrackingText } from './ui'
 import { assignedRoomProcesses, assignedRoomTasks } from './roomAssignments'
 import { overdueDays } from '../roomProcessDates'
+import {
+  normalizeProcessStatus,
+  type NormalizedProcessStatus,
+} from '../roomScene'
 
 export default function AssignedTasksPage() {
-  const { data, updateRoomScene } = useLocalWorkspace()
+  const { data, updateRoomScene, patchRoomProcess } = useLocalWorkspace()
   const { user } = useAuth()
   const { l } = useTrackingText()
   const [filter, setFilter] = useState<'all' | 'open' | 'completed'>('all')
@@ -27,35 +35,33 @@ export default function AssignedTasksPage() {
   )
   const tasks = assignedRoomTasks(data.rooms, currentUserId)
   const entries = [
-    ...processes.map(({ room, project, process }) => ({
-      key: [room.id, project.id, process.id].join(':'),
-      name: process.name,
-      room,
-      source: project.name,
-      due: process.dueDate,
-      originalDue: process.originalDue,
-      completed: process.completed,
-      setCompleted: (completed: boolean) =>
-        updateRoomScene(room.id, {
-          ...room.scene,
-          projects: room.scene.projects.map((p) =>
-            p.id === project.id
-              ? {
-                ...p,
-                processes: p.processes.map((step) =>
-                  step.id === process.id
-                    ? {
-                        ...step,
-                        completed,
-                        status: completed ? 'completed' : 'acknowledged',
-                      }
-                    : step,
-                ),
-              }
-              : p,
-          ),
-        }),
-    })),
+    ...processes.map(({ room, project, process }) => {
+      const normalizedStatus = normalizeProcessStatus(
+        process.status,
+        process.completed,
+      )
+      const setStatus = (nextStatus: NormalizedProcessStatus) => {
+        // Concurrency-safe Firestore transaction so stale session data never overwrites teammates' steps
+        void patchRoomProcess(room.id, project.id, process.id, (current) => ({
+          ...current,
+          completed: nextStatus === 'completed',
+          status: nextStatus,
+        }))
+      }
+      return {
+        key: [room.id, project.id, process.id].join(':'),
+        name: process.name,
+        room,
+        source: project.name,
+        due: process.dueDate,
+        originalDue: process.originalDue,
+        completed: process.completed,
+        status: normalizedStatus,
+        setStatus,
+        setCompleted: (completed: boolean) =>
+          setStatus(completed ? 'completed' : 'in_progress'),
+      }
+    }),
     ...tasks.map(({ room, task }) => ({
       key: [room.id, task.id].join(':'),
       name: task.title,
@@ -64,6 +70,18 @@ export default function AssignedTasksPage() {
       due: task.dueDate,
       originalDue: task.originalDue,
       completed: task.completed,
+      status: (task.completed
+        ? 'completed'
+        : 'assigned') as NormalizedProcessStatus,
+      setStatus: (nextStatus: NormalizedProcessStatus) =>
+        updateRoomScene(room.id, {
+          ...room.scene,
+          tasks: room.scene.tasks.map((item) =>
+            item.id === task.id
+              ? { ...item, completed: nextStatus === 'completed' }
+              : item,
+          ),
+        }),
       setCompleted: (completed: boolean) =>
         updateRoomScene(room.id, {
           ...room.scene,
@@ -172,7 +190,37 @@ export default function AssignedTasksPage() {
                   />
                 </label>
                 <div className="assigned-row-main">
-                  <strong>{item.name}</strong>
+                  <div className="assigned-row-title-line">
+                    <strong>{item.name}</strong>
+                    <span className={`process-status-current st-${item.status}`}>
+                      {item.status === 'completed' ? (
+                        <>
+                          <CheckCircle2 size={12} aria-hidden="true" />
+                          {l('สำเร็จ', 'Completed')}
+                        </>
+                      ) : item.status === 'in_progress' ? (
+                        <>
+                          <Clock3 size={12} aria-hidden="true" />
+                          {l('กำลังดำเนินการ', 'In progress')}
+                        </>
+                      ) : (
+                        <>
+                          <ClipboardCheck size={12} aria-hidden="true" />
+                          {l('มอบหมายงาน', 'Assigned')}
+                        </>
+                      )}
+                    </span>
+                    {item.status === 'assigned' && (
+                      <button
+                        type="button"
+                        className="assigned-accept-pill"
+                        onClick={() => item.setStatus('in_progress')}
+                      >
+                        <Play size={11} aria-hidden="true" />
+                        {l('รับงาน', 'Accept')}
+                      </button>
+                    )}
+                  </div>
                   <Link to={'/rooms/' + item.room.id}>
                     <DoorOpen size={15} /> {item.room.name}
                     {item.source ? ' · ' + item.source : ''}{' '}
