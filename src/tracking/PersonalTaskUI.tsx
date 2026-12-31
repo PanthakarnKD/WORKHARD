@@ -7,6 +7,7 @@ import {
 } from 'react'
 import {
   AlertCircle,
+  Archive,
   ArrowLeft,
   ArrowRight,
   BookmarkPlus,
@@ -806,6 +807,7 @@ export function PersonalTaskList({
   starredIds = [],
   onToggleStar,
   onSaveAsTemplate,
+  onArchiveTask,
   onEditTask,
   onDeleteTask,
   onChangeProcessStatus,
@@ -817,6 +819,7 @@ export function PersonalTaskList({
   starredIds?: string[]
   onToggleStar?: (taskId: string) => void
   onSaveAsTemplate?: (task: TrackingTask) => void
+  onArchiveTask?: (task: TrackingTask) => Promise<void>
   onEditTask: (task: TrackingTask) => void
   onDeleteTask: (task: TrackingTask) => Promise<void>
   onChangeProcessStatus: (
@@ -1230,6 +1233,33 @@ export function PersonalTaskList({
                       className="ptask-drawer-foot"
                       style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, flexWrap: 'wrap' }}
                     >
+                      {isAllDone && onArchiveTask && (
+                        <button
+                          type="button"
+                          className="primary-action"
+                          style={{
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            gap: 6,
+                            padding: '6px 12px',
+                            fontSize: 13,
+                            background: 'linear-gradient(135deg, #16a34a, #15803d)',
+                            borderColor: '#15803d',
+                          }}
+                          disabled={busyKey === `archive:${task.id}`}
+                          onClick={async () => {
+                            setBusyKey(`archive:${task.id}`)
+                            try {
+                              await onArchiveTask(task)
+                            } finally {
+                              setBusyKey(null)
+                            }
+                          }}
+                        >
+                          <Archive size={14} aria-hidden="true" />
+                          {l('เก็บเข้าประวัติ (+5 Gold)', 'Archive to History (+5 Gold)')}
+                        </button>
+                      )}
                       {onSaveAsTemplate && (
                         <button
                           type="button"

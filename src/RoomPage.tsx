@@ -597,10 +597,26 @@ function RoomInterior({ room }: { room: Room }) {
               .then(({ deleteRoomProject }) =>
                 deleteRoomProject(room.id, projectId),
               )
-              .catch(() => { })
+              .catch(() => {
+                window.dispatchEvent(
+                  new CustomEvent('workhard:toast', {
+                    detail: {
+                      kind: 'error',
+                      message: l(
+                        'ลบโปรเจกต์ไม่สำเร็จ กรุณาลองใหม่อีกครั้ง',
+                        'Failed to delete project. Please try again.',
+                      ),
+                    },
+                  }),
+                )
+              })
           }
         }}
         onPatchProcess={(projectId, next) => {
+          const prevProj = (subProjects ?? scene.projects).find(
+            (proj) => proj.id === projectId,
+          )
+          const prevProc = prevProj?.processes.find((p) => p.id === next.id)
           setSubProjects((prev) =>
             (prev ?? scene.projects).map((proj) =>
               proj.id === projectId
@@ -614,9 +630,117 @@ function RoomInterior({ room }: { room: Room }) {
             ),
           )
           void patchRoomProcess(room.id, projectId, next.id, () => next)
+          if (user?.uid && configured && sharedMeta && prevProc) {
+            const statusChanged =
+              prevProc.status !== next.status ||
+              prevProc.completed !== next.completed
+            const commentAdded =
+              (next.updates?.length ?? 0) > (prevProc.updates?.length ?? 0)
+            if (statusChanged || commentAdded) {
+              const recipientUids = new Set<string>()
+              if (sharedMeta.ownerUid && sharedMeta.ownerUid !== user.uid) {
+                recipientUids.add(sharedMeta.ownerUid)
+              }
+              if (
+                next.assigneeId &&
+                next.assigneeId !== 'owner' &&
+                next.assigneeId !== user.uid &&
+                sharedMeta.memberUids.includes(next.assigneeId)
+              ) {
+                recipientUids.add(next.assigneeId)
+              }
+              const actorName =
+                data.nickname || user.displayName || user.email || 'Member'
+              const latestComment = commentAdded
+                ? next.updates[next.updates.length - 1]?.text ?? ''
+                : ''
+              const title = commentAdded
+                ? l(
+                    `คอมเมนต์ใหม่ใน "${next.name}"`,
+                    `New comment on "${next.name}"`,
+                  )
+                : next.completed
+                  ? l(
+                      `ขั้นตอน "${next.name}" เสร็จแล้ว`,
+                      `Step "${next.name}" completed`,
+                    )
+                  : l(
+                      `อัปเดตสถานะ "${next.name}"`,
+                      `Updated status on "${next.name}"`,
+                    )
+              const body = commentAdded
+                ? latestComment.slice(0, 200)
+                : `${room.name} · ${prevProj?.name ?? ''}`
+              if (recipientUids.size > 0) {
+                import('./lib/firebase/notifications')
+                  .then(({ sendTaskNotification }) =>
+                    Promise.all(
+                      Array.from(recipientUids).map((toUid) =>
+                        sendTaskNotification({
+                          toUid,
+                          fromUid: user.uid,
+                          fromName: actorName,
+                          roomId: room.id,
+                          roomName: room.name,
+                          title,
+                          body,
+                        }),
+                      ),
+                    ),
+                  )
+                  .catch(() => {})
+              }
+            }
+          }
         }}
-        onChange={(projects) => {
+        onChange={(projects, changedProject) => {
+          const isNewProject =
+            Boolean(changedProject) &&
+            !scene.projects.some((p) => p.id === changedProject?.id)
           setSubProjects(projects)
+          if (isNewProject && changedProject && user?.uid && configured) {
+            // Update local cache without duplicating Firestore write, then enforce quota via server Worker API
+            updateRoomScene(room.id, { ...scene, projects }, { skipProjectWrite: true })
+            import('./lib/serverApi')
+              .then(({ createRoomProjectViaServer }) =>
+                createRoomProjectViaServer(
+                  room.id,
+                  JSON.parse(JSON.stringify(changedProject)) as Record<
+                    string,
+                    unknown
+                  >,
+                ),
+              )
+              .then((res) => {
+                if (res.ok) return
+                if (res.networkUnavailable) {
+                  return import('./lib/firebase/sharedRooms').then(
+                    ({ saveRoomProject }) =>
+                      saveRoomProject(room.id, changedProject),
+                  )
+                }
+                setSubProjects(scene.projects)
+                window.dispatchEvent(
+                  new CustomEvent('workhard:toast', {
+                    detail: {
+                      kind: 'error',
+                      message:
+                        res.code === 'QUOTA_EXCEEDED'
+                          ? l(
+                              'สร้างโปรเจกต์ครบโควต้าห้องแล้ว',
+                              'Room project quota reached.',
+                            )
+                          : l(
+                              'ไม่สามารถสร้างโปรเจกต์ได้ กรุณาลองใหม่',
+                              'Could not create project. Please try again.',
+                            ),
+                    },
+                  }),
+                )
+              })
+              .catch(() => {})
+            return
+          }
           // Single write path via updateRoomScene (eliminates duplicate saveRoomProject + N-member room fan-out!)
           commit({ ...scene, projects })
         }}

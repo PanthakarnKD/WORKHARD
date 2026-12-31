@@ -1867,20 +1867,53 @@ function LocalWorkspaceSession({
         rooms: [...data.rooms, newRoom],
       })
       if (uid && configured) {
-        import('./lib/firebase/sharedRooms')
-          .then(({ publishSharedRoom }) =>
-            publishSharedRoom({
-              id: newRoom.id,
+        import('./lib/serverApi')
+          .then(({ createRoomViaServer }) =>
+            createRoomViaServer({
+              roomId: newRoom.id,
               name: newRoom.name,
               description: newRoom.description,
               tier: newRoom.tier,
-              ownerUid: uid,
-              ownerEmail: email || '',
-              ownerNickname: data.nickname || displayName || email || 'Host',
-              scene: newRoom.scene,
+              nickname: data.nickname || displayName || email || 'Host',
+              scene: newRoom.scene as unknown as Record<string, unknown>,
             }),
           )
-          .catch(() => {})
+          .then((res) => {
+            if (res.ok) return
+            if (res.networkUnavailable) {
+              return import('./lib/firebase/sharedRooms').then(
+                ({ publishSharedRoom }) =>
+                  publishSharedRoom({
+                    id: newRoom.id,
+                    name: newRoom.name,
+                    description: newRoom.description,
+                    tier: newRoom.tier,
+                    ownerUid: uid,
+                    ownerEmail: email || '',
+                    ownerNickname: data.nickname || displayName || email || 'Host',
+                    scene: newRoom.scene,
+                  }),
+              )
+            }
+            window.dispatchEvent(
+              new CustomEvent('workhard:toast', {
+                detail: {
+                  kind: 'error',
+                  message: 'ไม่สามารถสร้างห้องได้ (โควต้าห้องเต็มหรือสิทธิ์ไม่เพียงพอ)',
+                },
+              }),
+            )
+          })
+          .catch(() => {
+            window.dispatchEvent(
+              new CustomEvent('workhard:toast', {
+                detail: {
+                  kind: 'error',
+                  message: 'ซิงค์การสร้างห้องไม่สำเร็จ กรุณาลองใหม่อีกครั้ง',
+                },
+              }),
+            )
+          })
         import('./lib/firebase/auditLogs')
           .then(({ logAuditEvent }) =>
             logAuditEvent({
@@ -2101,9 +2134,34 @@ function LocalWorkspaceSession({
         ),
       })
       if (uid && configured) {
-        import('./lib/firebase/sharedRooms')
-          .then(({ upgradeSharedRoomTier }) => upgradeSharedRoomTier(roomId))
-          .catch(() => {})
+        import('./lib/serverApi')
+          .then(({ upgradeRoomViaServer }) => upgradeRoomViaServer(roomId))
+          .then((res) => {
+            if (res.ok) return
+            if (res.networkUnavailable) {
+              return import('./lib/firebase/sharedRooms').then(
+                ({ upgradeSharedRoomTier }) => upgradeSharedRoomTier(roomId),
+              )
+            }
+            window.dispatchEvent(
+              new CustomEvent('workhard:toast', {
+                detail: {
+                  kind: 'error',
+                  message: 'ไม่สามารถอัปเกรดห้องเป็น Premium Office ได้',
+                },
+              }),
+            )
+          })
+          .catch(() => {
+            window.dispatchEvent(
+              new CustomEvent('workhard:toast', {
+                detail: {
+                  kind: 'error',
+                  message: 'ซิงค์การอัปเกรดห้องไม่สำเร็จ กรุณาลองใหม่',
+                },
+              }),
+            )
+          })
       }
       return { ok: true }
     },
@@ -2156,7 +2214,16 @@ function LocalWorkspaceSession({
           .then(({ updateSharedRoomInfo }) =>
             updateSharedRoomInfo(roomId, cleanName, cleanDesc),
           )
-          .catch(() => {})
+          .catch(() => {
+            window.dispatchEvent(
+              new CustomEvent('workhard:toast', {
+                detail: {
+                  kind: 'error',
+                  message: 'บันทึกข้อมูลห้องไม่สำเร็จ กรุณาลองใหม่อีกครั้ง',
+                },
+              }),
+            )
+          })
       }
     },
     updateRoomScene: (roomId, scene, opts) => {
@@ -2209,7 +2276,16 @@ function LocalWorkspaceSession({
                 changedProjects.map((proj) => saveRoomProject(roomId, proj)),
               ),
             )
-            .catch(() => {})
+            .catch(() => {
+              window.dispatchEvent(
+                new CustomEvent('workhard:toast', {
+                  detail: {
+                    kind: 'error',
+                    message: 'บันทึกการเปลี่ยนแปลงโปรเจกต์ไม่สำเร็จ กรุณาลองใหม่',
+                  },
+                }),
+              )
+            })
         }
         if (nonProjectChanged) {
           const existingTimer = sharedSceneTimers.current.get(roomId)

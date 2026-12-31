@@ -18,7 +18,7 @@ import { getWorkhardFirestore } from './firestore'
 
 let persistenceReady = false
 
-function getWorkhardAuth(locale?: string) {
+export function getWorkhardAuth(locale?: string) {
   const app = getWorkhardFirestore().app
   const auth = getAuth(app)
   if (!persistenceReady) {

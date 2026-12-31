@@ -5,19 +5,22 @@ import {
   Bell,
   Clock,
   MailOpen,
+  MessageSquare,
   UserPlus,
 } from 'lucide-react'
 import { useAuth } from './authContext'
 import { useLocalWorkspace } from './localWorkspace'
 import { useLocale } from './locale'
 import { localDate } from './roomProcessDates'
+import type { TaskNotification } from './lib/firebase/notifications'
 
 type AlertItem = {
   id: string
-  kind: 'friend' | 'invite' | 'overdue' | 'dueToday'
+  kind: 'friend' | 'invite' | 'overdue' | 'dueToday' | 'taskUpdate'
   title: string
   subtitle: string
   to: string
+  notifDocId?: string
 }
 
 export default function NotificationBell({
@@ -25,7 +28,7 @@ export default function NotificationBell({
 }: {
   onOpenFriends: () => void
 }) {
-  const { user } = useAuth()
+  const { user, configured } = useAuth()
   const {
     data,
     incomingRoomInvites: roomInvites,
@@ -36,7 +39,28 @@ export default function NotificationBell({
   const navigate = useNavigate()
   const [open, setOpen] = useState(false)
   const [today, setToday] = useState(localDate)
+  const [taskNotifs, setTaskNotifs] = useState<TaskNotification[]>([])
   const wrapRef = useRef<HTMLDivElement | null>(null)
+
+  useEffect(() => {
+    if (!user?.uid || !configured) {
+      return
+    }
+    let active = true
+    let unsub: (() => void) | null = null
+    import('./lib/firebase/notifications')
+      .then(({ subscribeMyNotifications }) => {
+        if (!active) return
+        unsub = subscribeMyNotifications(user.uid, (list) => {
+          if (active) setTaskNotifs(list.filter((n) => !n.read))
+        })
+      })
+      .catch(() => {})
+    return () => {
+      active = false
+      unsub?.()
+    }
+  }, [user?.uid, configured])
 
   useEffect(() => {
     const timer = window.setInterval(() => setToday(localDate()), 60_000)
@@ -66,6 +90,17 @@ export default function NotificationBell({
 
   const items = useMemo<AlertItem[]>(() => {
     const list: AlertItem[] = []
+    const visibleTaskNotifs = user?.uid && configured ? taskNotifs : []
+    for (const n of visibleTaskNotifs) {
+      list.push({
+        id: `tn:${n.id}`,
+        kind: 'taskUpdate',
+        title: n.title,
+        subtitle: `${n.fromName} · ${n.body || n.roomName}`,
+        to: n.roomId ? `/rooms/${n.roomId}` : '/rooms',
+        notifDocId: n.id,
+      })
+    }
     for (const req of friendReqs) {
       list.push({
         id: `fr:${req.id}`,
@@ -130,7 +165,7 @@ export default function NotificationBell({
       }
     }
     return list
-  }, [friendReqs, roomInvites, data.rooms, myEmail, today, locale, user?.uid])
+  }, [taskNotifs, configured, friendReqs, roomInvites, data.rooms, myEmail, today, locale, user?.uid])
 
   return (
     <div className="topbar-notif-wrap" ref={wrapRef}>
@@ -173,12 +208,23 @@ export default function NotificationBell({
                     className={`notif-item is-${item.kind}`}
                     onClick={() => {
                       setOpen(false)
+                      if (item.notifDocId) {
+                        const nid = item.notifDocId
+                        setTaskNotifs((prev) => prev.filter((n) => n.id !== nid))
+                        import('./lib/firebase/notifications')
+                          .then(({ markNotificationRead }) =>
+                            markNotificationRead(nid),
+                          )
+                          .catch(() => {})
+                      }
                       if (item.to === '__friends__') onOpenFriends()
                       else navigate(item.to)
                     }}
                   >
                     <span className="notif-item-icon" aria-hidden="true">
-                      {item.kind === 'friend' ? (
+                      {item.kind === 'taskUpdate' ? (
+                        <MessageSquare size={14} />
+                      ) : item.kind === 'friend' ? (
                         <UserPlus size={14} />
                       ) : item.kind === 'invite' ? (
                         <MailOpen size={14} />

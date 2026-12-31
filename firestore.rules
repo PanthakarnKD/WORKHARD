@@ -26,12 +26,9 @@ service cloud.firestore {
     }
 
     function isNotBlocked() {
+      // Reads Firebase Auth Custom Claim set by /api/admin-block directly from the JWT token (0 extra Firestore reads!)
       return isSignedIn()
-        && request.auth.token.get('blocked', false) != true
-        && (
-          !exists(/databases/$(database)/documents/workhard_users/$(request.auth.uid))
-          || get(/databases/$(database)/documents/workhard_users/$(request.auth.uid)).data.get('blocked', false) != true
-        );
+        && request.auth.token.get('blocked', false) != true;
     }
 
     function isVerifiedActive() {
@@ -682,6 +679,7 @@ service cloud.firestore {
             || request.resource.data.processes.size() <= (isGoldUser() ? 30 : 5)
             || ('processes' in resource.data && request.resource.data.processes.size() <= resource.data.processes.size())
             || request.resource.data.state == 'CANCELLED'
+            || request.resource.data.state == 'ARCHIVED'
           );
         allow delete: if isAdmin() || (isOwner(workspaceId) && isNotBlocked());
 
@@ -698,11 +696,31 @@ service cloud.firestore {
       }
     }
 
-    // Verified PromptPay payment receipts (written exclusively by server Admin SDK)
+    // Verified PromptPay payment receipts (written exclusively by server Admin SDK; users can list ONLY their own receipts)
     match /workhard_payments/{paymentId} {
-      allow get: if isAdmin() || (isNotBlocked() && resource.data.uid == request.auth.uid);
-      allow list: if isAdmin();
+      allow get, list: if isAdmin() || (isNotBlocked() && resource.data.uid == request.auth.uid);
       allow write: if false;
+    }
+
+    // Real-time task update & comment notifications (strictly scoped to fellow room members)
+    match /workhard_notifications/{notifId} {
+      allow get, list: if isAdmin() || (isNotBlocked() && resource.data.toUid == request.auth.uid);
+      allow create: if isVerifiedActive()
+        && request.resource.data.fromUid == request.auth.uid
+        && request.resource.data.toUid is string
+        && request.resource.data.toUid != request.auth.uid
+        && request.resource.data.roomId is string
+        && exists(/databases/$(database)/documents/workhard_rooms/$(request.resource.data.roomId))
+        && request.auth.uid in get(/databases/$(database)/documents/workhard_rooms/$(request.resource.data.roomId)).data.memberUids
+        && request.resource.data.toUid in get(/databases/$(database)/documents/workhard_rooms/$(request.resource.data.roomId)).data.memberUids
+        && validStr(request.resource.data.title, 120)
+        && validStr(request.resource.data.body, 300)
+        && request.resource.data.read == false
+        && request.resource.data.createdAt == request.time;
+      allow update: if isNotBlocked()
+        && resource.data.toUid == request.auth.uid
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['read']);
+      allow delete: if isAdmin() || (isNotBlocked() && resource.data.toUid == request.auth.uid);
     }
 
     // Payment support tickets (created exclusively by server API with verified Stripe diagnostics; Admin-only read/manage)

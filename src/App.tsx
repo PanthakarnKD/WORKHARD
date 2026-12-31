@@ -440,6 +440,16 @@ export default function App() {
   const [calendarPath, setCalendarPath] = useState<string | null>(null)
   const [goldStoreOpen, setGoldStoreOpen] = useState(false)
   const [signOutConfirmOpen, setSignOutConfirmOpen] = useState(false)
+  const [verifyResendCooldown, setVerifyResendCooldown] = useState(0)
+  const [verifyBusy, setVerifyBusy] = useState(false)
+  useEffect(() => {
+    if (verifyResendCooldown <= 0) return
+    const timer = window.setTimeout(
+      () => setVerifyResendCooldown((v) => Math.max(0, v - 1)),
+      1000,
+    )
+    return () => window.clearTimeout(timer)
+  }, [verifyResendCooldown])
   const [signingOut, setSigningOut] = useState(false)
   const [appExiting, setAppExiting] = useState(false)
   const [iosInstallOpen, setIosInstallOpen] = useState(false)
@@ -1113,6 +1123,108 @@ export default function App() {
               )}
             </div>
           </header>
+          {user && !user.emailVerified && (
+            <div
+              role="status"
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                gap: 10,
+                flexWrap: 'wrap',
+                padding: '10px 18px',
+                background: 'linear-gradient(90deg, #fffbeb, #fef3c7)',
+                borderBottom: '1px solid #fcd34d',
+                color: '#92400e',
+                fontSize: 13,
+              }}
+            >
+              <span>
+                <strong>
+                  {locale === 'th'
+                    ? 'กรุณายืนยันอีเมลของคุณ'
+                    : 'Please verify your email address'}
+                </strong>{' '}
+                —{' '}
+                {locale === 'th'
+                  ? 'ยืนยันอีเมลเพื่อปลดล็อกการสร้างห้อง เชิญเพื่อน และฟีเจอร์ครบทุกระบบ'
+                  : 'Verify your email to unlock rooms, invitations, and all features.'}
+              </span>
+              <div style={{ display: 'inline-flex', gap: 8, flexWrap: 'wrap' }}>
+                <button
+                  type="button"
+                  className="secondary-button"
+                  disabled={verifyBusy || verifyResendCooldown > 0}
+                  style={{ padding: '5px 11px', fontSize: 12 }}
+                  onClick={async () => {
+                    setVerifyBusy(true)
+                    try {
+                      const [{ sendEmailVerification }, { getWorkhardAuth }] =
+                        await Promise.all([
+                          import('firebase/auth'),
+                          import('./lib/firebase/auth'),
+                        ])
+                      const current = getWorkhardAuth().currentUser
+                      if (!current) throw new Error('No active Firebase user')
+                      await sendEmailVerification(current)
+                      setVerifyResendCooldown(60)
+                      window.dispatchEvent(
+                        new CustomEvent('workhard:toast', {
+                          detail: {
+                            kind: 'success',
+                            message:
+                              locale === 'th'
+                                ? 'ส่งลิงก์ยืนยันอีเมลแล้ว กรุณาตรวจกล่องจดหมายของคุณ'
+                                : 'Verification link sent. Please check your inbox.',
+                          },
+                        }),
+                      )
+                    } catch {
+                      window.dispatchEvent(
+                        new CustomEvent('workhard:toast', {
+                          detail: {
+                            kind: 'error',
+                            message:
+                              locale === 'th'
+                                ? 'ส่งลิงก์ยืนยันไม่สำเร็จ กรุณารอสักครู่แล้วลองใหม่'
+                                : 'Could not send verification email. Try again shortly.',
+                          },
+                        }),
+                      )
+                    } finally {
+                      setVerifyBusy(false)
+                    }
+                  }}
+                >
+                  {verifyResendCooldown > 0
+                    ? locale === 'th'
+                      ? `ส่งใหม่ใน ${verifyResendCooldown} วิ`
+                      : `Resend in ${verifyResendCooldown}s`
+                    : locale === 'th'
+                      ? 'ส่งลิงก์ยืนยันอีกครั้ง'
+                      : 'Resend verification link'}
+                </button>
+                <button
+                  type="button"
+                  className="primary-action"
+                  style={{ padding: '5px 11px', fontSize: 12 }}
+                  onClick={async () => {
+                    try {
+                      const { getWorkhardAuth } = await import(
+                        './lib/firebase/auth'
+                      )
+                      await getWorkhardAuth().currentUser?.reload()
+                      window.location.reload()
+                    } catch {
+                      // ignore
+                    }
+                  }}
+                >
+                  {locale === 'th' ? 'ฉันยืนยันแล้ว' : "I've verified"}
+                </button>
+              </div>
+            </div>
+          )}
           <div
             key={location.pathname}
             className={`route-motion ${swipeDir ? `swipe-${swipeDir}` : ''}`}

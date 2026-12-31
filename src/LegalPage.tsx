@@ -1,6 +1,7 @@
 import { Link } from 'react-router-dom'
 import { ArrowLeft, ShieldCheck, FileText } from 'lucide-react'
 import { useLocale } from './locale'
+import { LEGAL_OPERATOR, TERMS_VERSION } from './lib/legalConfig'
 
 export default function LegalPage({ kind }: { kind: 'privacy' | 'terms' }) {
   const { locale } = useLocale()
@@ -39,8 +40,8 @@ export default function LegalPage({ kind }: { kind: 'privacy' | 'terms' }) {
               </h1>
               <p className="legal-updated">
                 {l(
-                  'มีผลบังคับใช้และอัปเดตล่าสุด: 25 ธันวาคม 2569',
-                  'Effective & Last Updated: December 25, 2026',
+                  `มีผลบังคับใช้และอัปเดตล่าสุด: 31 ธันวาคม 2569 (เวอร์ชัน ${TERMS_VERSION})`,
+                  `Effective & Last Updated: December 31, 2026 (Version ${TERMS_VERSION})`,
                 )}
               </p>
             </div>
@@ -102,8 +103,8 @@ export default function LegalPage({ kind }: { kind: 'privacy' | 'terms' }) {
                 </h2>
                 <p>
                   {l(
-                    'เราไม่มีนโยบายขาย ให้เช่า หรือแลกเปลี่ยนข้อมูลส่วนบุคคลของคุณให้แก่บุคคลภายนอกหรือเครือข่ายโฆษณา ข้อมูลของคุณจะถูกประมวลผลผ่านผู้ให้บริการคลาวด์มาตรฐานสากล ได้แก่ Google Cloud / Firebase (ระบบยืนยันตัวตนและฐานข้อมูล Firestore), Cloudflare Workers (ระบบโฮสติ้งเว็บแอปและ API), Stripe Thailand (ระบบรับชำระเงิน PromptPay) และ Resend (ระบบส่งอีเมลคำเชิญ) รวมถึงแสดงข้อมูลโปรไฟล์พื้นฐาน (ชื่อเล่น, ตำแหน่ง, อวตาร, สถานะงาน, วันลา) ให้แก่เพื่อนหรือสมาชิกในห้อง Office เดียวกันที่คุณตอบรับเข้าร่วมเท่านั้น นอกจากนี้เราอาจเปิดเผยข้อมูลเท่าที่จำเป็นหากมีหมายศาลหรือคำสั่งตามกฎหมายที่มีผลบังคับใช้',
-                    'We NEVER sell, rent, or trade your personal data to third parties or advertising networks. Data is processed strictly through trusted infrastructure providers: Google Cloud / Firebase (Authentication and Cloud Firestore), Cloudflare Workers (web hosting & edge API), Stripe Thailand (PromptPay billing), and Resend (invitation emails). Basic profile information (nickname, position, avatar, daily status, leave dates) is visible only to accepted friends and fellow members of Offices you join. We may also disclose data only when strictly required by valid law, court order, or governmental authority.',
+                    'เราไม่มีนโยบายขาย ให้เช่า หรือแลกเปลี่ยนข้อมูลส่วนบุคคลของคุณให้แก่บุคคลภายนอกหรือเครือข่ายโฆษณา ข้อมูลของคุณจะถูกประมวลผลผ่านผู้ให้บริการโครงสร้างพื้นฐานมาตรฐานสากล (Sub-processors) ได้แก่ Google Cloud / Firebase (ระบบยืนยันตัวตนและฐานข้อมูล Firestore), Cloudflare Workers (ระบบโฮสติ้งเว็บแอปและ API), Stripe Thailand (ระบบรับชำระเงิน PromptPay), Resend (ระบบส่งอีเมลคำเชิญ) และ Sentry (ระบบตรวจจับข้อผิดพลาดของแอปพลิเคชันเพื่อแก้ไขบัค) รวมถึงแสดงข้อมูลโปรไฟล์พื้นฐาน (ชื่อเล่น, ตำแหน่ง, อวตาร, สถานะงาน, วันลา) ให้แก่เพื่อนหรือสมาชิกในห้อง Office เดียวกันที่คุณตอบรับเข้าร่วมเท่านั้น นอกจากนี้เราอาจเปิดเผยข้อมูลเท่าที่จำเป็นหากมีหมายศาลหรือคำสั่งตามกฎหมายที่มีผลบังคับใช้',
+                    'We NEVER sell, rent, or trade your personal data to third parties or advertising networks. Data is processed strictly through trusted infrastructure sub-processors: Google Cloud / Firebase (Authentication & Cloud Firestore), Cloudflare Workers (web hosting & edge API), Stripe Thailand (PromptPay billing), Resend (invitation emails), and Sentry (application crash & error diagnostics). Basic profile information (nickname, position, avatar, daily status, leave dates) is visible only to accepted friends and fellow members of Offices you join. We may also disclose data only when strictly required by valid law, court order, or governmental authority.',
                   )}
                 </p>
               </section>
@@ -111,14 +112,14 @@ export default function LegalPage({ kind }: { kind: 'privacy' | 'terms' }) {
               <section>
                 <h2>
                   {l(
-                    '5. การโอนข้อมูลข้ามพรมแดน',
-                    '5. International Data Transfers',
+                    '5. การโอนข้อมูลข้ามพรมแดน (PDPA มาตรา 28–29)',
+                    '5. International Data Transfers (PDPA Sections 28–29)',
                   )}
                 </h2>
                 <p>
                   {l(
-                    'เนื่องจากระบบใช้โครงสร้างพื้นฐานคลาวด์ของ Google Cloud และ Cloudflare ข้อมูลของคุณอาจถูกจัดเก็บหรือประมวลผลบนเซิร์ฟเวอร์ในต่างประเทศซึ่งมีมาตรฐานการเข้ารหัสข้อมูลระหว่างส่ง (HTTPS/TLS) และการเข้ารหัสขณะจัดเก็บ (Encryption at Rest) ตามมาตรฐานความปลอดภัยระดับสากล',
-                    'Because the Service runs on Google Cloud and Cloudflare infrastructure, your data may be stored or processed on servers outside your country, protected by industry-standard encryption in transit (HTTPS/TLS) and encryption at rest.',
+                    'เนื่องจากระบบใช้โครงสร้างพื้นฐานคลาวด์ของ Google Cloud, Cloudflare, Stripe, Resend และ Sentry ข้อมูลส่วนบุคคลของคุณอาจถูกส่ง โอน หรือจัดเก็บบนเซิร์ฟเวอร์ในต่างประเทศ (อาทิ สหรัฐอเมริกา สิงคโปร์ และสหภาพยุโรป) ซึ่งประเทศปลายทางบางแห่งอาจมีมาตรฐานการคุ้มครองข้อมูลส่วนบุคคลที่แตกต่างจากประเทศไทย ทั้งนี้ เราเลือกใช้เฉพาะผู้ให้บริการที่มีมาตรการรักษาความปลอดภัยและการเข้ารหัสข้อมูลทั้งระหว่างส่ง (HTTPS/TLS) และขณะจัดเก็บ (Encryption at Rest) ตามมาตรฐานสากล รวมถึงข้อสัญญามาตรฐานการประมวลผลข้อมูล (DPA / Standard Contractual Clauses)',
+                    'Because the Service relies on Google Cloud, Cloudflare, Stripe, Resend, and Sentry, your personal data may be transferred to or stored on servers outside Thailand (including the United States, Singapore, and the European Union), some of which may have different data protection standards. We transfer data only to providers maintaining industry-standard encryption in transit (HTTPS/TLS), encryption at rest, and appropriate contractual safeguards (DPA / Standard Contractual Clauses).',
                   )}
                 </p>
               </section>
@@ -126,14 +127,14 @@ export default function LegalPage({ kind }: { kind: 'privacy' | 'terms' }) {
               <section>
                 <h2>
                   {l(
-                    '6. ระยะเวลาการจัดเก็บและการลบข้อมูลอัตโนมัติ',
-                    '6. Data Retention and Automatic Cleanup',
+                    '6. ระยะเวลาการจัดเก็บ การลบข้อมูลอัตโนมัติ และการแจ้งเหตุละเมิดข้อมูล',
+                    '6. Data Retention, Automatic Cleanup, and Breach Notification',
                   )}
                 </h2>
                 <p>
                   {l(
-                    'เราจะจัดเก็บข้อมูลของคุณตลอดระยะเวลาที่บัญชียังเปิดใช้งานอยู่ โดยมีกลไกทำความสะอาดข้อมูลอัตโนมัติ ได้แก่ (ก) โปรเจกต์ที่ถูกลบจะถูกเก็บไว้ในถังขยะชั่วคราว 7 วันก่อนถูกลบถาวร (ข) ห้องทำงานที่มีสมาชิกเพียงคนเดียวและไม่มีความเคลื่อนไหวเกิน 30 วันอาจได้รับการแจ้งเตือนและถูกลบอัตโนมัติหลังครบกำหนด (ค) บันทึกความปลอดภัย (Audit Logs) อาจถูกเก็บรักษาไว้ตามระยะเวลาที่จำเป็นเพื่อการตรวจสอบความปลอดภัยและปฏิบัติตามกฎหมาย เมื่อคุณร้องขอลบบัญชี ข้อมูลส่วนบุคคลของคุณจะถูกลบหรือทำให้ไม่สามารถระบุตัวตนได้ภายในระยะเวลาอันสมควร',
-                    'We retain your personal data while your account remains active, subject to automated lifecycle policies: (a) soft-deleted projects are kept in Trash for 7 days before permanent erasure; (b) inactive solo rooms without activity for 30+ days may be flagged and purged automatically; (c) security audit logs may be retained as needed for fraud prevention and legal compliance. Upon verified account deletion, your personal data is permanently removed or anonymized within a reasonable period.',
+                    'เราจะจัดเก็บข้อมูลของคุณตลอดระยะเวลาที่บัญชียังเปิดใช้งานอยู่ โดยมีกลไกทำความสะอาดข้อมูลอัตโนมัติ ได้แก่ (ก) โปรเจกต์และห้องที่ถูกลบจะถูกเก็บไว้ในถังขยะชั่วคราว 7 วันก่อนถูกลบถาวร (ข) ห้องทำงานที่มีสมาชิกเพียงคนเดียวและไม่มีความเคลื่อนไหวเกิน 30 วันอาจได้รับการแจ้งเตือน (ค) ข้อมูลการชำระเงิน (workhard_payments) และบันทึกความปลอดภัย (Audit Logs) อาจถูกเก็บรักษาไว้ไม่เกิน 5 ปีตามหน้าที่ทางกฎหมายบัญชี ภาษีอากร และ พ.ร.บ. คอมพิวเตอร์ แม้ภายหลังคุณจะขอลบบัญชีแล้วก็ตาม เมื่อคุณขอลบบัญชีผ่านเมนูโปรไฟล์ ข้อมูลบัญชีและงานส่วนบุคคลจะถูกลบถาวรทันที หากเกิดเหตุละเมิดข้อมูลส่วนบุคคลที่มีความเสี่ยงกระทบสิทธิเสรีภาพของคุณ เราจะดำเนินการแจ้งต่อสำนักงานคณะกรรมการคุ้มครองข้อมูลส่วนบุคคล (สคส.) ภายใน 72 ชั่วโมงนับแต่ทราบเหตุ และแจ้งให้คุณทราบพร้อมแนวทางเยียวยาตาม PDPA มาตรา 37 (4)',
+                    'We retain your personal data while your account remains active: (a) deleted projects and rooms remain in 7-day Trash before permanent erasure; (b) solo rooms inactive for 30+ days may receive inactivity notices; (c) payment confirmation records (workhard_payments) and security audit logs may be retained for up to 5 years as required by Thai accounting, tax, and computer crime laws even after account deletion. In the event of a personal data breach posing a risk to your rights and freedoms, we will notify the PDPC within 72 hours of becoming aware and notify affected users in accordance with PDPA Section 37(4).',
                   )}
                 </p>
               </section>
@@ -186,14 +187,14 @@ export default function LegalPage({ kind }: { kind: 'privacy' | 'terms' }) {
               <section>
                 <h2>
                   {l(
-                    '10. ความเป็นส่วนตัวของผู้เยาว์',
-                    '10. Children’s Privacy',
+                    '10. ความเป็นส่วนตัวของผู้เยาว์ (ตามกฎหมายไทย)',
+                    '10. Minors’ Privacy (Thailand Law)',
                   )}
                 </h2>
                 <p>
                   {l(
-                    'WORKHARD ออกแบบมาเพื่อการทำงานและบริหารทีม ไม่ได้มุ่งเป้าสำหรับเด็กอายุต่ำกว่า 13 ปี (หรือผู้เยาว์ที่ยังไม่ได้รับความยินยอมจากผู้ใช้อำนาจปกครองตามที่กฎหมายกำหนด) หากเราทราบว่ามีการเก็บข้อมูลของผู้เยาว์โดยไม่ได้รับความยินยอมอย่างถูกต้อง เราจะดำเนินการลบข้อมูลดังกล่าวโดยเร็วที่สุด',
-                    'WORKHARD is intended for workplace and productivity use and is not directed to children under 13 (or the minimum legal age of digital consent in your jurisdiction without parental authorization). If we learn that data of a minor was collected without proper consent, we will delete it promptly.',
+                    'WORKHARD ออกแบบมาเพื่อการทำงานและบริหารทีม ภายใต้ประมวลกฎหมายแพ่งและพาณิชย์ (มาตรา 19, 21) และ พ.ร.บ. คุ้มครองข้อมูลส่วนบุคคล พ.ศ. 2562 (มาตรา 20) ผู้ที่มีอายุต่ำกว่า 10 ปีจะต้องได้รับความยินยอมจากผู้ใช้อำนาจปกครองในทุกกรณี และผู้เยาว์ที่มีอายุต่ำกว่า 20 ปี (ที่ยังไม่บรรลุนิติภาวะด้วยการสมรส) จะต้องได้รับความยินยอมจากผู้ใช้อำนาจปกครองก่อนการทำธุรกรรมที่มีค่าใช้จ่าย เช่น การซื้อ Gold หรือ Gold Member หากเราทราบว่ามีการเก็บข้อมูลของผู้เยาว์โดยไม่ได้รับความยินยอมอย่างถูกต้อง เราจะดำเนินการลบข้อมูลดังกล่าวโดยเร็วที่สุด',
+                    'WORKHARD is intended for workplace productivity. Under Thailand’s Civil and Commercial Code (Sections 19, 21) and PDPA (Section 20), children under 10 years old require parental consent for all consent-based processing, and minors under 20 years old (unless legally emancipated by marriage) must obtain parental/guardian consent before making paid purchases (such as Gold or Gold Member). If we learn data of a minor was collected without lawful consent, we will delete it promptly.',
                   )}
                 </p>
               </section>
@@ -201,14 +202,14 @@ export default function LegalPage({ kind }: { kind: 'privacy' | 'terms' }) {
               <section>
                 <h2>
                   {l(
-                    '11. การปรับปรุงนโยบายและการติดต่อ',
-                    '11. Policy Updates and Contact',
+                    '11. ข้อมูลผู้ควบคุมข้อมูลส่วนบุคคลและการติดต่อ (PDPA มาตรา 23)',
+                    '11. Data Controller Identity and Contact Details (PDPA Section 23)',
                   )}
                 </h2>
                 <p>
                   {l(
-                    'เราอาจปรับปรุงนโยบายความเป็นส่วนตัวนี้เป็นครั้งคราวเพื่อให้สอดคล้องกับฟีเจอร์ใหม่หรือข้อกำหนดทางกฎหมาย โดยจะแสดงวันที่อัปเดตล่าสุดไว้ด้านบนของหน้านี้ หากคุณต้องการใช้สิทธิ์ตาม PDPA หรือต้องการขอลบบัญชีถาวร กรุณาติดต่อผู้ดูแลระบบของ WORKHARD by pasework ผ่านช่องทางที่ระบุในหน้าบริการ',
-                    'We may update this Privacy Policy periodically to reflect new features or legal requirements, with the effective date shown at the top of this page. To exercise your privacy rights or request permanent account deletion, please contact the WORKHARD by pasework administrator through the official service channel.',
+                    `ผู้ควบคุมข้อมูลส่วนบุคคล: ${LEGAL_OPERATOR.legalName} | ที่อยู่ติดต่อ: ${LEGAL_OPERATOR.address} | อีเมลสำหรับเรื่อง PDPA / สิทธิ์ข้อมูลส่วนบุคคล / ขอลบข้อมูล: ${LEGAL_OPERATOR.legalEmail} | อีเมลฝ่ายสนับสนุนลูกค้า: ${LEGAL_OPERATOR.supportEmail} (นอกจากนี้คุณสามารถกดลบบัญชีถาวรด้วยตนเองได้ทันทีที่หน้าโปรไฟล์ภายในแอป)`,
+                    `Data Controller: ${LEGAL_OPERATOR.legalNameEn} | Contact Address: ${LEGAL_OPERATOR.addressEn} | Official PDPA / Privacy & Data Deletion Email: ${LEGAL_OPERATOR.legalEmail} | Customer Support Email: ${LEGAL_OPERATOR.supportEmail} (You may also permanently self-delete your account anytime inside Profile settings.)`,
                   )}
                 </p>
               </section>
@@ -269,8 +270,8 @@ export default function LegalPage({ kind }: { kind: 'privacy' | 'terms' }) {
                 </h2>
                 <p>
                   {l(
-                    'ภายใต้ขอบเขตสูงสุดที่กฎหมายอนุญาต ผู้ให้บริการ ผู้พัฒนา พนักงาน และพันธมิตรจะไม่รับผิดชอบต่อความเสียหายทางอ้อม ความเสียหายสืบเนื่อง ความเสียหายพิเศษ การสูญเสียรายได้ กำไร ข้อมูลทางธุรกิจ ชื่อเสียง หรือการหยุดชะงักของการทำงาน ไม่ว่าจะเกิดจากเหตุสัญญา ละเมิด หรือเหตุอื่นใด แม้จะได้รับแจ้งถึงความเป็นไปได้ของความเสียหายนั้นแล้วก็ตาม และในทุกกรณี ความรับผิดรวมสูงสุดของผู้ให้บริการต่อผู้ใช้หนึ่งรายจะไม่เกินจำนวนค่าบริการสมาชิกที่ผู้ใช้ได้ชำระให้แก่เราจริงในช่วง 12 เดือนก่อนเกิดเหตุ (หรือ 0 บาทสำหรับผู้ใช้งานแผนฟรี)',
-                    'TO THE MAXIMUM EXTENT PERMITTED BY LAW, PROVIDER, ITS OPERATORS, AFFILIATES, AND CONTRIBUTORS SHALL NOT BE LIABLE FOR ANY INDIRECT, INCIDENTAL, SPECIAL, CONSEQUENTIAL, OR PUNITIVE DAMAGES, OR ANY LOSS OF PROFITS, REVENUE, BUSINESS DATA, OR GOODWILL ARISING FROM YOUR USE OF OR INABILITY TO USE THE SERVICE. IN ALL CASES, PROVIDER’S TOTAL AGGREGATE LIABILITY SHALL NOT EXCEED THE ACTUAL SUBSCRIPTION FEES PAID BY YOU TO PROVIDER IN THE TWELVE (12) MONTHS IMMEDIATELY PRECEDING THE CLAIM (OR ZERO FOR FREE-TIER USERS).',
+                    'ภายใต้ขอบเขตสูงสุดที่กฎหมายแห่งราชอาณาจักรไทยอนุญาต (โดยไม่เป็นการยกเว้นความรับผิดที่เกิดจากกลฉ้อฉลหรือความประมาทเลินเล่ออย่างร้ายแรงของผู้ให้บริการตามประมวลกฎหมายแพ่งและพาณิชย์ มาตรา 373) ผู้ให้บริการจะไม่รับผิดชอบต่อความเสียหายทางอ้อม ความเสียหายสืบเนื่อง การสูญเสียกำไร หรือการหยุดชะงักของธุรกิจที่เกิดจากปัจจัยภายนอกหรือความผิดพลาดของผู้ใช้งานเอง และความรับผิดรวมสูงสุดของผู้ให้บริการต่อความเสียหายจากสัญญาสำหรับกรณีทั่วไปจะจำกัดไม่เกินค่าบริการที่ผู้ใช้ได้ชำระให้แก่เราจริงในช่วง 12 เดือนก่อนเกิดเหตุ',
+                    'To the fullest extent permitted by the laws of Thailand (and without excluding liability arising from willful misconduct or gross negligence under Section 373 of the Civil and Commercial Code), Provider shall not be liable for indirect or consequential damages, lost profits, or business interruptions caused by external factors or user error. Aggregate contractual liability for ordinary claims shall not exceed actual fees paid by you to Provider during the 12 months preceding the claim.',
                   )}
                 </p>
               </section>
@@ -308,14 +309,14 @@ export default function LegalPage({ kind }: { kind: 'privacy' | 'terms' }) {
               <section>
                 <h2>
                   {l(
-                    '7. ข้อห้ามในการใช้งานและมาตรการความปลอดภัย',
-                    '7. Acceptable Use and Prohibited Conduct',
+                    '7. ข้อห้ามในการใช้งาน การป้องกันการโกง สแปม และการโจมตีเซิร์ฟเวอร์',
+                    '7. Prohibited Conduct, Anti-Fraud, Anti-Spam, and Server Protection',
                   )}
                 </h2>
                 <p>
                   {l(
-                    'ห้ามใช้บอท สคริปต์อัตโนมัติ การสแปมคำเชิญ การยิงคำขอจำนวนมาก (DDoS / Flooding) การพยายามเจาะระบบ ข้ามการตรวจสอบสิทธิ์ ขโมยข้อมูลผู้อื่น หรือนำเข้าข้อมูลที่ผิดกฎหมาย หมิ่นประมาท ลามกอนาจาร หรือขัดต่อพระราชบัญญัติว่าด้วยการกระทำความผิดเกี่ยวกับคอมพิวเตอร์ พ.ศ. 2550 (และที่แก้ไขเพิ่มเติม) การฝ่าฝืนอาจส่งผลให้บัญชีถูกระงับหรือลบทันทีโดยไม่คืนค่าบริการ และอาจถูกดำเนินคดีตามกฎหมาย',
-                    'You may not use automated bots, scrapers, invite spam, DDoS/flooding attacks, privilege escalation attempts, unauthorized access probes, or upload unlawful, defamatory, infringing, or harmful material in violation of applicable cybercrime laws (including Thailand’s Computer Crime Act). Violations may result in immediate account termination without refund and potential legal action.',
+                    'ห้ามมิให้ผู้ใดกระทำการโกงระบบ แก้ไขหรือดัดแปลงคำขอเพื่อปั๊มเหรียญ Gold ปลอมแปลงการชำระเงิน หรือข้ามข้อจำกัดโควต้า, ห้ามส่งคำเชิญหรือข้อความสแปม (Spam) รบกวนผู้อื่น, ห้ามใช้บอท สคริปต์อัตโนมัติ ยิงคำขอจำนวนมาก (DDoS / Flooding), เจาะระบบ หรือกระทำการใด ๆ ที่ทำให้เซิร์ฟเวอร์ ฐานข้อมูล หรือโครงสร้างพื้นฐานของ WORKHARD เสียหาย ทำงานหนักผิดปกติ หรือเกิดค่าใช้จ่ายโดยมิชอบ หากตรวจพบการกระทำดังกล่าว ผู้ให้บริการมีสิทธิ์ระงับหรือแบนบัญชีถาวรทันที และสงวนสิทธิ์ในการรวบรวมพยานหลักฐาน (Audit Logs / IP / บันทึกธุรกรรม) เพื่อเรียกค่าเสียหายทางแพ่งและดำเนินคดีอาญาตามพระราชบัญญัติว่าด้วยการกระทำความผิดเกี่ยวกับคอมพิวเตอร์ พ.ศ. 2550 (และฉบับแก้ไขเพิ่มเติม พ.ศ. 2560) รวมถึงกฎหมายอื่นที่เกี่ยวข้องจนถึงที่สุด',
+                    'You are strictly prohibited from cheating, tampering with requests to exploit Gold coins, quotas, or payments, sending invite/message spam, running automated bots/scrapers, conducting DDoS/flooding attacks, attempting unauthorized access, or performing any act that damages, degrades, or imposes abusive load/costs on WORKHARD servers or databases. Any user detected engaging in fraud, spam, or server abuse will face immediate permanent account ban/termination, and Provider reserves the right to preserve evidence (audit logs, IP, transaction records) to pursue civil damages and criminal prosecution under Thailand’s Computer Crime Act B.E. 2550 (and Amendment No. 2 B.E. 2560) and all applicable laws.',
                   )}
                 </p>
               </section>
@@ -323,14 +324,16 @@ export default function LegalPage({ kind }: { kind: 'privacy' | 'terms' }) {
               <section>
                 <h2>
                   {l(
-                    '8. ระบบ Gold Coins, ไอเท็มเสมือน และสมาชิก Gold Member',
-                    '8. Virtual Currency (Gold), Digital Items & Gold Membership',
+                    '8. ระบบ Gold Coins, สมาชิก Gold Member และนโยบายการคืนเงิน (Refund Policy)',
+                    '8. Gold Coins, Gold Member & Refund Policy',
                   )}
                 </h2>
                 <p>
                   {l(
-                    'เหรียญ Gold Coins และไอเท็มแต่งตัว/ของแต่งห้องทั้งหมดเป็นเพียง "สิทธิ์การใช้งานดิจิทัลภายในแอป" ไม่มีมูลค่าเป็นเงินจริง ไม่สามารถแลกเปลี่ยนเป็นเงินสด โอนข้ามบัญชี หรือขอคืนเงินได้ สมาชิก Member และ Gold Member จะได้รับโควต้าจำนวนห้อง จำนวนสมาชิก และสิทธิพิเศษตามเงื่อนไขปัจจุบันซึ่งผู้ให้บริการอาจปรับปรุงได้ตามความเหมาะสม หากสถานะ Gold Member หมดอายุ บัญชีจะปรับกลับเป็น Member โดยอัตโนมัติและถอดไอเท็มเฉพาะ Gold ออกจากตัวละครโดยที่ข้อมูลงานทั้งหมดของคุณยังคงอยู่ครบถ้วน',
-                    'Gold Coins, avatar clothing, accessories, and room decor are virtual in-app licenses with zero real-world monetary value; they are non-transferable, non-refundable, and cannot be redeemed for cash. Member and Gold Member quotas and perks are provided as described in the current plan and may be adjusted with reasonable notice. When Gold Membership expires, accounts automatically revert to Member and Gold-exclusive items are unequipped while all work data remains intact.',
+                    'เหรียญ Gold Coins และไอเท็มแต่งตัวทั้งหมดเป็นสิทธิ์การใช้งานดิจิทัลภายในแอป ไม่มีมูลค่าเป็นเงินสดและไม่สามารถโอนข้ามบัญชีได้ การสมัคร Gold Member เป็นการชำระแบบรายครั้งผ่าน PromptPay (ไม่มีการตัดเงินต่ออายุอัตโนมัติ) โดยทั่วไปรายการดิจิทัลที่ส่งมอบเข้าบัญชีสำเร็จและถูกต้องแล้วจะไม่สามารถขอคืนเงินได้ ยกเว้นกรณีต่อไปนี้ซึ่งผู้ให้บริการยินดีตรวจสอบและคืนเงินเต็มจำนวน 100% ภายใน 7–14 วันทำการ: (ก) ระบบตัดเงินซ้ำในรายการเดียวกัน (ข) ชำระเงินสำเร็จแล้วแต่ระบบไม่สามารถเติม Gold หรือสิทธิ์ Gold Member เข้าบัญชีได้ภายใน 24 ชั่วโมง หรือ (ค) กรณีผู้ให้บริการจำเป็นต้องยุติบริการแบบชำระเงินโดยไม่ใช่ความผิดของผู้ใช้ (คืนเงินตามสัดส่วนวันคงเหลือ) ติดต่อแจ้งปัญหาหรือขอคืนเงินได้ที่ปุ่ม "ติดต่อเจ้าหน้าที่" ในหน้าเติมเงิน หรืออีเมล ' +
+                      LEGAL_OPERATOR.supportEmail,
+                    'Gold Coins and avatar items are virtual in-app licenses with no cash value and are non-transferable. Gold Member is a one-time PromptPay purchase (no automatic recurring billing). Completed digital deliveries are generally non-refundable, EXCEPT that Provider guarantees a 100% refund within 7–14 business days in the event of: (a) duplicate charges; (b) verified payment not credited to your account within 24 hours; or (c) pro-rata refund if Provider discontinues paid services without user fault. For billing disputes or refunds, use the in-app Support button or email ' +
+                      LEGAL_OPERATOR.supportEmail,
                   )}
                 </p>
               </section>
@@ -353,14 +356,14 @@ export default function LegalPage({ kind }: { kind: 'privacy' | 'terms' }) {
               <section>
                 <h2>
                   {l(
-                    '10. การระงับหรือยกเลิกบัญชีและเหตุสุดวิสัย',
-                    '10. Suspension, Termination, and Force Majeure',
+                    '10. การระงับหรือยกเลิกบัญชี ช่องทางอุทธรณ์ และเหตุสุดวิสัย',
+                    '10. Suspension, Appeal Channel, and Force Majeure',
                   )}
                 </h2>
                 <p>
                   {l(
-                    'ผู้ให้บริการขอสงวนสิทธิ์ในการระงับ จำกัดสิทธิ์ หรือลบบัญชีที่ละเมิดข้อตกลง ก่อความเสี่ยงด้านความปลอดภัย หรือใช้งานในทางมิชอบโดยไม่จำเป็นต้องแจ้งล่วงหน้า และผู้ให้บริการไม่ต้องรับผิดชอบต่อความล่าช้าหรือการหยุดชะงักที่เกิดจากเหตุสุดวิสัย เช่น เหตุขัดข้องของผู้ให้บริการคลาวด์ อินเทอร์เน็ต ภัยธรรมชาติ หรือคำสั่งของหน่วยงานรัฐ',
-                    'Provider reserves the right to suspend, restrict, or terminate any account that violates these Terms, poses a security risk, or engages in abuse, with or without prior notice. Provider shall not be liable for any delay or failure resulting from force majeure events, including third-party cloud/ISP outages, natural disasters, cyber incidents beyond reasonable control, or governmental actions.',
+                    `ผู้ให้บริการมีสิทธิ์ระงับหรือลบบัญชีที่ละเมิดข้อ 7 (การโกง สแปม โจมตีระบบ หรือกระทำผิดกฎหมาย) ทันทีเพื่อปกป้องความปลอดภัยของระบบและผู้ใช้อื่น หากคุณเชื่อว่าบัญชีถูกระงับโดยผิดพลาด คุณสามารถส่งคำร้องขออุทธรณ์เพื่อตรวจสอบได้ภายใน 14 วันผ่านอีเมล ${LEGAL_OPERATOR.supportEmail} และผู้ให้บริการไม่ต้องรับผิดชอบต่อความล่าช้าที่เกิดจากเหตุสุดวิสัย เช่น เหตุขัดข้องของผู้ให้บริการคลาวด์ อินเทอร์เน็ต หรือภัยธรรมชาติ`,
+                    `Provider may immediately suspend or terminate accounts violating Section 7 (fraud, spam, server abuse, or unlawful conduct) to protect the platform and other users. If you believe a suspension was made in error, you may submit an appeal within 14 days via ${LEGAL_OPERATOR.supportEmail}. Provider is not liable for delays caused by force majeure events such as cloud/ISP outages or natural disasters.`,
                   )}
                 </p>
               </section>
@@ -368,14 +371,14 @@ export default function LegalPage({ kind }: { kind: 'privacy' | 'terms' }) {
               <section>
                 <h2>
                   {l(
-                    '11. การแยกส่วนของข้อตกลง กฎหมายที่ใช้บังคับ และการแก้ไข',
-                    '11. Severability, Governing Law, and Amendments',
+                    '11. การแยกส่วนของข้อตกลง กฎหมายที่ใช้บังคับ และการแจ้งเปลี่ยนแปลงล่วงหน้า',
+                    '11. Severability, Governing Law, and Advance Notice of Changes',
                   )}
                 </h2>
                 <p>
                   {l(
-                    'หากข้อกำหนดใดในข้อตกลงนี้ถูกตัดสินว่าไม่สามารถบังคับใช้ได้ ให้ถือว่าข้อกำหนดส่วนที่เหลือยังคงมีผลสมบูรณ์ทุกประการ ข้อตกลงนี้อยู่ภายใต้บังคับและการตีความตามกฎหมายแห่งราชอาณาจักรไทย และหากมีข้อพิพาทเกิดขึ้น คู่สัญญาตกลงเจรจาแก้ไขโดยสุจริตก่อน หากไม่สามารถตกลงกันได้ให้อยู่ในเขตอำนาจศาลแห่งราชอาณาจักรไทย ผู้ให้บริการอาจปรับปรุงข้อตกลงนี้ได้เป็นครั้งคราว โดยการใช้งานต่อหลังการปรับปรุงถือว่าคุณยอมรับเงื่อนไขใหม่แล้ว',
-                    'If any provision of these Terms is held invalid or unenforceable, the remaining provisions shall remain in full force and effect. These Terms are governed by and construed in accordance with the laws of the Kingdom of Thailand. Parties agree to attempt good-faith resolution of any dispute first; unresolved disputes shall be subject to the exclusive jurisdiction of the courts of Thailand. Continued use of the Service after any amendment constitutes acceptance of the revised Terms.',
+                    'หากข้อกำหนดใดในข้อตกลงนี้ถูกตัดสินว่าไม่สามารถบังคับใช้ได้ ให้ถือว่าข้อกำหนดส่วนที่เหลือยังคงมีผลสมบูรณ์ทุกประการ ข้อตกลงนี้อยู่ภายใต้บังคับและการตีความตามกฎหมายแห่งราชอาณาจักรไทย และหากมีข้อพิพาทเกิดขึ้น คู่สัญญาตกลงเจรจาแก้ไขโดยสุจริตก่อน หากไม่สามารถตกลงกันได้ให้อยู่ในเขตอำนาจศาลแห่งราชอาณาจักรไทย หากมีการเปลี่ยนแปลงราคาค่าบริการหรือเงื่อนไขสำคัญที่มีผลกระทบต่อสิทธิ์ของผู้ใช้งาน ผู้ให้บริการจะแจ้งให้ทราบล่วงหน้าอย่างน้อย 15–30 วันผ่านประกาศในแอปหรือทางอีเมลก่อนมีผลบังคับใช้',
+                    'If any provision of these Terms is held unenforceable, the remaining provisions remain in full force. These Terms are governed by the laws of the Kingdom of Thailand, and unresolved disputes fall under the jurisdiction of the Thai courts. For any material changes to pricing or Terms affecting user rights, Provider will provide at least 15–30 days advance notice via in-app announcement or email prior to taking effect.',
                   )}
                 </p>
               </section>

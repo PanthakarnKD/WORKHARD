@@ -6,8 +6,12 @@ import {
   AlertCircle,
   CalendarClock,
   CalendarDays,
+  CheckCircle2,
+  Circle,
   ClipboardList,
   DoorOpen,
+  Sparkles,
+  X,
 } from 'lucide-react'
 import { useLocalWorkspace } from './localWorkspace'
 import { useAuth } from './authContext'
@@ -22,6 +26,7 @@ import {
 } from './dashboardData'
 import RoomProcessCard from './RoomProcessCard'
 import { localDate, overdueDays, type RoomProcess } from './roomProcessDates'
+import './dashboard.css'
 
 export default function DashboardPage() {
   const { data, updateRoomScene, patchRoomProcess } = useLocalWorkspace()
@@ -29,6 +34,13 @@ export default function DashboardPage() {
   const workspaceId = user?.uid ?? data.id
   const { l } = useTrackingText()
   const [today, setToday] = useState(localDate)
+  const [checklistDismissed, setChecklistDismissed] = useState(() => {
+    try {
+      return localStorage.getItem('workhard-onboarding-dismissed') === '1'
+    } catch {
+      return false
+    }
+  })
   useEffect(() => {
     const timer = window.setInterval(() => setToday(localDate()), 60000)
     return () => window.clearInterval(timer)
@@ -161,6 +173,142 @@ export default function DashboardPage() {
     <div className="content dashboard-page">
       <div className="eyebrow">WORKHARD / Dashboard</div>
       <h1>Dashboard</h1>
+      {(() => {
+        const hasProfile = Boolean(data.nickname.trim()) && data.profileSetupDone
+        const hasRoom = data.rooms.some((r) => !r.deletedAt)
+        const hasProjectOrTask =
+          items.length > 0 ||
+          data.rooms.some((r) => r.scene.projects.length > 0)
+        const doneCount = [hasProfile, hasRoom, hasProjectOrTask].filter(Boolean).length
+        if (checklistDismissed || doneCount === 3) return null
+        return (
+          <section
+            aria-label={l('เริ่มต้นใช้งาน WORKHARD', 'Quick Start Checklist')}
+            style={{
+              marginBottom: 18,
+              padding: '16px 18px',
+              borderRadius: 16,
+              background: 'linear-gradient(135deg, #eff6ff 0%, #ffffff 100%)',
+              border: '1px solid #bfdbfe',
+              display: 'grid',
+              gap: 12,
+            }}
+          >
+            <div
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                gap: 10,
+              }}
+            >
+              <div style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
+                <Sparkles size={17} color="#2563eb" aria-hidden="true" />
+                <strong style={{ fontSize: 15, color: '#0f172a' }}>
+                  {l(
+                    `เริ่มต้นใช้งาน WORKHARD (${doneCount}/3)`,
+                    `Get Started with WORKHARD (${doneCount}/3)`,
+                  )}
+                </strong>
+              </div>
+              <button
+                type="button"
+                className="icon-button"
+                aria-label={l('ซ่อนรายการเริ่มต้น', 'Dismiss checklist')}
+                onClick={() => {
+                  setChecklistDismissed(true)
+                  try {
+                    localStorage.setItem('workhard-onboarding-dismissed', '1')
+                  } catch {
+                    // ignore
+                  }
+                }}
+              >
+                <X size={15} />
+              </button>
+            </div>
+            <div
+              style={{
+                display: 'grid',
+                gap: 8,
+                gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))',
+              }}
+            >
+              <div
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: 8,
+                  padding: '9px 12px',
+                  borderRadius: 11,
+                  background: '#ffffff',
+                  border: `1px solid ${hasProfile ? '#86efac' : '#e2e8f0'}`,
+                  fontSize: 13,
+                }}
+              >
+                {hasProfile ? (
+                  <CheckCircle2 size={16} color="#16a34a" />
+                ) : (
+                  <Circle size={16} color="#94a3b8" />
+                )}
+                <span style={{ fontWeight: 600, color: '#1e293b' }}>
+                  {l('1. ตั้งชื่อเล่น & แต่งตัวละคร 3D', '1. Set profile & 3D avatar')}
+                </span>
+              </div>
+              <Link
+                to="/rooms"
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: 8,
+                  padding: '9px 12px',
+                  borderRadius: 11,
+                  background: '#ffffff',
+                  border: `1px solid ${hasRoom ? '#86efac' : '#e2e8f0'}`,
+                  fontSize: 13,
+                  textDecoration: 'none',
+                  color: '#1e293b',
+                  fontWeight: 600,
+                }}
+              >
+                {hasRoom ? (
+                  <CheckCircle2 size={16} color="#16a34a" />
+                ) : (
+                  <Circle size={16} color="#94a3b8" />
+                )}
+                <span>
+                  {l('2. สร้างหรือเข้าห้อง Office แรก →', '2. Create or join an Office →')}
+                </span>
+              </Link>
+              <Link
+                to="/tasks/personal"
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: 8,
+                  padding: '9px 12px',
+                  borderRadius: 11,
+                  background: '#ffffff',
+                  border: `1px solid ${hasProjectOrTask ? '#86efac' : '#e2e8f0'}`,
+                  fontSize: 13,
+                  textDecoration: 'none',
+                  color: '#1e293b',
+                  fontWeight: 600,
+                }}
+              >
+                {hasProjectOrTask ? (
+                  <CheckCircle2 size={16} color="#16a34a" />
+                ) : (
+                  <Circle size={16} color="#94a3b8" />
+                )}
+                <span>
+                  {l('3. สร้างโปรเจกต์หรืองานแรก →', '3. Create your first project/task →')}
+                </span>
+              </Link>
+            </div>
+          </section>
+        )
+      })()}
       <MiniCalendar />
       <div className="dashboard-stats">
         <section>

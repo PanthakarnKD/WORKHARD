@@ -15,6 +15,7 @@ import { useLocale, type MessageKey } from './locale'
 import { demoLimits, useLocalWorkspace, type DemoPlan } from './localWorkspace'
 import { useAuth } from './authContext'
 import { checkActionRateLimit, sanitizeEmailInput } from './lib/security'
+import { TERMS_VERSION } from './lib/legalConfig'
 import {
   loadRecentAccounts,
   removeRecentAccount,
@@ -104,6 +105,8 @@ export default function WelcomePage() {
   )
   const [password, setPassword] = useState('')
   const [nickname, setNickname] = useState('')
+  const [acceptedTerms, setAcceptedTerms] = useState(false)
+  const [termsError, setTermsError] = useState('')
   const passwordInputRef = useRef<HTMLInputElement>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<MessageKey | null>(null)
@@ -220,6 +223,16 @@ export default function WelcomePage() {
       setError('authWeakPassword')
       return
     }
+    if (register && !acceptedTerms) {
+      setTermsError(
+        l(
+          'กรุณาติ๊กยอมรับเงื่อนไขการใช้งาน นโยบายความเป็นส่วนตัว และนโยบายการคืนเงินก่อนสมัครสมาชิก',
+          'Please accept the Terms of Service, Privacy Policy, and Refund Policy before registering.',
+        ),
+      )
+      return
+    }
+    setTermsError('')
     const authGate = checkActionRateLimit('auth:submit', 6, 60_000)
     if (!authGate.allowed) {
       setError('authTooManyRequests')
@@ -230,6 +243,14 @@ export default function WelcomePage() {
     setVerifyNotice('')
     try {
       if (register) {
+        try {
+          localStorage.setItem(
+            'workhard-terms-accepted',
+            JSON.stringify({ at: Date.now(), version: TERMS_VERSION }),
+          )
+        } catch {
+          // ignore
+        }
         await registerAccount(cleanEmail, password, nickname, locale)
         setCooldown(60)
         setVerifyNotice(
@@ -490,6 +511,49 @@ export default function WelcomePage() {
                   {l('ลืมรหัสผ่าน?', 'Forgot password?')}
                 </button>
               </div>
+            )}
+            {isRegFace && (
+              <label
+                style={{
+                  display: 'flex',
+                  alignItems: 'flex-start',
+                  gap: 8,
+                  fontSize: 12.5,
+                  lineHeight: 1.5,
+                  color: '#334155',
+                  cursor: 'pointer',
+                  marginTop: 2,
+                }}
+              >
+                <input
+                  type="checkbox"
+                  checked={acceptedTerms}
+                  onChange={(e) => {
+                    setAcceptedTerms(e.target.checked)
+                    if (e.target.checked) setTermsError('')
+                  }}
+                  style={{ marginTop: 3, width: 16, height: 16, flexShrink: 0 }}
+                />
+                <span>
+                  {l('ข้าพเจ้ายอมรับ ', 'I agree to the ')}
+                  <Link to="/terms" style={{ fontWeight: 700 }}>
+                    {l('เงื่อนไขการใช้งานและนโยบายคืนเงิน', 'Terms & Refund Policy')}
+                  </Link>
+                  {l(' และ ', ' and ')}
+                  <Link to="/privacy" style={{ fontWeight: 700 }}>
+                    {l('นโยบายความเป็นส่วนตัว (PDPA)', 'Privacy Policy (PDPA)')}
+                  </Link>
+                  {l(
+                    ' รวมถึงยืนยันว่ามีอายุตามเกณฑ์หรือได้รับความยินยอมจากผู้ปกครองตามกฎหมายไทย',
+                    ' and confirm legal age or parental consent under Thai law.',
+                  )}
+                </span>
+              </label>
+            )}
+            {termsError && isRegFace && !isHidden && (
+              <p className="form-error" role="alert">
+                {termsError}
+              </p>
             )}
             {error && !isHidden && (
               <p className="form-error" role="alert">

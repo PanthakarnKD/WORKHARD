@@ -1,5 +1,6 @@
-import { Component, type ReactNode } from 'react'
+import { Component, type ErrorInfo, type ReactNode } from 'react'
 import { useLocale } from './locale'
+import { captureAppError } from './lib/sentry'
 
 function ErrorMessage() {
   const { t } = useLocale()
@@ -26,6 +27,10 @@ export default class ErrorBoundary extends Component<
 
   static getDerivedStateFromError() {
     return { failed: true }
+  }
+
+  componentDidCatch(error: Error, info: ErrorInfo) {
+    captureAppError(error, { componentStack: info.componentStack })
   }
 
   render() {

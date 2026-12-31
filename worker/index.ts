@@ -8,10 +8,16 @@ import { createPaymentSupportTicket } from '../api/_paymentSupport'
 import { checkBurstLimit, checkDurableQuota } from '../api/_rateLimit'
 import {
   claimDailyLoginOnServer,
+  claimProjectCompletionRewardOnServer,
+  createRoomOnServer,
+  createRoomProjectOnServer,
   deleteAccountCascadeOnServer,
   getUserAccountStateOnServer,
   purgeExpiredSoftDeletedRoomsOnServer,
   setUserBlockedOnServer,
+  sweepExpiredGoldUsersOnServer,
+  syncAdminCustomClaimOnServer,
+  upgradeRoomOnServer,
   verifyAndClaimInviteEmailOnServer,
 } from '../api/_serverActions'
 import { purchaseWardrobeItemOnServer } from '../api/_wardrobeBuy'
@@ -672,6 +678,16 @@ async function handleSendInviteEmail(request: Request, env: Env): Promise<Respon
             <p style="margin: 20px 0 0; color: #64748b; font-size: 13px; line-height: 1.5;">
               เข้าสู่ระบบด้วย Google หรือลงทะเบียนด้วยอีเมลนี้ แล้วกดตอบรับคำเชิญเพื่อเข้าห้องได้ทันที
             </p>
+            <hr style="margin: 22px 0 14px; border: 0; border-top: 1px solid #dbe6f5;" />
+            <p style="margin: 0; color: #64748b; font-size: 11.5px; line-height: 1.6;">
+              <strong>แจ้งเตือนความเป็นส่วนตัว (PDPA มาตรา 25):</strong> อีเมลฉบับนี้ถูกส่งตามคำขอของ
+              <strong>${safeFrom}</strong> เพื่อเชิญคุณเข้าร่วมห้องทำงานบน WORKHARD เท่านั้น
+              เราจะไม่นำอีเมลของคุณไปใช้เพื่อการตลาดหรือส่งโฆษณา
+              หากคุณไม่รู้จักผู้เชิญหรือไม่ประสงค์ให้จัดเก็บอีเมลคำเชิญนี้ สามารถละเว้นอีเมลนี้หรือแจ้งขอลบข้อมูลได้ทันทีที่
+              <a href="mailto:privacy@pasework.com" style="color: #2563eb;">privacy@pasework.com</a>
+              · <a href="${escapeHtml(resolveCanonicalAppUrl(env))}/privacy" style="color: #2563eb;">นโยบายความเป็นส่วนตัว</a>
+              · <a href="${escapeHtml(resolveCanonicalAppUrl(env))}/terms" style="color: #2563eb;">เงื่อนไขการใช้งาน</a>
+            </p>
           </div>
         `,
       }),
@@ -957,6 +973,7 @@ async function handleAdminBlock(request: Request, env: Env): Promise<Response> {
 
   try {
     syncEnvToProcess(env)
+    void syncAdminCustomClaimOnServer(ADMIN_UID)
     const result = await setUserBlockedOnServer({
       adminUid: auth.uid,
       adminEmail: auth.email,
@@ -968,6 +985,113 @@ async function handleAdminBlock(request: Request, env: Env): Promise<Response> {
     const message = err instanceof Error ? err.message : 'Admin block failed'
     console.error('[admin-block]', message)
     return json({ error: 'Unable to update block state right now.' }, 500)
+  }
+}
+
+async function handleRoomCreate(request: Request, env: Env): Promise<Response> {
+  if (request.method !== 'POST') return json({ error: 'Method not allowed' }, 405)
+  if (!env.FIREBASE_SERVICE_ACCOUNT_JSON) return json({ error: 'Service not configured' }, 503)
+  const auth = await requireActiveUser(request, env)
+  if (!auth.ok) return json({ error: auth.error }, auth.status)
+  const burst = checkBurstLimit(`room-create:${auth.uid}`, 10, 60 * 1000)
+  if (!burst.allowed) return tooManyRequests(burst.retryAfterSec, 'Too many room creation requests.')
+  const parsed = await readBoundedJson(request)
+  if (!parsed.ok) return json({ error: 'Invalid payload.' }, parsed.status)
+  const body = parsed.body
+  try {
+    syncEnvToProcess(env)
+    const res = await createRoomOnServer({
+      uid: auth.uid,
+      email: auth.email,
+      nickname: typeof body.nickname === 'string' ? body.nickname : auth.email,
+      roomId: typeof body.roomId === 'string' ? body.roomId : '',
+      name: typeof body.name === 'string' ? body.name : '',
+      description: typeof body.description === 'string' ? body.description : '',
+      tier: body.tier === 'premium' ? 'premium' : 'office',
+      scene:
+        body.scene && typeof body.scene === 'object' && !Array.isArray(body.scene)
+          ? (body.scene as Record<string, unknown>)
+          : {},
+    })
+    if (!res.ok) return json(res, res.code === 'INVALID_INPUT' ? 400 : 403)
+    return json(res, 200)
+  } catch (err) {
+    console.error('[rooms-create]', err instanceof Error ? err.message : err)
+    return json({ error: 'Unable to create room right now.' }, 500)
+  }
+}
+
+async function handleRoomUpgrade(request: Request, env: Env): Promise<Response> {
+  if (request.method !== 'POST') return json({ error: 'Method not allowed' }, 405)
+  if (!env.FIREBASE_SERVICE_ACCOUNT_JSON) return json({ error: 'Service not configured' }, 503)
+  const auth = await requireActiveUser(request, env)
+  if (!auth.ok) return json({ error: auth.error }, auth.status)
+  const parsed = await readBoundedJson(request)
+  if (!parsed.ok) return json({ error: 'Invalid payload.' }, parsed.status)
+  const roomId = typeof parsed.body.roomId === 'string' ? parsed.body.roomId : ''
+  try {
+    syncEnvToProcess(env)
+    const res = await upgradeRoomOnServer({ uid: auth.uid, roomId })
+    if (!res.ok) return json(res, res.code === 'NOT_FOUND' ? 404 : 403)
+    return json(res, 200)
+  } catch (err) {
+    console.error('[rooms-upgrade]', err instanceof Error ? err.message : err)
+    return json({ error: 'Unable to upgrade room right now.' }, 500)
+  }
+}
+
+async function handleRoomProjectCreate(
+  request: Request,
+  env: Env,
+): Promise<Response> {
+  if (request.method !== 'POST') return json({ error: 'Method not allowed' }, 405)
+  if (!env.FIREBASE_SERVICE_ACCOUNT_JSON) return json({ error: 'Service not configured' }, 503)
+  const auth = await requireActiveUser(request, env)
+  if (!auth.ok) return json({ error: auth.error }, auth.status)
+  const burst = checkBurstLimit(`proj-create:${auth.uid}`, 20, 60 * 1000)
+  if (!burst.allowed) return tooManyRequests(burst.retryAfterSec, 'Too many project requests.')
+  const parsed = await readBoundedJson(request)
+  if (!parsed.ok) return json({ error: 'Invalid payload.' }, parsed.status)
+  const roomId = typeof parsed.body.roomId === 'string' ? parsed.body.roomId : ''
+  const project =
+    parsed.body.project &&
+    typeof parsed.body.project === 'object' &&
+    !Array.isArray(parsed.body.project)
+      ? (parsed.body.project as Record<string, unknown>)
+      : null
+  if (!project) return json({ error: 'Invalid project payload.' }, 400)
+  try {
+    syncEnvToProcess(env)
+    const res = await createRoomProjectOnServer({
+      uid: auth.uid,
+      roomId,
+      project,
+    })
+    if (!res.ok) return json(res, res.code === 'NOT_FOUND' ? 404 : 403)
+    return json(res, 200)
+  } catch (err) {
+    console.error('[rooms-project-create]', err instanceof Error ? err.message : err)
+    return json({ error: 'Unable to create project right now.' }, 500)
+  }
+}
+
+async function handleProjectReward(
+  request: Request,
+  env: Env,
+): Promise<Response> {
+  if (request.method !== 'POST') return json({ error: 'Method not allowed' }, 405)
+  if (!env.FIREBASE_SERVICE_ACCOUNT_JSON) return json({ error: 'Service not configured' }, 503)
+  const auth = await requireActiveUser(request, env)
+  if (!auth.ok) return json({ error: auth.error }, auth.status)
+  const burst = checkBurstLimit(`proj-reward:${auth.uid}`, 8, 60 * 1000)
+  if (!burst.allowed) return tooManyRequests(burst.retryAfterSec, 'Too many reward claims.')
+  try {
+    syncEnvToProcess(env)
+    const res = await claimProjectCompletionRewardOnServer({ uid: auth.uid })
+    return json(res, 200)
+  } catch (err) {
+    console.error('[project-reward]', err instanceof Error ? err.message : err)
+    return json({ error: 'Unable to process reward right now.' }, 500)
   }
 }
 
@@ -994,6 +1118,14 @@ export default {
         return handleAccountDelete(request, env)
       case '/api/admin-block':
         return handleAdminBlock(request, env)
+      case '/api/rooms/create':
+        return handleRoomCreate(request, env)
+      case '/api/rooms/upgrade':
+        return handleRoomUpgrade(request, env)
+      case '/api/rooms/project-create':
+        return handleRoomProjectCreate(request, env)
+      case '/api/project-reward':
+        return handleProjectReward(request, env)
       default:
         if (url.pathname.startsWith('/api/')) {
           return json({ error: 'Not found' }, 404)
@@ -1009,11 +1141,17 @@ export default {
     if (!env.FIREBASE_SERVICE_ACCOUNT_JSON) return
     try {
       syncEnvToProcess(env)
-      const res = await purgeExpiredSoftDeletedRoomsOnServer()
-      console.log('[cron:purge-rooms]', JSON.stringify(res))
+      const [purgeRes, goldRes] = await Promise.all([
+        purgeExpiredSoftDeletedRoomsOnServer(),
+        sweepExpiredGoldUsersOnServer(),
+      ])
+      console.log(
+        '[cron:daily]',
+        JSON.stringify({ ...purgeRes, ...goldRes }),
+      )
     } catch (err) {
       console.error(
-        '[cron:purge-rooms]',
+        '[cron:daily]',
         err instanceof Error ? err.message : String(err),
       )
     }

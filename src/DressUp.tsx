@@ -31,6 +31,7 @@ import {
 } from './characterStyle'
 import { useAuth } from './authContext'
 import { useLocale } from './locale'
+import { isLimitedWardrobeItem } from './avatar3d/catalogMeta'
 import { useLocalWorkspace } from './localWorkspace'
 import Modal from './Modal'
 
@@ -582,6 +583,28 @@ export default function DressUp({
                                       key={item.key}
                                       className={`wardrobe-card rarity-${item.rarity} ${equipped ? 'is-equipped' : ''}`}
                                     >
+                                      {isLimitedWardrobeItem(item.key, item.rarity) && (
+                                        <span
+                                          style={{
+                                            position: 'absolute',
+                                            top: 8,
+                                            left: 8,
+                                            zIndex: 2,
+                                            padding: '2px 7px',
+                                            borderRadius: 999,
+                                            background:
+                                              'linear-gradient(135deg, #ec4899, #8b5cf6)',
+                                            color: '#ffffff',
+                                            fontSize: 10,
+                                            fontWeight: 800,
+                                            letterSpacing: '0.04em',
+                                            boxShadow:
+                                              '0 2px 8px rgba(236, 72, 153, 0.35)',
+                                          }}
+                                        >
+                                          LIMITED
+                                        </span>
+                                      )}
                                       {item.goldOnly && (
                                         <span className="gold-item-ribbon">
                                           <Crown size={10} aria-hidden="true" /> GOLD

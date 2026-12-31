@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { lazy, Suspense, useEffect, useState } from 'react'
 import {
   ArrowLeft,
   Check,
@@ -9,6 +9,7 @@ import {
   Headphones,
   Loader2,
   QrCode,
+  Receipt,
   ShieldCheck,
   Sparkles,
   Wallet,
@@ -18,6 +19,8 @@ import { useLocale } from './locale'
 import { useLocalWorkspace } from './localWorkspace'
 import { useAuth } from './authContext'
 import { isAdminUid } from './lib/accountHelpers'
+
+const BillingHistoryModal = lazy(() => import('./BillingHistoryModal'))
 
 type GoldPack = {
   id: string
@@ -156,6 +159,7 @@ export default function GoldStoreModal({
   const { data } = useLocalWorkspace()
   const { user } = useAuth()
   const [tab, setTab] = useState<'topup' | 'member'>(initialTab)
+  const [billingOpen, setBillingOpen] = useState(false)
   const [creatingId, setCreatingId] = useState<string | null>(null)
   const [qrOrder, setQrOrder] = useState<ActiveQrOrder | null>(null)
   const [paidSuccess, setPaidSuccess] = useState<PaidSuccess | null>(null)
@@ -672,8 +676,8 @@ export default function GoldStoreModal({
                 <Loader2 size={14} className="spin" aria-hidden="true" />
                 <span>
                   {l(
-                    'กำลังรอการโอนเงิน... โอนเสร็จได้รับทันทีอัตโนมัติ',
-                    'Waiting for transfer... Credits automatically on scan',
+                    'กำลังรอการโอนเงิน... ได้รับอัตโนมัติโดยปกติภายในไม่กี่วินาทีหลังธนาคารยืนยันยอด',
+                    'Waiting for transfer... Credits automatically, typically within seconds after bank confirmation',
                   )}
                 </span>
               </div>
@@ -727,6 +731,24 @@ export default function GoldStoreModal({
                   <small>{l('Gold คงเหลือของคุณ', 'Your Gold Balance')}</small>
                   <strong>{data.goldCoins.toLocaleString(locale)} Gold</strong>
                 </div>
+                {user && (
+                  <button
+                    type="button"
+                    className="secondary-button"
+                    style={{
+                      marginLeft: 8,
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: 5,
+                      padding: '6px 10px',
+                      fontSize: 12,
+                    }}
+                    onClick={() => setBillingOpen(true)}
+                  >
+                    <Receipt size={13} aria-hidden="true" />
+                    {l('ใบเสร็จ', 'Receipts')}
+                  </button>
+                )}
               </div>
 
               <div className="gold-store-tabs" role="tablist">
@@ -1022,6 +1044,11 @@ export default function GoldStoreModal({
           </>
         )}
       </div>
+      {billingOpen && (
+        <Suspense fallback={null}>
+          <BillingHistoryModal onClose={() => setBillingOpen(false)} />
+        </Suspense>
+      )}
     </Modal>
   )
 }

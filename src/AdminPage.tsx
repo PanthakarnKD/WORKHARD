@@ -7,6 +7,7 @@ import {
 import type { QueryDocumentSnapshot } from 'firebase/firestore'
 import {
   Ban,
+  BarChart3,
   CheckCircle2,
   Coins,
   Crown,
@@ -26,6 +27,8 @@ import {
 import { useAuth } from './authContext'
 import { useLocale } from './locale'
 import Modal from './Modal'
+import AdminRevenuePanel from './admin/AdminRevenuePanel'
+import './admin.css'
 import {
   ADMIN_UID,
   adjustGoldDays,
@@ -60,7 +63,7 @@ export default function AdminPage() {
   const l = (th: string, en: string) => (locale === 'th' ? th : en)
   const queryClient = useQueryClient()
   const allowed = isAdminUid(user?.uid)
-  const [tab, setTab] = useState<'users' | 'gold' | 'member' | 'logs' | 'support'>('users')
+  const [tab, setTab] = useState<'users' | 'gold' | 'member' | 'revenue' | 'logs' | 'support'>('users')
   const [logFilter, setLogFilter] = useState<AuditAction | 'all'>('all')
   const [search, setSearch] = useState('')
   const [serverHits, setServerHits] = useState<AdminUserRecord[] | null>(null)
@@ -430,6 +433,16 @@ export default function AdminPage() {
         <button
           type="button"
           role="tab"
+          aria-selected={tab === 'revenue'}
+          className={tab === 'revenue' ? 'is-active' : ''}
+          onClick={() => setTab('revenue')}
+        >
+          <BarChart3 size={15} aria-hidden="true" />
+          {l('รายได้รายเดือน', 'Revenue')}
+        </button>
+        <button
+          type="button"
+          role="tab"
           aria-selected={tab === 'logs'}
           className={tab === 'logs' ? 'is-active' : ''}
           onClick={() => setTab('logs')}
@@ -758,6 +771,8 @@ export default function AdminPage() {
             </div>
           )}
         </section>
+      ) : tab === 'revenue' ? (
+        <AdminRevenuePanel locale={locale} enabled={allowed && tab === 'revenue'} />
       ) : tab === 'logs' ? (
         <section className="admin-logs-section">
           <div className="admin-filters">

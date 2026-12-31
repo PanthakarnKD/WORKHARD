@@ -86,7 +86,7 @@ export const taskSchema = z.object({
   startDate: stamp.nullable(),
   dueDate: stamp.nullable(),
   originalDue: stamp.nullable(),
-  state: z.enum(['OPEN', 'CLOSED', 'CANCELLED']),
+  state: z.enum(['OPEN', 'CLOSED', 'CANCELLED', 'ARCHIVED']),
   closedAt: stamp.nullable(),
   tags: z.array(z.string()),
   watchers: z.array(actorSchema),

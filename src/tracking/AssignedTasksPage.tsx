@@ -13,6 +13,7 @@ import {
 } from 'lucide-react'
 import { useLocalWorkspace } from '../localWorkspace'
 import { useAuth } from '../authContext'
+import './tracking.css'
 import { useTrackingText } from './ui'
 import { assignedRoomProcesses, assignedRoomTasks } from './roomAssignments'
 import { overdueDays } from '../roomProcessDates'

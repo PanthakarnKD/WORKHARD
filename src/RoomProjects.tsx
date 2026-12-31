@@ -815,6 +815,26 @@ export default function RoomProjects({
               archived,
             )
             setCelebrating(null)
+            import('./lib/serverApi')
+              .then(({ claimProjectRewardViaServer }) =>
+                claimProjectRewardViaServer(),
+              )
+              .then((res) => {
+                if (res.ok && res.data.awarded > 0) {
+                  window.dispatchEvent(
+                    new CustomEvent('workhard:toast', {
+                      detail: {
+                        kind: 'success',
+                        message: l(
+                          `ปิดโปรเจกต์สำเร็จ! รับรางวัล +${res.data.awarded} Gold`,
+                          `Project closed! Earned +${res.data.awarded} Gold reward`,
+                        ),
+                      },
+                    }),
+                  )
+                }
+              })
+              .catch(() => {})
           }}
         />
       )}

@@ -7,23 +7,22 @@ import ErrorBoundary from './ErrorBoundary'
 import { LocaleProvider } from './locale'
 import { LocalWorkspaceProvider } from './localWorkspace'
 import { AuthProvider } from './authContext'
+import { initSentry } from './lib/sentry'
 import './styles.css'
 import './App.css'
 import './motion.css'
 import './welcome.css'
 import './room.css'
-import './dashboard.css'
 import './character.css'
 import './welcome-entry.css'
-import './tracking/tracking.css'
-import './tracking/personal-tasks.css'
 import './workspace-theme.css'
 import './responsive-ui.css'
 import './mini-calendar.css'
-import './admin.css'
 import './profile-wardrobe.css'
 import './premium-system.css'
 import './mobile-native.css'
+
+initSentry()
 
 const queryClient = new QueryClient({
   defaultOptions: {

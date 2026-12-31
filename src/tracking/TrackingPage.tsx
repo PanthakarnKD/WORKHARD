@@ -18,6 +18,8 @@ import { createTask, listTasks, updateTask } from './service'
 import { personalStepLimits, personalTaskLimits } from './personalLimits'
 import { trackingId, type TrackingTask } from './model'
 import { useTrackingText } from './ui'
+import './tracking.css'
+import './personal-tasks.css'
 
 const GoldStoreModal = lazy(() => import('../GoldStoreModal'))
 
@@ -106,11 +108,15 @@ function TaskList({
     retry: false,
   })
   const allTasks = result.data?.pages.flatMap((p) => p.items) ?? []
-  const tasks = allTasks.filter((item) => item.state !== 'CANCELLED')
-  const completedHistory = tasks.filter(
+  const tasks = allTasks.filter(
+    (item) => item.state !== 'CANCELLED' && item.state !== 'ARCHIVED',
+  )
+  const completedHistory = allTasks.filter(
     (item) =>
+      item.state === 'ARCHIVED' ||
       item.state === 'CLOSED' ||
-      (item.processes.length > 0 &&
+      (item.state !== 'CANCELLED' &&
+        item.processes.length > 0 &&
         item.processes.every((p) => p.status === 'COMPLETED')),
   )
   const deletedHistory = allTasks.filter((item) => item.state === 'CANCELLED')
@@ -246,6 +252,55 @@ function TaskList({
                   : [{ name: task.name, description: task.description }],
               })
               setTemplatesModalOpen(true)
+            }}
+            onArchiveTask={async (task) => {
+              await updateTask(
+                workspaceId,
+                task.id,
+                actor,
+                { type: 'task_archived', text: 'Archived completed task' },
+                (current, stamp) => ({
+                  ...current,
+                  state: 'ARCHIVED',
+                  closedAt: current.closedAt ?? stamp,
+                  updatedAt: stamp,
+                }),
+              )
+              await client.invalidateQueries({
+                queryKey: ['tracking-list', workspaceId],
+              })
+              import('../lib/serverApi')
+                .then(({ claimProjectRewardViaServer }) =>
+                  claimProjectRewardViaServer(),
+                )
+                .then((res) => {
+                  if (res.ok && res.data.awarded > 0) {
+                    window.dispatchEvent(
+                      new CustomEvent('workhard:toast', {
+                        detail: {
+                          kind: 'success',
+                          message: l(
+                            `เก็บเข้าประวัติแล้ว! รับรางวัลปิดงาน +${res.data.awarded} Gold`,
+                            `Archived! Earned +${res.data.awarded} Gold completion reward`,
+                          ),
+                        },
+                      }),
+                    )
+                  } else {
+                    window.dispatchEvent(
+                      new CustomEvent('workhard:toast', {
+                        detail: {
+                          kind: 'success',
+                          message: l(
+                            'เก็บงานเข้าประวัติเรียบร้อยแล้ว',
+                            'Task archived to history',
+                          ),
+                        },
+                      }),
+                    )
+                  }
+                })
+                .catch(() => {})
             }}
             onEditTask={(task) => {
               setTemplatePrefill(null)

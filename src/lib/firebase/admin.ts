@@ -20,6 +20,7 @@ import {
 import { getWorkhardFirestore } from './firestore'
 import { assertSafeId } from '../validation'
 import { logAuditEvent } from './auditLogs'
+import { TERMS_VERSION } from '../legalConfig'
 import {
   ADMIN_UID,
   ONLINE_WINDOW_MS,
@@ -72,6 +73,22 @@ export async function upsertOwnUserRecord(input: {
     // Do NOT retry setDoc on permission-denied (e.g. 30s heartbeat cooldown); only create on not-found!
     if (code === 'permission-denied') return
     if (code !== 'not-found') throw err
+    let termsAcceptedAt = Date.now()
+    let termsVersion: string = TERMS_VERSION
+    try {
+      const saved = localStorage.getItem('workhard-terms-accepted')
+      if (saved) {
+        const parsed = JSON.parse(saved) as { at?: unknown; version?: unknown }
+        if (typeof parsed.at === 'number' && Number.isFinite(parsed.at)) {
+          termsAcceptedAt = parsed.at
+        }
+        if (typeof parsed.version === 'string' && parsed.version) {
+          termsVersion = parsed.version
+        }
+      }
+    } catch {
+      // ignore storage errors
+    }
     await setDoc(ref, {
       uid: safeUid,
       email,
@@ -81,6 +98,8 @@ export async function upsertOwnUserRecord(input: {
       goldCoins: 0,
       loginStreak: 0,
       blocked: false,
+      termsAcceptedAt,
+      termsVersion,
       lastSeen: Date.now(),
       updatedAt: serverTimestamp(),
     })

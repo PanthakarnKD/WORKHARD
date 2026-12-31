@@ -4,6 +4,7 @@ import { Search, Crown } from 'lucide-react'
 import { useLocale } from './locale'
 import { firebaseConfig } from './lib/firebase/config'
 import PlanBadge from './PlanBadge'
+import './admin.css'
 
 export default function DemoAdminPage() {
   const { t, locale } = useLocale()
