@@ -236,3 +236,105 @@
     font-size: 10px;
   }
 }
+
+
+/* Color-coded status filter pills & due-date sort for AssignedTasksPage */
+.assigned-toolbar-right {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: nowrap;
+  flex-shrink: 0;
+}
+
+@media (max-width: 768px) {
+  .assigned-toolbar-right {
+    width: 100%;
+    flex-wrap: wrap;
+  }
+}
+
+.assigned-sort-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 38px;
+  padding: 0 13px;
+  border-radius: 12px;
+  border: 1px solid #cbd5e1;
+  background: #ffffff;
+  color: #1e293b;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background 150ms ease, border-color 150ms ease;
+}
+
+.assigned-sort-btn:hover {
+  background: #f8fafc;
+  border-color: #94a3b8;
+}
+
+.assigned-filters .assigned-filter-pill.is-assigned {
+  border-color: #bfdbfe;
+  background: #eff6ff;
+  color: #1d4ed8;
+}
+.assigned-filters .assigned-filter-pill.is-assigned[aria-pressed='true'] {
+  background: #2563eb;
+  border-color: #1d4ed8;
+  color: #ffffff;
+}
+.assigned-filters .assigned-filter-pill.is-assigned[aria-pressed='true'] span {
+  background: rgba(255, 255, 255, 0.22);
+  color: #ffffff;
+}
+
+.assigned-filters .assigned-filter-pill.is-in_progress {
+  border-color: #fde68a;
+  background: #fffbeb;
+  color: #b45309;
+}
+.assigned-filters .assigned-filter-pill.is-in_progress[aria-pressed='true'] {
+  background: #d97706;
+  border-color: #b45309;
+  color: #ffffff;
+}
+.assigned-filters .assigned-filter-pill.is-in_progress[aria-pressed='true'] span {
+  background: rgba(255, 255, 255, 0.22);
+  color: #ffffff;
+}
+
+.assigned-filters .assigned-filter-pill.is-completed {
+  border-color: #bbf7d0;
+  background: #f0fdf4;
+  color: #15803d;
+}
+.assigned-filters .assigned-filter-pill.is-completed[aria-pressed='true'] {
+  background: #15803d;
+  border-color: #166534;
+  color: #ffffff;
+}
+.assigned-filters .assigned-filter-pill.is-completed[aria-pressed='true'] span {
+  background: rgba(255, 255, 255, 0.22);
+  color: #ffffff;
+}
+
+.assigned-complete-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 10px;
+  border-radius: 999px;
+  border: 1px solid #16a34a;
+  background: #15803d;
+  color: #ffffff;
+  font-size: 11.5px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.assigned-complete-pill:hover {
+  background: #166534;
+}

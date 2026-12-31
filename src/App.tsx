@@ -396,7 +396,6 @@ function GoldBalancePill({
 
 export default function App() {
   const [menuOpen, setMenuOpen] = useState(false)
-  const [resizing, setResizing] = useState(false)
   const [isMobile, setIsMobile] = useState(
     () =>
       typeof window !== 'undefined' &&
@@ -422,16 +421,17 @@ export default function App() {
     message: string
   } | null>(null)
   const calendarWrapRef = useRef<HTMLDivElement | null>(null)
-  const sortedSidebarRooms = [...data.rooms].sort((a, b) => {
-    const rank = (room: (typeof data.rooms)[number]) => {
-      if (room.deletedAt) return -1
-      const starred = data.starredRoomIds.includes(room.id) ? 1 : 0
-      const premium = room.tier === 'premium' ? 1 : 0
-      const own = !room.ownerUid || room.ownerUid === user?.uid ? 1 : 0
-      return starred * 4 + premium * 2 + own
-    }
-    return rank(b) - rank(a)
-  })
+  const sortedSidebarRooms = data.rooms
+    .filter((room) => !room.deletedAt)
+    .sort((a, b) => {
+      const rank = (room: (typeof data.rooms)[number]) => {
+        const starred = data.starredRoomIds.includes(room.id) ? 1 : 0
+        const premium = room.tier === 'premium' ? 1 : 0
+        const own = !room.ownerUid || room.ownerUid === user?.uid ? 1 : 0
+        return starred * 4 + premium * 2 + own
+      }
+      return rank(b) - rank(a)
+    })
   const sidebarRoomsFlipRef = useFlipList<HTMLDivElement>(
     sortedSidebarRooms.map((r) => r.id).join(','),
     1000,
@@ -710,7 +710,7 @@ export default function App() {
           />
         )}
         <aside
-          className={`sidebar ${menuOpen ? 'open' : ''} ${sidebar.collapsed ? 'collapsed' : ''} ${resizing ? 'resizing' : ''}`}
+          className={`sidebar ${menuOpen ? 'open' : ''} ${sidebar.collapsed ? 'collapsed' : ''}`}
           style={{ width: sidebar.width }}
         >
           <div className="brand">
@@ -826,65 +826,40 @@ export default function App() {
                   >
                     <div ref={sidebarRoomsFlipRef}>
                       {sortedSidebarRooms.map((room) => {
-                          const isDeleting = Boolean(room.deletedAt)
-                          const starred =
-                            !isDeleting && data.starredRoomIds.includes(room.id)
-                          if (isDeleting) {
-                            return (
-                              <span
-                                key={room.id}
-                                data-flip-id={room.id}
-                                className="zone-room-link is-pending-delete is-locked"
-                                aria-disabled="true"
-                                title={
-                                  locale === 'th'
-                                    ? 'ห้องกำลังลบ'
-                                    : 'Deleting room'
-                                }
-                              >
-                                <span
-                                  className="zone-room-badge"
-                                  aria-hidden="true"
-                                >
-                                  <Building2 size={11} strokeWidth={2.3} />
-                                </span>
-                                <span>{room.name}</span>
-                              </span>
-                            )
-                          }
-                          return (
-                            <NavLink
-                              key={room.id}
-                              data-flip-id={room.id}
-                              to={'/rooms/' + room.id}
-                              className={({ isActive }) =>
-                                `zone-room-link ${isActive ? 'active' : ''}`
-                              }
-                              onClick={() => setMenuOpen(false)}
+                        const starred = data.starredRoomIds.includes(room.id)
+                        return (
+                          <NavLink
+                            key={room.id}
+                            data-flip-id={room.id}
+                            to={'/rooms/' + room.id}
+                            className={({ isActive }) =>
+                              `zone-room-link ${isActive ? 'active' : ''}`
+                            }
+                            onClick={() => setMenuOpen(false)}
+                          >
+                            <span
+                              className={`zone-room-badge ${room.tier === 'premium' ? 'is-premium' : ''}`}
+                              aria-hidden="true"
                             >
-                              <span
-                                className={`zone-room-badge ${room.tier === 'premium' ? 'is-premium' : ''}`}
-                                aria-hidden="true"
-                              >
-                                {room.tier === 'premium' ? (
-                                  <Crown size={11} strokeWidth={2.4} />
-                                ) : (
-                                  <Building2 size={11} strokeWidth={2.3} />
-                                )}
-                              </span>
-                              <span>{room.name}</span>
-                              {starred && (
-                                <Star
-                                  size={12}
-                                  className="zone-room-star"
-                                  fill="#f59e0b"
-                                  stroke="#f59e0b"
-                                  aria-hidden="true"
-                                />
+                              {room.tier === 'premium' ? (
+                                <Crown size={11} strokeWidth={2.4} />
+                              ) : (
+                                <Building2 size={11} strokeWidth={2.3} />
                               )}
-                            </NavLink>
-                          )
-                        })}
+                            </span>
+                            <span>{room.name}</span>
+                            {starred && (
+                              <Star
+                                size={12}
+                                className="zone-room-star"
+                                fill="#f59e0b"
+                                stroke="#f59e0b"
+                                aria-hidden="true"
+                              />
+                            )}
+                          </NavLink>
+                        )
+                      })}
                       <Link
                         to="/rooms?create=1"
                         className="zone-create-link"
@@ -928,23 +903,6 @@ export default function App() {
           </nav>
           <div className="sidebar-bottom-actions">
             <button
-              className="sidebar-toggle"
-              onClick={sidebar.toggle}
-              aria-label={t(
-                sidebar.collapsed ? 'expandSidebar' : 'collapseSidebar',
-              )}
-              title={t(sidebar.collapsed ? 'expandSidebar' : 'collapseSidebar')}
-            >
-              {sidebar.collapsed ? (
-                <PanelLeftOpen size={19} />
-              ) : (
-                <PanelLeftClose size={19} />
-              )}
-              <span>
-                {t(sidebar.collapsed ? 'expandSidebar' : 'collapseSidebar')}
-              </span>
-            </button>
-            <button
               className="mobile-sidebar-close"
               onClick={() => setMenuOpen(false)}
             >
@@ -952,32 +910,31 @@ export default function App() {
             </button>
           </div>
           <div className="sidebar-footer">
-            <span className="footer-dots" aria-hidden="true">
-              <i />
-              <i />
-              <i />
-              <i />
-            </span>{' '}
-            WORKHARD
+            <span className="sidebar-footer-brand">
+              <span className="footer-dots" aria-hidden="true">
+                <i />
+                <i />
+                <i />
+                <i />
+              </span>{' '}
+              WORKHARD
+            </span>
+            <button
+              type="button"
+              className="sidebar-toggle is-icon-only"
+              onClick={sidebar.toggle}
+              aria-label={t(
+                sidebar.collapsed ? 'expandSidebar' : 'collapseSidebar',
+              )}
+              title={t(sidebar.collapsed ? 'expandSidebar' : 'collapseSidebar')}
+            >
+              {sidebar.collapsed ? (
+                <PanelLeftOpen size={18} />
+              ) : (
+                <PanelLeftClose size={18} />
+              )}
+            </button>
           </div>
-          <div
-            className="sidebar-resizer"
-            role="separator"
-            aria-orientation="vertical"
-            aria-label={t('resizeSidebar')}
-            aria-valuemin={sidebar.min}
-            aria-valuemax={sidebar.max}
-            aria-valuenow={sidebar.width}
-            tabIndex={0}
-            onPointerDown={(event) => {
-              event.currentTarget.setPointerCapture(event.pointerId)
-              setResizing(true)
-            }}
-            onLostPointerCapture={() => setResizing(false)}
-            onPointerMove={sidebar.onPointerMove}
-            onKeyDown={sidebar.onKeyDown}
-            onDoubleClick={sidebar.toggle}
-          />
         </aside>
         <main
           className="main-area"
@@ -1225,10 +1182,11 @@ export default function App() {
               </div>
             </div>
           )}
-          <div
-            key={location.pathname}
-            className={`route-motion ${swipeDir ? `swipe-${swipeDir}` : ''}`}
-          >
+          <div className="main-workspace-row">
+            <div
+              key={location.pathname}
+              className={`route-motion ${swipeDir ? `swipe-${swipeDir}` : ''}`}
+            >
             <Suspense
               fallback={
                 <div className="content" role="status">
@@ -1282,30 +1240,31 @@ export default function App() {
                 />
               </Routes>
             </Suspense>
+            </div>
+            {isMobile && teamOpen && (
+              <button
+                type="button"
+                className="mobile-team-backdrop"
+                aria-label={t('hideTeam')}
+                onClick={() => setTeamOpen(false)}
+              />
+            )}
+            <div
+              className={`team-drawer ${effectiveTeamOpen ? 'visible' : ''} ${isDesktopWide ? 'is-pinned-desktop' : ''}`}
+              aria-hidden={!effectiveTeamOpen}
+              inert={!effectiveTeamOpen}
+              onTouchStart={handleSwipeStart}
+              onTouchEnd={handleSwipeEnd}
+            >
+              <Suspense fallback={null}>
+                <TeamPanel
+                  onClose={() => setTeamOpen(false)}
+                  closable={!isDesktopWide}
+                />
+              </Suspense>
+            </div>
           </div>
         </main>
-        {isMobile && teamOpen && (
-          <button
-            type="button"
-            className="mobile-team-backdrop"
-            aria-label={t('hideTeam')}
-            onClick={() => setTeamOpen(false)}
-          />
-        )}
-        <div
-          className={`team-drawer ${effectiveTeamOpen ? 'visible' : ''} ${isDesktopWide ? 'is-pinned-desktop' : ''}`}
-          aria-hidden={!effectiveTeamOpen}
-          inert={!effectiveTeamOpen}
-          onTouchStart={handleSwipeStart}
-          onTouchEnd={handleSwipeEnd}
-        >
-          <Suspense fallback={null}>
-            <TeamPanel
-              onClose={() => setTeamOpen(false)}
-              closable={!isDesktopWide}
-            />
-          </Suspense>
-        </div>
         {isMobile && (
           <nav
             className="mobile-bottom-nav"

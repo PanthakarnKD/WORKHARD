@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import {
+  ArrowUpDown,
   ArrowUpRight,
   CalendarDays,
   CheckCircle2,
@@ -26,7 +27,10 @@ export default function AssignedTasksPage() {
   const { data, updateRoomScene, patchRoomProcess } = useLocalWorkspace()
   const { user } = useAuth()
   const { l } = useTrackingText()
-  const [filter, setFilter] = useState<'all' | 'open' | 'completed'>('all')
+  const [filter, setFilter] = useState<
+    'all' | 'assigned' | 'in_progress' | 'completed'
+  >('all')
+  const [dueSort, setDueSort] = useState<'nearest' | 'farthest'>('nearest')
   const [search, setSearch] = useState('')
   const currentUserId = user?.uid ?? data.id
   const processes = assignedRoomProcesses(
@@ -92,22 +96,33 @@ export default function AssignedTasksPage() {
         }),
     })),
   ]
-  const visible = entries.filter(
-    (item) =>
-      (filter === 'all' || (filter === 'completed') === item.completed) &&
-      [item.name, item.room.name, item.source]
-        .join(' ')
-        .toLocaleLowerCase()
-        .includes(search.trim().toLocaleLowerCase()),
-  )
+  const visible = entries
+    .filter(
+      (item) =>
+        (filter === 'all' || item.status === filter) &&
+        [item.name, item.room.name, item.source]
+          .join(' ')
+          .toLocaleLowerCase()
+          .includes(search.trim().toLocaleLowerCase()),
+    )
+    .sort((a, b) => {
+      const aHas = Boolean(a.due)
+      const bHas = Boolean(b.due)
+      if (!aHas && !bHas) return 0
+      if (!aHas) return 1
+      if (!bHas) return -1
+      return dueSort === 'nearest'
+        ? a.due.localeCompare(b.due)
+        : b.due.localeCompare(a.due)
+    })
   const counts = {
     all: entries.length,
-    open: entries.filter((e) => !e.completed).length,
-    completed: entries.filter((e) => e.completed).length,
+    assigned: entries.filter((e) => e.status === 'assigned').length,
+    in_progress: entries.filter((e) => e.status === 'in_progress').length,
+    completed: entries.filter((e) => e.status === 'completed').length,
   }
   return (
     <div className="content tracking-page assigned-page">
-      <div className="eyebrow">WORKHARD / Assigned tasks</div>
       <div className="assigned-page-heading">
         <span className="assigned-heading-icon">
           <ClipboardList size={25} />
@@ -127,30 +142,53 @@ export default function AssignedTasksPage() {
           className="assigned-filters"
           aria-label={l('กรองสถานะ', 'Filter status')}
         >
-          {(['all', 'open', 'completed'] as const).map((value) => (
-            <button
-              key={value}
-              aria-pressed={filter === value}
-              onClick={() => setFilter(value)}
-            >
-              {value === 'all'
-                ? l('ทั้งหมด', 'All')
-                : value === 'open'
-                  ? l('รอทำ', 'Open')
-                  : l('เสร็จแล้ว', 'Completed')}{' '}
-              <span>{counts[value]}</span>
-            </button>
-          ))}
+          {(['all', 'assigned', 'in_progress', 'completed'] as const).map(
+            (value) => (
+              <button
+                key={value}
+                type="button"
+                className={`assigned-filter-pill is-${value}`}
+                aria-pressed={filter === value}
+                onClick={() => setFilter(value)}
+              >
+                {value === 'all'
+                  ? l('ทั้งหมด', 'All')
+                  : value === 'assigned'
+                    ? l('รับงาน', 'Assigned')
+                    : value === 'in_progress'
+                      ? l('กำลังดำเนินการ', 'In progress')
+                      : l('สำเร็จ', 'Completed')}{' '}
+                <span>{counts[value]}</span>
+              </button>
+            ),
+          )}
         </div>
-        <label className="assigned-search">
-          <Search size={17} />
-          <input
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder={l('ค้นหางานหรือห้อง', 'Search tasks or rooms')}
-            aria-label={l('ค้นหางานหรือห้อง', 'Search tasks or rooms')}
-          />
-        </label>
+        <div className="assigned-toolbar-right">
+          <button
+            type="button"
+            className="assigned-sort-btn"
+            aria-label={l('เรียงตามกำหนดส่ง', 'Sort by due date')}
+            onClick={() =>
+              setDueSort((prev) =>
+                prev === 'nearest' ? 'farthest' : 'nearest',
+              )
+            }
+          >
+            <ArrowUpDown size={14} aria-hidden="true" />
+            {dueSort === 'nearest'
+              ? l('กำหนดใกล้ที่สุด', 'Nearest due')
+              : l('กำหนดไกลที่สุด', 'Farthest due')}
+          </button>
+          <label className="assigned-search">
+            <Search size={17} />
+            <input
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder={l('ค้นหางานหรือห้อง', 'Search tasks or rooms')}
+              aria-label={l('ค้นหางานหรือห้อง', 'Search tasks or rooms')}
+            />
+          </label>
+        </div>
       </div>
       {visible.length === 0 ? (
         <section className="assigned-empty">
@@ -180,16 +218,6 @@ export default function AssignedTasksPage() {
                 <span className="assigned-number" aria-hidden="true">
                   {index + 1}.
                 </span>
-                <label className="assigned-check">
-                  <input
-                    type="checkbox"
-                    checked={item.completed}
-                    onChange={(e) => item.setCompleted(e.target.checked)}
-                    aria-label={
-                      l('ทำเครื่องหมายเสร็จ', 'Mark completed') + ': ' + item.name
-                    }
-                  />
-                </label>
                 <div className="assigned-row-main">
                   <div className="assigned-row-title-line">
                     <strong>{item.name}</strong>
@@ -219,6 +247,16 @@ export default function AssignedTasksPage() {
                       >
                         <Play size={11} aria-hidden="true" />
                         {l('รับงาน', 'Accept')}
+                      </button>
+                    )}
+                    {item.status === 'in_progress' && (
+                      <button
+                        type="button"
+                        className="assigned-complete-pill"
+                        onClick={() => item.setStatus('completed')}
+                      >
+                        <CheckCircle2 size={11} aria-hidden="true" />
+                        {l('สำเร็จ', 'Mark completed')}
                       </button>
                     )}
                   </div>

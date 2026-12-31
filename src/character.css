@@ -6,10 +6,13 @@
 }
 .profile-avatar:has(.dress-character) {
   position: relative;
-  width: 42px;
-  height: 56px;
-  border-radius: 12px;
-  background: #e3ecff;
+  width: 46px;
+  height: 60px;
+  border-radius: 0;
+  background: transparent;
+  border: none;
+  box-shadow: none;
+  overflow: visible;
 }
 .profile-photo-badge {
   position: absolute;

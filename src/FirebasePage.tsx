@@ -30,7 +30,6 @@ export default function FirebasePage() {
   }
   return (
     <div className="content">
-      <div className="eyebrow">{t('workspace')}</div>
       <h1>{t('firebaseTitle')}</h1>
       <section className="firebase-card">
         <div className="firebase-heading">

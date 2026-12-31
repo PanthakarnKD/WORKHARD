@@ -345,9 +345,6 @@ export default function AdminPage() {
     <div className="content admin-page">
       <div className="section-heading">
         <div>
-          <div className="eyebrow">
-            <ShieldCheck size={14} aria-hidden="true" /> Admin Only
-          </div>
           <h1>{l('จัดการผู้ใช้งาน', 'User Administration')}</h1>
         </div>
         <button

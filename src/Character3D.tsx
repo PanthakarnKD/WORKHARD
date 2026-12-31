@@ -632,39 +632,116 @@ function Character3DInner({
               )}
           </div>
 
-          {/* ==================== 3.5. 3D SCULPTED BACK WINGS ==================== */}
+          {/* ==================== 3.5. TRUE 3D SCULPTED MULTI-FEATHER BACK WINGS ==================== */}
           {wings && (
             <>
-              <div
-                className="v3d-wing-plane"
-                style={{
-                  transform: 'translate3d(-54px, -46px, -16px) rotateY(24deg)',
-                }}
-              >
-                <svg viewBox="0 0 42 46" width="46" height="50" aria-hidden="true">
-                  <path
-                    d="M40 24 C28 4 10 0 3 12 C9 19 8 28 15 35 C22 41 33 38 40 31 Z"
-                    fill={wings.color}
-                    stroke={wings.accent}
-                    strokeWidth="2.4"
+              {/* Center back harness gem */}
+              <VoxelBox
+                w={10}
+                h={10}
+                d={5}
+                x={0}
+                y={-22}
+                z={-12}
+                front={wings.accent}
+                side={wings.color}
+              />
+              {([-1, 1] as const).map((side) => (
+                <div key={`wing-${side}`} style={{ transformStyle: 'preserve-3d' }}>
+                  {/* Root Wing Joint */}
+                  <VoxelBox
+                    w={14}
+                    h={10}
+                    d={6}
+                    x={side * 12}
+                    y={-24}
+                    z={-14}
+                    ry={side * -22}
+                    rz={side * -14}
+                    front={wings.accent}
+                    side={wings.color}
                   />
-                </svg>
-              </div>
-              <div
-                className="v3d-wing-plane"
-                style={{
-                  transform: 'translate3d(8px, -46px, -16px) rotateY(-24deg)',
-                }}
-              >
-                <svg viewBox="0 0 42 46" width="46" height="50" aria-hidden="true">
-                  <path
-                    d="M2 24 C14 4 32 0 39 12 C33 19 34 28 27 35 C20 41 9 38 2 31 Z"
-                    fill={wings.color}
-                    stroke={wings.accent}
-                    strokeWidth="2.4"
+                  {/* Upper Swept Primary Crest Feather (outer tip) */}
+                  <VoxelBox
+                    w={34}
+                    h={11}
+                    d={5}
+                    x={side * 34}
+                    y={-34}
+                    z={-21}
+                    ry={side * -28}
+                    rz={side * -22}
+                    front={wings.color}
+                    side={wings.accent}
+                    top={wings.accent}
                   />
-                </svg>
-              </div>
+                  {/* Upper Accent Tip Extension */}
+                  <VoxelBox
+                    w={16}
+                    h={7}
+                    d={4}
+                    x={side * 52}
+                    y={-41}
+                    z={-26}
+                    ry={side * -32}
+                    rz={side * -28}
+                    front={wings.accent}
+                    side={wings.color}
+                  />
+                  {/* Mid Primary Feather Layer */}
+                  <VoxelBox
+                    w={32}
+                    h={10}
+                    d={5}
+                    x={side * 32}
+                    y={-22}
+                    z={-20}
+                    ry={side * -26}
+                    rz={side * -10}
+                    front={wings.color}
+                    side={wings.accent}
+                  />
+                  {/* Inner Accent Trim Bar */}
+                  <VoxelBox
+                    w={24}
+                    h={5}
+                    d={6}
+                    x={side * 28}
+                    y={-26}
+                    z={-19}
+                    ry={side * -26}
+                    rz={side * -16}
+                    front={wings.accent}
+                    side={wings.color}
+                  />
+                  {/* Lower Secondary Feather Layer */}
+                  <VoxelBox
+                    w={26}
+                    h={9}
+                    d={4}
+                    x={side * 28}
+                    y={-11}
+                    z={-19}
+                    ry={side * -24}
+                    rz={side * 4}
+                    front={wings.color}
+                    side={wings.accent}
+                  />
+                  {/* Lower Trailing Plume */}
+                  <VoxelBox
+                    w={18}
+                    h={8}
+                    d={4}
+                    x={side * 22}
+                    y={-2}
+                    z={-17}
+                    ry={side * -20}
+                    rz={side * 16}
+                    front={wings.accent}
+                    side={wings.color}
+                  />
+                </div>
+              ))}
             </>
           )}
 

@@ -75,7 +75,13 @@ service cloud.firestore {
     }
 
     function isGoldOnlyItem(key) {
-      return key in ['hat:2', 'bottom:7', 'shoes:3', 'glasses:3', 'held:3'];
+      return key in [
+        'top:22', 'bottom:7', 'bottom:22', 'shoes:3',
+        'hat:2', 'glasses:3', 'held:3',
+        'necklace:3', 'necklace:9',
+        'earring:3', 'earring:9',
+        'wrist:4', 'wrist:9'
+      ];
     }
 
     function canWearSlot(slot, idx, owned) {

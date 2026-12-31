@@ -48,7 +48,7 @@ label {
   .topbar {
     position: sticky;
     top: 0;
-    z-index: 35;
+    z-index: 70;
     min-height: 54px;
     padding: max(8px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right)) 8px max(12px, env(safe-area-inset-left));
     background: rgba(255, 255, 255, 0.92);
@@ -252,7 +252,11 @@ label {
   .mobile-team-backdrop {
     display: block;
     position: fixed;
-    inset: 0;
+    position: fixed;
+    top: calc(54px + env(safe-area-inset-top));
+    left: 0;
+    right: 0;
+    bottom: 0;
     z-index: 60;
     border: 0;
     background: rgba(15, 23, 42, 0.42);
@@ -262,12 +266,12 @@ label {
 
   .team-drawer {
     position: fixed !important;
-    top: 0;
+    top: calc(54px + env(safe-area-inset-top)) !important;
     right: 0;
     bottom: 0;
     z-index: 65 !important;
     width: min(88vw, 340px) !important;
-    height: 100dvh;
+    height: calc(100dvh - 54px - env(safe-area-inset-top)) !important;
     visibility: hidden;
     pointer-events: none;
     transform: translateX(100%) !important;
@@ -288,10 +292,10 @@ label {
 
   .team-panel {
     width: 100% !important;
-    height: 100dvh;
+    height: 100% !important;
     transform: none !important;
     opacity: 1 !important;
-    padding-top: max(10px, env(safe-area-inset-top));
+    padding-top: 10px;
     padding-bottom: max(16px, env(safe-area-inset-bottom));
   }
 

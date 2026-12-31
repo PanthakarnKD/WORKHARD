@@ -1,5 +1,14 @@
 import { lazy, Suspense, useEffect, useState } from 'react'
-import { Briefcase, Copy, Crown, Mail, Pencil, Trash2, User } from 'lucide-react'
+import {
+  Briefcase,
+  Copy,
+  Crown,
+  Mail,
+  Pencil,
+  ShieldCheck,
+  Trash2,
+  User,
+} from 'lucide-react'
 import { useLocale } from './locale'
 import { useLocalWorkspace } from './localWorkspace'
 import { useAuth } from './authContext'
@@ -117,12 +126,23 @@ export default function ProfileCard() {
       </div>
 
       {editing && (
-        <Modal title={t('profile')} onClose={() => setEditing(false)}>
-          <div className="profile-sheet profile-modern">
+        <Modal
+          title={t('profile')}
+          onClose={() => setEditing(false)}
+          headerActions={
+            <span className="profile-status-pill">
+              <span className="profile-status-dot" aria-hidden="true" />
+              {user?.emailVerified
+                ? 'ONLINE · VERIFIED'
+                : 'ONLINE'}
+            </span>
+          }
+        >
+          <div className="profile-sheet profile-modern is-light-glass">
             {/* 1. Email Bar */}
             <div className="profile-glass-row">
               <span className="profile-field-icon">
-                <Mail size={15} aria-hidden="true" />
+                <Mail size={16} aria-hidden="true" />
               </span>
               <div className="profile-field-body">
                 <small>{l('อีเมล', 'Email')}</small>
@@ -130,12 +150,16 @@ export default function ProfileCard() {
               </div>
               <button
                 type="button"
-                className="icon-button"
+                className="profile-copy-btn"
                 onClick={copyIdentity}
                 aria-label={l('คัดลอก Email', 'Copy email')}
                 title={l('คัดลอก Email', 'Copy email')}
               >
-                <Copy size={16} />
+                <span className="profile-copy-label">
+                  <b>COPY</b>
+                  <small>{l('คัดลอก', 'Copy')}</small>
+                </span>
+                <Copy size={15} aria-hidden="true" />
               </button>
             </div>
             {copyMessage && (
@@ -209,9 +233,19 @@ export default function ProfileCard() {
                       {displayName}
                     </strong>
                     {!canEditName && (
-                      <span className="nickname-cooldown" role="status">
-                        {l('รอ', 'Wait')} {formatCountdown(nameCooldown)}
-                      </span>
+                      <div className="profile-cooldown-row" role="status">
+                        <span className="nickname-cooldown">
+                          {l('รอ', 'Wait')} {formatCountdown(nameCooldown)}
+                        </span>
+                        <span className="profile-cooldown-track" aria-hidden="true">
+                          <span
+                            className="profile-cooldown-fill"
+                            style={{
+                              width: `${Math.max(6, Math.min(100, Math.round(((DAY_MS - nameCooldown) / DAY_MS) * 100)))}%`,
+                            }}
+                          />
+                        </span>
+                      </div>
                     )}
                   </>
                 )}
@@ -278,13 +312,31 @@ export default function ProfileCard() {
                   </form>
                 ) : (
                   <>
-                    <strong className="profile-meta-value">
-                      {data.position || l('ยังไม่ระบุ', 'Not set')}
-                    </strong>
+                    <div className="profile-pos-value-row">
+                      <strong className="profile-meta-value">
+                        {data.position || l('ยังไม่ระบุ', 'Not set')}
+                      </strong>
+                      {isAdminUid(user?.uid) && (
+                        <span className="profile-admin-chip">
+                          <ShieldCheck size={11} aria-hidden="true" />
+                          ADMIN
+                        </span>
+                      )}
+                    </div>
                     {!canEditPos && (
-                      <span className="nickname-cooldown" role="status">
-                        {l('รอ', 'Wait')} {formatCountdown(posCooldown)}
-                      </span>
+                      <div className="profile-cooldown-row" role="status">
+                        <span className="nickname-cooldown">
+                          {l('รอ', 'Wait')} {formatCountdown(posCooldown)}
+                        </span>
+                        <span className="profile-cooldown-track" aria-hidden="true">
+                          <span
+                            className="profile-cooldown-fill"
+                            style={{
+                              width: `${Math.max(6, Math.min(100, Math.round(((DAY_MS - posCooldown) / DAY_MS) * 100)))}%`,
+                            }}
+                          />
+                        </span>
+                      </div>
                     )}
                   </>
                 )}
@@ -295,16 +347,50 @@ export default function ProfileCard() {
             <div
               className={`profile-member-box ${data.plan === 'gold' ? 'is-gold' : ''}`}
             >
-              <PlanBadge plan={data.plan} />
+              <div className="profile-member-left">
+                {data.plan === 'gold' ? (
+                  <>
+                    <span className="profile-gold-crown-orb" aria-hidden="true">
+                      <Crown size={18} />
+                    </span>
+                    <strong className="profile-gold-title">★ Gold Member</strong>
+                  </>
+                ) : (
+                  <PlanBadge plan={data.plan} />
+                )}
+              </div>
               {data.plan === 'gold' ? (
-                <span className="gold-expiry-text">
-                  {data.goldExpiresAt
-                    ? l(
-                        `หมดอายุ: ${new Intl.DateTimeFormat('th-TH', { dateStyle: 'medium' }).format(data.goldExpiresAt)}`,
-                        `Expires: ${new Intl.DateTimeFormat('en-GB', { dateStyle: 'medium' }).format(data.goldExpiresAt)}`,
-                      )
-                    : l('สมาชิก Gold Member', 'Gold Member active')}
-                </span>
+                <div className="profile-gold-right">
+                  <span className="gold-expiry-text">
+                    {data.goldExpiresAt
+                      ? l(
+                          `หมดอายุ: ${new Intl.DateTimeFormat('th-TH', { dateStyle: 'medium' }).format(data.goldExpiresAt)}`,
+                          `Expires: ${new Intl.DateTimeFormat('en-GB', { dateStyle: 'medium' }).format(data.goldExpiresAt)}`,
+                        )
+                      : l('สมาชิก Gold Member', 'Gold Member active')}
+                  </span>
+                  <span className="profile-gold-bar" aria-hidden="true">
+                    <span
+                      style={{
+                        width: `${
+                          data.goldExpiresAt
+                            ? Math.max(
+                                10,
+                                Math.min(
+                                  100,
+                                  Math.round(
+                                    ((data.goldExpiresAt - now) /
+                                      (30 * DAY_MS)) *
+                                      100,
+                                  ),
+                                ),
+                              )
+                            : 100
+                        }%`,
+                      }}
+                    />
+                  </span>
+                </div>
               ) : (
                 <button
                   type="button"
@@ -321,8 +407,9 @@ export default function ProfileCard() {
               <GoldPromoModal onClose={() => setShowPromo(false)} />
             )}
 
-            {/* 4. 3D Stage with 360° Avatar & Bottom-Right Wardrobe Icon */}
-            <div className="avatar-stage office-3d-stage">
+            {/* 4. 3D Stage with 360° Avatar, Holographic Pedestal & Bottom-Right Wardrobe Icon */}
+            <div className="avatar-stage office-3d-stage is-light-pedestal">
+              <div className="profile-holo-pedestal" aria-hidden="true" />
               <Suspense
                 fallback={
                   <div className="avatar-stage-fallback">

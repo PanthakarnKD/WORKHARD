@@ -258,7 +258,7 @@ function RoomInterior({ room }: { room: Room }) {
             )}
           </p>
           <Link to="/rooms" className="primary-action">
-            {l('กลับไปหน้า Work zone', 'Back to Work zone')}
+            {l('กลับไปหน้า Office zone', 'Back to Office zone')}
           </Link>
         </section>
       </div>

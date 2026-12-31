@@ -171,7 +171,6 @@ export default function DashboardPage() {
   }
   return (
     <div className="content dashboard-page">
-      <div className="eyebrow">WORKHARD / Dashboard</div>
       <h1>Dashboard</h1>
       {(() => {
         const hasProfile = Boolean(data.nickname.trim()) && data.profileSetupDone

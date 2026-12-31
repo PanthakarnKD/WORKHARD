@@ -112,6 +112,8 @@ export const topStyles: readonly TopStyleDef[] = [
   { name: ['Noir Zip Jacket', 'Noir Zip Jacket'], color: '#1e293b', side: '#0f172a', accent: '#fbbf24', detail: 'zip', rarity: 'gold', gender: 'female' },
   { name: ['Plum Tailored Blazer', 'Plum Tailored Blazer'], color: '#3b0764', side: '#1e0338', accent: '#f5d0fe', detail: 'badge', rarity: 'purple', gender: 'female' },
   { name: ['Ruby Gala Blazer', 'Ruby Gala Blazer'], color: '#9f1239', side: '#4c0519', accent: '#fde047', detail: 'lapel', rarity: 'red', gender: 'female' },
+  // Gold Member Exclusive Top (22)
+  { name: ['Imperial Gold Blazer', 'Imperial Gold Blazer'], color: '#eab308', side: '#a16207', accent: '#fef9c3', detail: 'lapel', rarity: 'gold' },
 ] as const
 
 export type BottomStyleDef = {
@@ -132,11 +134,11 @@ export const bottomStyles: readonly BottomStyleDef[] = [
   { name: ['Charcoal Tailored Slacks', 'Charcoal Tailored Slacks'], color: '#4a5568', side: '#2d3748', accent: '#cbd5e1', shape: 'pants', rarity: 'green' },
   { name: ['Sage Joggers', 'Sage Joggers'], color: '#5fa38a', side: '#3f7f67', accent: '#bbf7d0', shape: 'pants', rarity: 'green' },
   { name: ['Rose Cotton Shorts', 'Rose Cotton Shorts'], color: '#c87389', side: '#9e4f64', accent: '#fbcfe8', shape: 'shorts', rarity: 'blue' },
-  { name: ['Navy A-Line Skirt', 'Navy A-Line Skirt'], color: '#415a88', side: '#2a3f66', accent: '#93c5fd', shape: 'skirt', rarity: 'blue' },
-  { name: ['Coral Trim Skirt', 'Coral Trim Skirt'], color: '#db7a6c', side: '#b05548', accent: '#fde047', shape: 'skirt', rarity: 'gold' },
-  { name: ['Golden Pleated Skirt', 'Golden Pleated Skirt'], color: '#d9a53b', side: '#a87a1e', accent: '#fef9c3', shape: 'pleats', rarity: 'gold' },
-  { name: ['Violet Midi Skirt', 'Violet Midi Skirt'], color: '#7c3aed', side: '#5b21b6', accent: '#f3e8ff', shape: 'skirt', rarity: 'purple' },
-  { name: ['Crimson Pleated Skirt', 'Crimson Pleated Skirt'], color: '#b91c1c', side: '#7f1d1d', accent: '#fde047', shape: 'pleats', rarity: 'red' },
+  { name: ['Navy A-Line Skirt', 'Navy A-Line Skirt'], color: '#415a88', side: '#2a3f66', accent: '#93c5fd', shape: 'skirt', rarity: 'blue', gender: 'female' },
+  { name: ['Coral Trim Skirt', 'Coral Trim Skirt'], color: '#db7a6c', side: '#b05548', accent: '#fde047', shape: 'skirt', rarity: 'gold', gender: 'female' },
+  { name: ['Golden Pleated Skirt', 'Golden Pleated Skirt'], color: '#eab308', side: '#a16207', accent: '#fef9c3', shape: 'pleats', rarity: 'gold', gender: 'female' },
+  { name: ['Violet Midi Skirt', 'Violet Midi Skirt'], color: '#7c3aed', side: '#5b21b6', accent: '#f3e8ff', shape: 'skirt', rarity: 'purple', gender: 'female' },
+  { name: ['Crimson Pleated Skirt', 'Crimson Pleated Skirt'], color: '#b91c1c', side: '#7f1d1d', accent: '#fde047', shape: 'pleats', rarity: 'red', gender: 'female' },
   // Male Pants (10..15)
   { name: ['Indigo Straight Jeans', 'Indigo Straight Jeans'], color: '#3b5998', side: '#243b6b', accent: '#93c5fd', shape: 'pants', rarity: 'gray', gender: 'male' },
   { name: ['Olive Cargo Pants', 'Olive Cargo Pants'], color: '#3f4f3c', side: '#283326', accent: '#86efac', shape: 'pants', cargo: true, rarity: 'green', gender: 'male' },
@@ -151,6 +153,8 @@ export const bottomStyles: readonly BottomStyleDef[] = [
   { name: ['Noir Utility Pants', 'Noir Utility Pants'], color: '#1e293b', side: '#0f172a', accent: '#fbbf24', shape: 'pants', cargo: true, rarity: 'gold', gender: 'female' },
   { name: ['Plum Tailored Trousers', 'Plum Tailored Trousers'], color: '#3b0764', side: '#1e0338', accent: '#e879f9', shape: 'pants', rarity: 'purple', gender: 'female' },
   { name: ['Wine Wide Trousers', 'Wine Wide Trousers'], color: '#881337', side: '#4c0519', accent: '#fde047', shape: 'pants', rarity: 'red', gender: 'female' },
+  // Gold Member Exclusive Male Bottom (22)
+  { name: ['Imperial Gold Trousers', 'Imperial Gold Trousers'], color: '#eab308', side: '#a16207', accent: '#fef9c3', shape: 'pants', rarity: 'gold', gender: 'male' },
 ] as const
 
 export type ShoeStyleDef = {
@@ -300,14 +304,14 @@ export const necklaceStyles: readonly AccessoryDef[] = [
   { name: ['Silver Box Chain', 'Silver Box Chain'], color: '#cbd5e1', accent: '#f8fafc', style: 'chain', rarity: 'gray', gender: 'male' },
   { name: ['Steel Dog Tag', 'Steel Dog Tag'], color: '#94a3b8', accent: '#4ade80', style: 'tag', rarity: 'green', gender: 'male' },
   { name: ['Silver Cross Pendant', 'Silver Cross Pendant'], color: '#e2e8f0', accent: '#38bdf8', style: 'cross', rarity: 'blue', gender: 'male' },
-  { name: ['Gold Diamond Chain', 'Gold Diamond Chain'], color: '#f8fafc', accent: '#fbbf24', style: 'gem', rarity: 'gold', gender: 'male' },
+  { name: ['Imperial Gold Chain', 'Imperial Gold Chain'], color: '#f59e0b', accent: '#fef08a', style: 'gem', rarity: 'gold', gender: 'male' },
   { name: ['Amethyst Gold Pendant', 'Amethyst Gold Pendant'], color: '#facc15', accent: '#a855f7', style: 'royal', rarity: 'purple', gender: 'male' },
   { name: ['Onyx Ruby Pendant', 'Onyx Ruby Pendant'], color: '#18181b', accent: '#ef4444', style: 'soul', rarity: 'red', gender: 'male' },
   // Female Necklaces (6..11)
   { name: ['Fine Silver Chain', 'Fine Silver Chain'], color: '#e2e8f0', accent: '#ffffff', style: 'chain', rarity: 'gray', gender: 'female' },
   { name: ['Rose Heart Pendant', 'Rose Heart Pendant'], color: '#f472b6', accent: '#fecdd3', style: 'heart', rarity: 'green', gender: 'female' },
   { name: ['Classic Pearl Strand', 'Classic Pearl Strand'], color: '#f8fafc', accent: '#bfdbfe', style: 'pearl', rarity: 'blue', gender: 'female' },
-  { name: ['Gold Velvet Choker', 'Gold Velvet Choker'], color: '#1e293b', accent: '#fbbf24', style: 'choker', rarity: 'gold', gender: 'female' },
+  { name: ['Imperial Gold Choker', 'Imperial Gold Choker'], color: '#f59e0b', accent: '#fef08a', style: 'choker', rarity: 'gold', gender: 'female' },
   { name: ['Sapphire Drop Necklace', 'Sapphire Drop Necklace'], color: '#38bdf8', accent: '#c084fc', style: 'royal', rarity: 'purple', gender: 'female' },
   { name: ['Crescent Moon Necklace', 'Crescent Moon Necklace'], color: '#fde047', accent: '#f43f5e', style: 'moon', rarity: 'red', gender: 'female' },
 ] as const
@@ -317,7 +321,7 @@ export const earringStyles: readonly AccessoryDef[] = [
   { name: ['Silver Stud Earrings', 'Silver Stud Earrings'], color: '#cbd5e1', accent: '#ffffff', style: 'stud', rarity: 'gray', gender: 'male' },
   { name: ['Black Hoop Earrings', 'Black Hoop Earrings'], color: '#18181b', accent: '#4ade80', style: 'hoop', rarity: 'green', gender: 'male' },
   { name: ['Silver Cross Earrings', 'Silver Cross Earrings'], color: '#e2e8f0', accent: '#38bdf8', style: 'cross', rarity: 'blue', gender: 'male' },
-  { name: ['Diamond Stud Earrings', 'Diamond Stud Earrings'], color: '#f8fafc', accent: '#fbbf24', style: 'diamond', rarity: 'gold', gender: 'male' },
+  { name: ['Royal Gold Studs', 'Royal Gold Studs'], color: '#f59e0b', accent: '#fef08a', style: 'diamond', rarity: 'gold', gender: 'male' },
   { name: ['Amethyst Drop Earrings', 'Amethyst Drop Earrings'], color: '#a855f7', accent: '#f5d0fe', style: 'dragon', rarity: 'purple', gender: 'male' },
   { name: ['Ruby Drop Earrings', 'Ruby Drop Earrings'], color: '#ef4444', accent: '#fde047', style: 'celestial', rarity: 'red', gender: 'male' },
   // Female Earrings (6..11)
@@ -394,12 +398,29 @@ export type WardrobeItem = {
 }
 
 const GOLD_ONLY_KEYS = new Set([
-  'hat:2',
+  'top:22',
   'bottom:7',
+  'bottom:22',
   'shoes:3',
+  'hat:2',
   'glasses:3',
   'held:3',
+  'necklace:3',
+  'necklace:9',
+  'earring:3',
+  'earring:9',
+  'wrist:4',
+  'wrist:9',
 ])
+
+const WINGS_PRICES: Record<Rarity, number> = {
+  gray: 800,
+  green: 1000,
+  blue: 1200,
+  gold: 2200,
+  purple: 3800,
+  red: 6500,
+}
 
 export const wardrobeCatalog: WardrobeItem[] = [
   ...topStyles.map((s, index) => ({
@@ -499,7 +520,7 @@ export const wardrobeCatalog: WardrobeItem[] = [
     name: s.name,
     color: s.color,
     rarity: s.rarity,
-    price: rarityMeta[s.rarity].price,
+    price: WINGS_PRICES[s.rarity],
     gender: s.gender,
   })),
 ].map((item) =>
@@ -507,8 +528,8 @@ export const wardrobeCatalog: WardrobeItem[] = [
 )
 
 export const outfitSchema = z.object({
-  top: z.number().int().min(0).max(21).default(0),
-  bottom: z.number().int().min(0).max(21).default(0),
+  top: z.number().int().min(0).max(22).default(0),
+  bottom: z.number().int().min(0).max(22).default(0),
   hat: z.number().int().min(-1).max(15).default(-1),
   shoes: z.number().int().min(-1).max(17).default(-1),
   glasses: z.number().int().min(-1).max(5).default(-1),

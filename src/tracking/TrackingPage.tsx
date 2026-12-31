@@ -131,7 +131,6 @@ function TaskList({
     <div className="content tracking-page">
       <div className="section-heading">
         <div>
-          <div className="eyebrow">WORKHARD</div>
           <h1>{l('งานส่วนตัว', 'Personal tasks')}</h1>
         </div>
         <div style={{ display: 'inline-flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>

@@ -239,11 +239,12 @@ nav a:hover .nav-icon,
   .team-drawer,
   .team-drawer.visible {
     position: fixed;
-    top: 0;
+    top: 70px;
     right: 0;
     bottom: 0;
     width: 250px;
-    z-index: 4;
+    height: calc(100vh - 70px);
+    z-index: 20;
     overflow: visible;
     transform: translateX(100%);
     transition:

@@ -73,9 +73,10 @@ html {
     inset 0 1px 0 rgba(254, 240, 138, 0.35);
 }
 .app-shell .sidebar .profile-card.is-gold-member .profile-avatar {
-  box-shadow:
-    0 0 0 2px #f59e0b,
-    0 0 12px rgba(251, 191, 36, 0.45);
+  background: transparent;
+  border: none;
+  box-shadow: none;
+  filter: drop-shadow(0 4px 10px rgba(251, 191, 36, 0.35));
 }
 .app-shell .sidebar .profile-card.is-gold-member .profile-identity strong {
   color: #fef08a;

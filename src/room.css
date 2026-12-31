@@ -2011,6 +2011,25 @@
   font-weight: 700;
 }
 
+.room-header-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  justify-content: flex-end;
+  align-items: center;
+}
+.room-history-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 9px 12px;
+  color: #36547e;
+  background: #eaf2ff;
+  border: 1px solid #d3e1f6;
+  border-radius: 10px;
+  font-weight: 600;
+  cursor: pointer;
+}
 .room-history-button.is-active {
   background: #e5efff;
   border-color: #93b4e4;

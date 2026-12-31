@@ -36,7 +36,7 @@ afterEach(() => {
   localStorage.clear()
 })
 
-test('opens Welcome first and enters Work zone', async () => {
+test('opens Welcome first and enters Office zone', async () => {
   render(
     <LocaleProvider>
       <MemoryRouter>
@@ -57,9 +57,9 @@ test('opens Welcome first and enters Work zone', async () => {
   fireEvent.click(screen.getByRole('button', { name: /^Member/ }))
   fireEvent.click(screen.getByRole('button', { name: 'Continue' }))
   expect(
-    await screen.findByRole('heading', { name: 'Work zone' }),
+    await screen.findByRole('heading', { name: 'Office zone' }),
   ).toBeTruthy()
-  fireEvent.click(screen.getByRole('link', { name: 'Work zone' }))
+  fireEvent.click(screen.getByRole('link', { name: 'Office zone' }))
   expect(screen.getByRole('link', { name: /Create room/ })).toBeTruthy()
 })
 
@@ -176,16 +176,12 @@ test('collapses navigation and opens the team panel', () => {
   fireEvent.click(screen.getByRole('button', { name: 'EN' }))
   fireEvent.click(screen.getByRole('button', { name: 'Collapse sidebar' }))
   expect(
-    screen
-      .getByRole('separator', { name: 'Resize sidebar' })
-      .getAttribute('aria-valuenow'),
-  ).toBe('72')
+    document.querySelector<HTMLElement>('aside.sidebar')?.style.width,
+  ).toBe('72px')
   fireEvent.click(screen.getByRole('button', { name: 'Expand sidebar' }))
   expect(
-    screen
-      .getByRole('separator', { name: 'Resize sidebar' })
-      .getAttribute('aria-valuenow'),
-  ).toBe('258')
+    document.querySelector<HTMLElement>('aside.sidebar')?.style.width,
+  ).toBe('258px')
   fireEvent.click(screen.getByRole('button', { name: 'Show team panel' }))
   expect(screen.getByText('No friends added yet')).toBeTruthy()
   const panel = screen.getByRole('complementary', { name: 'Team online' })
@@ -237,7 +233,7 @@ test('creates a local room and manages a friend nickname', async () => {
   })
   fireEvent.click(screen.getByRole('button', { name: 'Save' }))
   expect(screen.getByRole('heading', { name: 'May' })).toBeTruthy()
-  fireEvent.click(screen.getByRole('link', { name: 'Work zone' }))
+  fireEvent.click(screen.getByRole('link', { name: 'Office zone' }))
   fireEvent.click(screen.getByRole('button', { name: 'Create room' }))
   fireEvent.change(screen.getByLabelText('Room name'), {
     target: { value: 'Design' },
@@ -288,7 +284,7 @@ test('saves a human character and work status on the device', () => {
     localStorage.getItem('workhard-local-workspace-v1') ?? '{}',
   )
   expect(saved.gender).toBe('female')
-  fireEvent.change(screen.getByLabelText('Today’s work status'), {
+  fireEvent.change(screen.getByLabelText('Status'), {
     target: { value: 'working' },
   })
   const updated = JSON.parse(
@@ -313,7 +309,7 @@ test('opens the Gold test workspace from the welcome page', async () => {
   fireEvent.click(screen.getByRole('button', { name: /Gold Member/ }))
   fireEvent.click(screen.getByRole('button', { name: 'Woman' }))
   fireEvent.click(screen.getByRole('button', { name: 'Continue' }))
-  expect(await screen.findByRole('heading', { name: 'Work zone' })).toBeTruthy()
+  expect(await screen.findByRole('heading', { name: 'Office zone' })).toBeTruthy()
   const saved = JSON.parse(
     localStorage.getItem('workhard-local-workspace-v1') ?? '{}',
   )

@@ -74,8 +74,12 @@ test('numbers assignments, shows deadlines, filters and saves completion', () =>
   fireEvent.click(screen.getByRole('button', { name: /Completed/ }))
   expect(screen.getAllByRole('listitem')).toHaveLength(1)
   fireEvent.click(screen.getByRole('button', { name: /All/ }))
+  const firstRow = screen.getAllByRole('listitem')[0]
+  fireEvent.click(within(firstRow).getByRole('button', { name: 'Accept' }))
   fireEvent.click(
-    screen.getByRole('checkbox', { name: 'Mark completed: boss' }),
+    within(screen.getAllByRole('listitem')[0]).getByRole('button', {
+      name: 'Mark completed',
+    }),
   )
   const saved = JSON.parse(
     localStorage.getItem('workhard-local-workspace-v1') ?? '{}',

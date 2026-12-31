@@ -23,7 +23,6 @@ export default function DemoAdminPage() {
   )
   return (
     <div className="content">
-      <div className="eyebrow">Firebase</div>
       <h1>{t('demoAdmin')}</h1>
       <p className="local-notice">{t('demoDataNote')}</p>
       <section className="firebase-card demo-admin">

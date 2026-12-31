@@ -91,23 +91,6 @@
 .overdue-section .room-process-card h3 {
   color: #b42332;
 }
-.room-header-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  justify-content: flex-end;
-}
-.room-history-button {
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  padding: 9px 12px;
-  color: #36547e;
-  background: #eaf2ff;
-  border: 1px solid #d3e1f6;
-  border-radius: 10px;
-  font-weight: 600;
-}
 
 .dashboard-page {
   container-type: inline-size;

@@ -327,7 +327,6 @@ export default function LocalWorkspacePage({
     <div
       className={section === 'rooms' ? 'content workspace-index' : 'content'}
     >
-      <div className="eyebrow">{t('workspace')}</div>
       <div className="section-heading">
         <div>
           <h1>{t(section === 'rooms' ? 'workZone' : section)}</h1>
@@ -358,7 +357,7 @@ export default function LocalWorkspacePage({
               onClick={() => setInvitesOpen(true)}
             >
               <MailOpen size={17} aria-hidden="true" />
-              <span>{l('เชิญเข้า Office', 'Office Invites')}</span>
+              <span>{l('คำเชิญ', 'Invites')}</span>
               {incomingInvites.length > 0 && (
                 <span className="office-invites-badge" aria-label="Pending invites">
                   {incomingInvites.length}
