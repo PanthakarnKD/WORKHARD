@@ -8,6 +8,7 @@ import { LocaleProvider } from './locale'
 import { LocalWorkspaceProvider } from './localWorkspace'
 import { AuthProvider } from './authContext'
 import { initSentry } from './lib/sentry'
+import { applyTheme, readStoredTheme } from './lib/theme'
 import './styles.css'
 import './App.css'
 import './motion.css'
@@ -22,7 +23,9 @@ import './profile-wardrobe.css'
 import './premium-system.css'
 import './mobile-native.css'
 import './minimal-mint-theme.css'
+import './themes.css'
 
+applyTheme(readStoredTheme())
 initSentry()
 
 const queryClient = new QueryClient({

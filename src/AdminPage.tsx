@@ -1300,15 +1300,15 @@ export default function AdminPage() {
                 gap: 10,
                 padding: '12px 14px',
                 borderRadius: 14,
-                background: '#f8fafc',
-                border: '1px solid #e2e8f0',
+                background: 'var(--ui-bg)',
+                border: '1px solid var(--ui-border)',
               }}
             >
               <div>
-                <strong style={{ fontSize: 16, color: '#0f172a' }}>
+                <strong style={{ fontSize: 16, color: 'var(--navy)' }}>
                   {managingUser.nickname || managingUser.email || managingUser.uid}
                 </strong>
-                <div style={{ fontSize: 13, color: '#475569' }}>
+                <div style={{ fontSize: 13, color: 'var(--ui-text-muted)' }}>
                   {managingUser.email || '—'}
                 </div>
               </div>
@@ -1614,7 +1614,7 @@ export default function AdminPage() {
           onClose={() => setConfirmDeleteUser(null)}
         >
           <div style={{ display: 'grid', gap: 14 }}>
-            <p style={{ margin: 0, color: '#334155', lineHeight: 1.55 }}>
+            <p style={{ margin: 0, color: 'var(--ui-text)', lineHeight: 1.55 }}>
               {l(
                 `ต้องการลบบัญชีและข้อมูลทั้งหมดของ ${confirmDeleteUser.email || confirmDeleteUser.uid} ออกจากระบบถาวร (รวม Firebase Auth, ห้องที่สร้าง, งานส่วนตัว และคำเชิญ) หรือไม่? การกระทำนี้ไม่สามารถย้อนกลับได้`,
                 `Permanently delete ${confirmDeleteUser.email || confirmDeleteUser.uid} including Firebase Auth, owned rooms, tasks, and invites? This cannot be undone.`,

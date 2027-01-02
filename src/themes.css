@@ -1,0 +1,844 @@
+/* ==========================================================================
+ * WORKHARD — Multi-Theme System (Minimal Mint | Sakura Pink | Dark Mode)
+ * Plus Topbar Icon-Only Theme Dropdown Menu
+ * ========================================================================== */
+
+/* ==========================================================================
+   Topbar Theme Switcher (Icon-Only Trigger + Floating Swatch Dropdown)
+   ========================================================================== */
+.topbar-theme-wrap {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+}
+
+.topbar-theme-btn {
+  position: relative;
+}
+
+.topbar-theme-btn.is-open {
+  background: var(--soft-mint) !important;
+  border-color: var(--mint-primary) !important;
+  color: var(--deep-mint) !important;
+}
+
+.topbar-theme-popover {
+  position: absolute;
+  top: calc(100% + 10px);
+  right: 0;
+  z-index: 95;
+  width: 248px;
+  padding: 8px;
+  border-radius: 16px;
+  background: var(--pure-white);
+  border: 1px solid var(--ui-border);
+  box-shadow:
+    0 18px 42px rgba(24, 38, 56, 0.16),
+    0 4px 12px rgba(24, 38, 56, 0.06);
+  transform-origin: top right;
+  animation: popup-bloom-in var(--motion-dropdown, 180ms) var(--mint-ease) backwards;
+}
+
+.topbar-theme-popover.is-closing {
+  pointer-events: none;
+  animation: calendar-shrink-up 160ms var(--mint-ease) forwards !important;
+}
+
+.topbar-theme-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 4px 8px 8px;
+  margin-bottom: 4px;
+  border-bottom: 1px solid var(--ui-border);
+  font-size: 11.5px;
+  font-weight: 750;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--ui-text-muted);
+}
+
+.topbar-theme-list {
+  display: grid;
+  gap: 4px;
+}
+
+.theme-option-btn {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 10px;
+  border-radius: 12px;
+  border: 1px solid transparent;
+  background: transparent;
+  text-align: left;
+  color: var(--ui-text);
+  transition:
+    background-color var(--motion-hover, 150ms) ease,
+    border-color var(--motion-hover, 150ms) ease,
+    transform var(--motion-press, 100ms) var(--mint-ease);
+}
+
+.theme-option-btn:hover {
+  background: var(--soft-mint);
+  border-color: var(--ui-border);
+}
+
+.theme-option-btn.is-active {
+  background: var(--soft-mint);
+  border-color: var(--mint-primary);
+}
+
+.theme-swatches {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px;
+  border-radius: 999px;
+  background: var(--ui-bg);
+  border: 1px solid var(--ui-border);
+  flex-shrink: 0;
+}
+
+.theme-swatch-dot {
+  width: 12px;
+  height: 12px;
+  border-radius: 999px;
+  border: 1px solid rgba(15, 23, 42, 0.14);
+}
+
+.theme-swatch-dot + .theme-swatch-dot {
+  margin-left: -4px;
+}
+
+.theme-option-copy {
+  display: grid;
+  gap: 1px;
+  min-width: 0;
+  flex: 1;
+}
+
+.theme-option-copy strong {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--navy);
+  line-height: 1.25;
+}
+
+.theme-option-copy small {
+  font-size: 11px;
+  color: var(--ui-text-muted);
+  line-height: 1.25;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.theme-option-check {
+  width: 22px;
+  height: 22px;
+  border-radius: 999px;
+  display: inline-grid;
+  place-items: center;
+  flex-shrink: 0;
+  background: var(--deep-mint);
+  color: var(--pure-white);
+}
+
+@media (max-width: 768px) {
+  .topbar-theme-popover {
+    position: fixed;
+    top: calc(56px + env(safe-area-inset-top));
+    right: 10px;
+    width: min(260px, calc(100vw - 20px));
+  }
+}
+
+/* ==========================================================================
+   THEME 2: SAKURA PINK & PURE WHITE (ชมพู/ขาว น่ารัก ละมุน สไตล์ผู้หญิง)
+   ========================================================================== */
+html[data-theme='sakura'] {
+  /* 1. Primary & Neutral */
+  --mint-primary: #f7b7cd;
+  --pure-white: #ffffff;
+  --soft-mint: #ffedf4;
+  --deep-mint: #d95b87;
+  --deep-mint-hover: #c34672;
+
+  /* 2. Status Colors (Soft Pastel Harmony) */
+  --status-green-bg: #c9f0d9;
+  --status-green-fg: #248052;
+  --status-yellow-bg: #ffebc2;
+  --status-yellow-fg: #c68b1c;
+  --status-red-bg: #ffd2dc;
+  --status-red-fg: #d64564;
+
+  /* 3. Cozy Rose-Plum Navigation & Accent */
+  --sky-blue: #fce3ee;
+  --blue-accent: #f39ebd;
+  --navy: #5a354a;
+  --navy-soft: #6c415a;
+  --navy-deep: #48283b;
+
+  /* 4. Base UI */
+  --ui-bg: #fff6f9;
+  --ui-border: #f5d6e2;
+  --ui-text: #4a2b3b;
+  --ui-text-muted: #8a6377;
+
+  /* Shadows & Focus Ring */
+  --shadow-xs: 0 1px 2px rgba(90, 53, 74, 0.05);
+  --shadow-sm: 0 4px 14px rgba(217, 91, 135, 0.07), 0 1px 2px rgba(90, 53, 74, 0.04);
+  --shadow-md: 0 12px 28px rgba(217, 91, 135, 0.1), 0 2px 6px rgba(90, 53, 74, 0.04);
+  --shadow-lg: 0 24px 54px rgba(90, 53, 74, 0.16), 0 4px 14px rgba(217, 91, 135, 0.08);
+  --shadow-ring: 0 0 0 3.5px rgba(247, 183, 205, 0.65);
+
+  scrollbar-color: #f0adc6 var(--ui-bg);
+}
+
+html[data-theme='sakura'] ::-webkit-scrollbar-thumb {
+  background: #f0adc6;
+}
+
+html[data-theme='sakura'] ::-webkit-scrollbar-thumb:hover {
+  background: var(--deep-mint);
+}
+
+html[data-theme='sakura'] .app-shell .sidebar {
+  background: linear-gradient(180deg, #5e384e 0%, #4b2b3e 100%);
+  border-color: rgba(255, 220, 234, 0.18);
+  color: #fff2f7;
+  scrollbar-color: rgba(247, 183, 205, 0.4) #523044;
+}
+
+html[data-theme='sakura'] .sidebar ::-webkit-scrollbar-track,
+html[data-theme='sakura'] .sidebar::-webkit-scrollbar-track {
+  background: #523044;
+}
+
+html[data-theme='sakura'] .app-shell .sidebar .brand-name small,
+html[data-theme='sakura'] .app-shell .sidebar .nav-caption,
+html[data-theme='sakura'] .app-shell .sidebar .sidebar-footer {
+  color: #e4bfd0;
+}
+
+html[data-theme='sakura'] .app-shell .sidebar nav a,
+html[data-theme='sakura'] .app-shell .sidebar nav .zone-dropdown a {
+  color: #eed1de;
+}
+
+html[data-theme='sakura'] .app-shell .sidebar .nav-icon.ios-app-icon svg {
+  color: #e0b7ca !important;
+  stroke: #e0b7ca !important;
+}
+
+html[data-theme='sakura'] .app-shell .sidebar .nav-selection {
+  background: linear-gradient(
+    145deg,
+    rgba(255, 255, 255, 0.17) 0%,
+    rgba(247, 183, 205, 0.18) 100%
+  );
+  border-color: rgba(255, 226, 237, 0.28);
+  box-shadow:
+    0 12px 26px rgba(56, 24, 42, 0.38),
+    0 4px 10px rgba(56, 24, 42, 0.24),
+    inset 0 1px 0 rgba(255, 255, 255, 0.24);
+}
+
+html[data-theme='sakura'] .app-shell .sidebar .profile-card.is-gold-member {
+  background: linear-gradient(155deg, #6d4057 0%, #563146 100%) !important;
+  border-color: rgba(255, 230, 163, 0.42) !important;
+}
+
+html[data-theme='sakura'] .app-shell .topbar {
+  background: rgba(255, 255, 255, 0.9);
+  border-bottom-color: var(--ui-border);
+}
+
+html[data-theme='sakura'] .app-shell .topbar .topbar-brand-banner {
+  background: #fff7fa !important;
+  border-color: var(--ui-border) !important;
+}
+
+html[data-theme='sakura'] .app-shell .topbar .topbar-tagline-dot {
+  background: var(--deep-mint) !important;
+  box-shadow: 0 0 0 3.5px rgba(247, 183, 205, 0.72) !important;
+}
+
+html[data-theme='sakura'] .app-shell .topbar .topbar-brand-italic {
+  background: var(--soft-mint) !important;
+  border-color: var(--mint-primary) !important;
+  color: var(--deep-mint) !important;
+}
+
+html[data-theme='sakura'] .upgrade-office-hero {
+  background: linear-gradient(145deg, #6c3a56 0%, #532c43 60%, #7d4061 100%);
+  border-color: rgba(255, 214, 230, 0.38);
+}
+
+html[data-theme='sakura'] .upgrade-office-hero p {
+  color: #f8dce8;
+}
+
+html[data-theme='sakura'] .manage-room-readonly-box {
+  background: #fff2f6;
+  border-color: var(--ui-border);
+}
+
+html[data-theme='sakura'] .manage-room-readonly-text {
+  color: #7c566a;
+}
+
+html[data-theme='sakura'] .office-card::before,
+html[data-theme='sakura'] .room-project-card.is-polished::before,
+html[data-theme='sakura'] .ptask-stat-card::before,
+html[data-theme='sakura'] .room-hero-card::before {
+  background: radial-gradient(
+    360px circle at var(--mx, 50%) var(--my, 50%),
+    rgba(247, 183, 205, 0.28),
+    transparent 62%
+  );
+}
+
+html[data-theme='sakura'] .ui-skeleton {
+  background: linear-gradient(
+    90deg,
+    #ffedf4 0%,
+    #fff9fb 45%,
+    #ffedf4 90%
+  );
+  background-size: 220% 100%;
+}
+
+html[data-theme='sakura'] .ui-empty-state {
+  background: linear-gradient(180deg, #ffffff 0%, #fff1f6 100%);
+  border-color: var(--mint-primary);
+}
+
+html[data-theme='sakura'] .assigned-filters.sliding-toggle[data-active-filter='all']::before {
+  background: var(--soft-mint);
+  border-color: var(--deep-mint);
+}
+
+html[data-theme='sakura'] .mini-cal-day.is-today {
+  background: var(--soft-mint);
+  border-color: var(--mint-primary);
+  color: var(--deep-mint);
+}
+
+html[data-theme='sakura'] .mini-cal-day.is-selected {
+  background: var(--deep-mint);
+  color: #ffffff;
+}
+
+/* ==========================================================================
+   THEME 3: DARK MODE (Obsidian Slate & Luminous Mint — Premium Craft)
+   ========================================================================== */
+html[data-theme='dark'] {
+  color-scheme: dark;
+
+  /* 1. Primary & Neutral */
+  --mint-primary: #38c6a8;
+  --pure-white: #151e28;
+  --soft-mint: #1c2a36;
+  --deep-mint: #2eb89b;
+  --deep-mint-hover: #259e85;
+
+  /* 2. Status Colors (Dark-Adapted Translucent Tints + Luminous Text) */
+  --status-green-bg: rgba(52, 211, 153, 0.16);
+  --status-green-fg: #6ee7b7;
+  --status-yellow-bg: rgba(251, 191, 36, 0.16);
+  --status-yellow-fg: #fbbf24;
+  --status-red-bg: rgba(248, 113, 113, 0.16);
+  --status-red-fg: #fca5a5;
+
+  /* 3. Info / Headings / Navigation */
+  --sky-blue: rgba(140, 207, 240, 0.15);
+  --blue-accent: #7ccbf0;
+  --navy: #e8f1f8;
+  --navy-soft: #1a2634;
+  --navy-deep: #0b1117;
+
+  /* 4. Base UI */
+  --ui-bg: #0e141b;
+  --ui-border: #263546;
+  --ui-text: #e6eff6;
+  --ui-text-muted: #93aabf;
+
+  /* Elevated surfaces */
+  --dark-card: #151e28;
+  --dark-elevated: #1b2633;
+  --dark-input: #101822;
+
+  /* Shadows & Focus Ring */
+  --shadow-xs: 0 1px 2px rgba(0, 0, 0, 0.35);
+  --shadow-sm: 0 6px 18px rgba(0, 0, 0, 0.32), 0 1px 2px rgba(0, 0, 0, 0.25);
+  --shadow-md: 0 14px 32px rgba(0, 0, 0, 0.42), 0 2px 8px rgba(0, 0, 0, 0.28);
+  --shadow-lg: 0 28px 64px rgba(0, 0, 0, 0.62), 0 6px 18px rgba(0, 0, 0, 0.38);
+  --shadow-ring: 0 0 0 3.5px rgba(56, 198, 168, 0.3);
+
+  scrollbar-color: #2e4054 var(--ui-bg);
+}
+
+html[data-theme='dark'] ::-webkit-scrollbar-track,
+html[data-theme='dark'] ::-webkit-scrollbar-corner {
+  background: var(--ui-bg);
+}
+
+html[data-theme='dark'] ::-webkit-scrollbar-thumb {
+  background: #2e4054;
+  border-color: var(--ui-bg);
+}
+
+html[data-theme='dark'] ::-webkit-scrollbar-thumb:hover {
+  background: var(--mint-primary);
+}
+
+/* Shell, Sidebar, Topbar, Team Panel */
+html[data-theme='dark'] .app-shell,
+html[data-theme='dark'] .app-shell .main-area {
+  background: var(--ui-bg);
+  color: var(--ui-text);
+}
+
+html[data-theme='dark'] .app-shell .sidebar {
+  background: #0b1117;
+  border-right: 1px solid #1e2c3b;
+  color: #dbe8f2;
+  box-shadow: 4px 0 28px rgba(0, 0, 0, 0.45);
+}
+
+html[data-theme='dark'] .sidebar ::-webkit-scrollbar-track,
+html[data-theme='dark'] .sidebar::-webkit-scrollbar-track {
+  background: #0b1117;
+}
+
+html[data-theme='dark'] .app-shell .sidebar .brand-name strong {
+  color: #f4f9fc;
+}
+
+html[data-theme='dark'] .app-shell .sidebar .profile-card:not(.is-gold-member) {
+  background: #131c26;
+  border-color: #233243;
+}
+
+html[data-theme='dark'] .app-shell .sidebar .profile-card.is-gold-member {
+  background: linear-gradient(155deg, #1b2430 0%, #141c26 100%) !important;
+  border-color: rgba(251, 191, 36, 0.34) !important;
+}
+
+html[data-theme='dark'] .app-shell .sidebar .work-status-picker select {
+  background: #0e151e !important;
+  border-color: #28384a !important;
+  color: #e6eff6 !important;
+}
+
+html[data-theme='dark'] .app-shell .topbar {
+  background: rgba(14, 20, 27, 0.88);
+  border-bottom: 1px solid #223040;
+  box-shadow: 0 4px 20px rgba(0, 0, 0, 0.32);
+}
+
+html[data-theme='dark'] .app-shell .topbar .topbar-brand-banner {
+  background: #151e28 !important;
+  border-color: #253445 !important;
+}
+
+html[data-theme='dark'] .app-shell .topbar .topbar-brand-heading {
+  color: #f0f6fb !important;
+  -webkit-text-fill-color: #f0f6fb !important;
+}
+
+html[data-theme='dark'] .app-shell .topbar .topbar-brand-italic {
+  background: rgba(56, 198, 168, 0.14) !important;
+  border-color: rgba(56, 198, 168, 0.32) !important;
+  color: #6ee7ce !important;
+}
+
+html[data-theme='dark'] .app-shell .team-drawer.is-pinned-desktop {
+  background: rgba(17, 25, 34, 0.92) !important;
+  border-left-color: #223040 !important;
+}
+
+html[data-theme='dark'] .app-shell .team-panel,
+html[data-theme='dark'] .app-shell .team-empty {
+  background: #131c26;
+  border-color: #243344;
+  color: var(--ui-text);
+}
+
+/* Primary & Secondary Buttons in Dark Mode */
+html[data-theme='dark'] .app-shell .primary-action,
+html[data-theme='dark'] .primary-button,
+html[data-theme='dark'] .enter-office-btn,
+html[data-theme='dark'] .room-invite-button,
+html[data-theme='dark'] .invite-send-btn,
+html[data-theme='dark'] .office-invite-accept,
+html[data-theme='dark'] .invite-friend-btn {
+  background: var(--deep-mint);
+  border-color: var(--deep-mint);
+  color: #071b16;
+  font-weight: 750;
+}
+
+html[data-theme='dark'] .app-shell .primary-action:hover:not(:disabled),
+html[data-theme='dark'] .primary-button:hover:not(:disabled),
+html[data-theme='dark'] .enter-office-btn:hover:not(:disabled),
+html[data-theme='dark'] .room-invite-button:hover:not(:disabled),
+html[data-theme='dark'] .invite-send-btn:hover:not(:disabled) {
+  background: var(--mint-primary);
+  border-color: var(--mint-primary);
+  color: #041511;
+}
+
+html[data-theme='dark'] .secondary-button,
+html[data-theme='dark'] .icon-button,
+html[data-theme='dark'] .menu-button,
+html[data-theme='dark'] .room-history-button,
+html[data-theme='dark'] .assigned-sort-btn {
+  background: var(--dark-elevated);
+  border-color: var(--ui-border);
+  color: var(--ui-text);
+}
+
+html[data-theme='dark'] .secondary-button:hover:not(:disabled),
+html[data-theme='dark'] .icon-button:hover:not(:disabled),
+html[data-theme='dark'] .menu-button:hover:not(:disabled),
+html[data-theme='dark'] .room-history-button:hover:not(:disabled),
+html[data-theme='dark'] .assigned-sort-btn:hover:not(:disabled) {
+  background: #223244;
+  border-color: rgba(56, 198, 168, 0.45);
+  color: var(--mint-primary);
+}
+
+/* Inputs, Selects, Textareas */
+html[data-theme='dark'] input:not([type='checkbox']):not([type='radio']),
+html[data-theme='dark'] select,
+html[data-theme='dark'] textarea {
+  background: var(--dark-input);
+  color: var(--ui-text);
+  border-color: #2b3b4e;
+}
+
+html[data-theme='dark'] input::placeholder,
+html[data-theme='dark'] textarea::placeholder {
+  color: #6b8299;
+}
+
+html[data-theme='dark'] .invite-email-input-wrap,
+html[data-theme='dark'] .room-search,
+html[data-theme='dark'] .assigned-search,
+html[data-theme='dark'] .admin-tool-search {
+  background: var(--dark-input);
+  border-color: #2b3b4e;
+  color: var(--ui-text);
+}
+
+/* Cards, Modals, Popovers, Lists, Dashboard, Rooms, Tasks, Admin */
+html[data-theme='dark'] .modal-overlay {
+  background: rgba(5, 9, 14, 0.66);
+}
+
+html[data-theme='dark'] .modal-card,
+html[data-theme='dark'] .topbar-theme-popover,
+html[data-theme='dark'] .topbar-notif-popover,
+html[data-theme='dark'] .topbar-calendar-popover,
+html[data-theme='dark'] .room-roster-popover {
+  background: var(--dark-card) !important;
+  border-color: #28384a !important;
+  color: var(--ui-text) !important;
+  box-shadow: var(--shadow-lg) !important;
+}
+
+html[data-theme='dark'] .modal-heading {
+  border-bottom-color: #243344;
+}
+
+html[data-theme='dark'] .modal-heading h2 {
+  color: #f0f6fb;
+}
+
+html[data-theme='dark'] .dashboard-section,
+html[data-theme='dark'] .mini-calendar,
+html[data-theme='dark'] .mini-cal-detail,
+html[data-theme='dark'] .office-card,
+html[data-theme='dark'] .room-hero-card,
+html[data-theme='dark'] .room-project-card,
+html[data-theme='dark'] .room-process-card,
+html[data-theme='dark'] .ptask-item,
+html[data-theme='dark'] .ptask-stat-card,
+html[data-theme='dark'] .assigned-row,
+html[data-theme='dark'] .dashboard-office-bar,
+html[data-theme='dark'] .admin-tool-card,
+html[data-theme='dark'] .admin-stat-box,
+html[data-theme='dark'] .admin-user-card,
+html[data-theme='dark'] .admin-support-card,
+html[data-theme='dark'] .room-roster-row,
+html[data-theme='dark'] .profile-glass-row,
+html[data-theme='dark'] .profile-meta-tile,
+html[data-theme='dark'] .wardrobe-card,
+html[data-theme='dark'] .gold-pack-card,
+html[data-theme='dark'] .friend-card,
+html[data-theme='dark'] .team-member-card {
+  background: var(--dark-card) !important;
+  border-color: var(--ui-border) !important;
+  color: var(--ui-text) !important;
+}
+
+html[data-theme='dark'] .dashboard-item,
+html[data-theme='dark'] .dashboard-room-item,
+html[data-theme='dark'] .dashboard-office-bar-body,
+html[data-theme='dark'] .manage-room-readonly-box,
+html[data-theme='dark'] .upgrade-perk-card,
+html[data-theme='dark'] .admin-support-grid,
+html[data-theme='dark'] .invite-capacity-bar,
+html[data-theme='dark'] .ui-skeleton-card {
+  background: var(--dark-elevated) !important;
+  border-color: var(--ui-border) !important;
+  color: var(--ui-text) !important;
+}
+
+html[data-theme='dark'] .dashboard-office-bar-head:hover {
+  background: rgba(56, 198, 168, 0.08);
+}
+
+html[data-theme='dark'] .manage-room-readonly-text {
+  color: #b4c6d6;
+}
+
+html[data-theme='dark'] .manage-room-danger {
+  background: rgba(248, 113, 113, 0.09);
+  border-color: rgba(248, 113, 113, 0.28);
+}
+
+html[data-theme='dark'] .overdue-section {
+  background: rgba(248, 113, 113, 0.07) !important;
+  border-color: rgba(248, 113, 113, 0.28) !important;
+}
+
+html[data-theme='dark'] .upgrade-quota-bar {
+  background: rgba(251, 191, 36, 0.12);
+  border-color: rgba(251, 191, 36, 0.3);
+  color: #fde68a;
+}
+
+html[data-theme='dark'] .upgrade-office-hero {
+  background: linear-gradient(145deg, #162535 0%, #101c28 60%, #132a2c 100%);
+  border-color: rgba(56, 198, 168, 0.3);
+}
+
+/* Dark Mode Calendar cells & days */
+html[data-theme='dark'] .mini-cal-grid,
+html[data-theme='dark'] .mini-cal-day,
+html[data-theme='dark'] .mini-cal-cell-empty {
+  background: var(--dark-elevated);
+  border-color: #243344;
+  color: var(--ui-text);
+}
+
+html[data-theme='dark'] .mini-cal-day:hover {
+  background: #233344;
+}
+
+html[data-theme='dark'] .mini-cal-day.is-today {
+  background: rgba(56, 198, 168, 0.16);
+  border-color: var(--mint-primary);
+  color: #82f0d8;
+}
+
+html[data-theme='dark'] .mini-cal-day.is-selected {
+  background: var(--deep-mint);
+  color: #061b16;
+}
+
+/* Dark Mode Sliding Toggles & Filter Pills */
+html[data-theme='dark'] .sliding-toggle,
+html[data-theme='dark'] .language-switch {
+  background: var(--dark-elevated);
+  border-color: var(--ui-border);
+}
+
+html[data-theme='dark'] .sliding-toggle::before,
+html[data-theme='dark'] .lang-pill-thumb {
+  background: #233345 !important;
+  border-color: rgba(56, 198, 168, 0.45) !important;
+}
+
+html[data-theme='dark'] .assigned-filters.sliding-toggle {
+  background: var(--dark-card);
+  border-color: var(--ui-border);
+}
+
+html[data-theme='dark'] .assigned-filters.sliding-toggle > button.assigned-filter-pill.is-all {
+  color: #e6eff6 !important;
+}
+html[data-theme='dark'] .assigned-filters.sliding-toggle > button.assigned-filter-pill.is-assigned {
+  color: #7ccbf0 !important;
+}
+html[data-theme='dark'] .assigned-filters.sliding-toggle > button.assigned-filter-pill.is-in_progress {
+  color: #fcd34d !important;
+}
+html[data-theme='dark'] .assigned-filters.sliding-toggle > button.assigned-filter-pill.is-completed {
+  color: #6ee7b7 !important;
+}
+
+html[data-theme='dark'] .assigned-filters.sliding-toggle[data-active-filter='all']::before {
+  background: rgba(56, 198, 168, 0.16);
+  border-color: var(--mint-primary);
+}
+html[data-theme='dark'] .assigned-filters.sliding-toggle[data-active-filter='assigned']::before {
+  background: rgba(124, 203, 240, 0.16);
+  border-color: #7ccbf0;
+}
+html[data-theme='dark'] .assigned-filters.sliding-toggle[data-active-filter='in_progress']::before {
+  background: rgba(251, 191, 36, 0.16);
+  border-color: #fbbf24;
+}
+html[data-theme='dark'] .assigned-filters.sliding-toggle[data-active-filter='completed']::before {
+  background: rgba(52, 211, 153, 0.16);
+  border-color: #34d399;
+}
+
+/* Dark Mode Status Text & Number Badges */
+html[data-theme='dark'] .assigned-row .assigned-number.st-in_progress,
+html[data-theme='dark'] .dashboard-bar-status.is-progress > span:last-child,
+html[data-theme='dark'] .admin-pill.member,
+html[data-theme='dark'] .manage-room-cooldown {
+  color: #fde68a !important;
+}
+
+html[data-theme='dark'] .dashboard-bar-status.is-waiting > span:last-child,
+html[data-theme='dark'] .assigned-row .assigned-number.st-assigned {
+  color: #93d5f6 !important;
+}
+
+html[data-theme='dark'] .room-roster-close-outer {
+  background: var(--dark-elevated) !important;
+  border-color: #2f4257 !important;
+  color: var(--ui-text) !important;
+}
+
+html[data-theme='dark'] .room-roster-kick-btn {
+  background: rgba(248, 113, 113, 0.14) !important;
+  border-color: rgba(248, 113, 113, 0.3) !important;
+  color: #fca5a5 !important;
+}
+
+html[data-theme='dark'] .ui-skeleton {
+  background: linear-gradient(
+    90deg,
+    #1b2633 0%,
+    #243345 45%,
+    #1b2633 90%
+  );
+  background-size: 220% 100%;
+}
+
+html[data-theme='dark'] .ui-empty-state {
+  background: linear-gradient(180deg, #151e28 0%, #111923 100%);
+  border-color: #2a3c4f;
+}
+
+html[data-theme='dark'] .ui-empty-icon,
+html[data-theme='dark'] .ui-empty-step {
+  background: var(--dark-elevated);
+  border-color: var(--ui-border);
+  color: var(--mint-primary);
+}
+
+/* Dark Mode Mobile Bottom Dock */
+@media (max-width: 768px) {
+  html[data-theme='dark'] .mobile-bottom-nav {
+    background: rgba(14, 20, 27, 0.94) !important;
+    border-top-color: #223040 !important;
+    box-shadow: 0 -8px 28px rgba(0, 0, 0, 0.5) !important;
+  }
+
+  html[data-theme='dark'] .mobile-tab.is-active {
+    background: rgba(56, 198, 168, 0.16) !important;
+    color: var(--mint-primary) !important;
+  }
+
+  html[data-theme='dark'] .mobile-tab.mobile-tab-center {
+    background: linear-gradient(155deg, #258f7a 0%, #165e50 100%) !important;
+    border-color: #151e28 !important;
+    color: #ffffff !important;
+  }
+}
+
+/* Dark Mode: Profile light-glass, Wardrobe Studio, Gold Store, Room Calendar & Accordions */
+html[data-theme='dark'] .profile-sheet.is-light-glass,
+html[data-theme='dark'] .wardrobe-studio-left,
+html[data-theme='dark'] .wardrobe-studio-right,
+html[data-theme='dark'] .gold-store-balance,
+html[data-theme='dark'] .room-calendar,
+html[data-theme='dark'] .proj-accordion-head,
+html[data-theme='dark'] .project-editor,
+html[data-theme='dark'] .process-editor-card,
+html[data-theme='dark'] .room-roster-perm-check,
+html[data-theme='dark'] .room-roster-status,
+html[data-theme='dark'] .office-stat-chip,
+html[data-theme='dark'] .ptask-due-chip,
+html[data-theme='dark'] .admin-target-preview,
+html[data-theme='dark'] .admin-tool-controls {
+  background: var(--dark-elevated) !important;
+  border-color: var(--ui-border) !important;
+  color: var(--ui-text) !important;
+}
+
+html[data-theme='dark'] .profile-copy-btn,
+html[data-theme='dark'] .profile-status-pill,
+html[data-theme='dark'] .process-step-pill,
+html[data-theme='dark'] .process-assignee-chip,
+html[data-theme='dark'] .room-role-badge,
+html[data-theme='dark'] .room-hero-cap {
+  background: #202e3d !important;
+  border-color: #2f4257 !important;
+  color: #dbe8f2 !important;
+}
+
+/* Dark Mode Headings Clarity (without clobbering colored status/badge strong text) */
+html[data-theme='dark'] .content h1,
+html[data-theme='dark'] .content h2,
+html[data-theme='dark'] .content h3,
+html[data-theme='dark'] .room-process-card h3,
+html[data-theme='dark'] .office-card-title,
+html[data-theme='dark'] .assigned-row-title-line > strong,
+html[data-theme='dark'] .dashboard-office-bar-meta strong,
+html[data-theme='dark'] .profile-email-val,
+html[data-theme='dark'] .team-panel-header h2,
+html[data-theme='dark'] .friend-card strong {
+  color: #eef5fb;
+}
+
+html[data-theme='dark'] .office-card-desc,
+html[data-theme='dark'] .room-hero-desc,
+html[data-theme='dark'] .assigned-page-heading p,
+html[data-theme='dark'] .admin-support-head p,
+html[data-theme='dark'] .admin-tool-head p {
+  color: var(--ui-text-muted);
+}
+
+html[data-theme='dark'] .admin-support-grid code {
+  background: #0e151e;
+  color: #93d5f6;
+}
+
+html[data-theme='dark'] .topbar-gold-pill {
+  background: linear-gradient(135deg, #282315 0%, #1f1b11 100%);
+  border-color: rgba(251, 191, 36, 0.42);
+  color: #fde68a;
+}
+
+html[data-theme='dark'] .topbar-gold-pill strong,
+html[data-theme='dark'] .topbar-gold-pill span {
+  color: #fde68a;
+}
+
+html[data-theme='dark'] .theme-option-check {
+  color: #061b16;
+}
+
+html[data-theme='dark'] .theme-swatch-dot {
+  border-color: rgba(255, 255, 255, 0.22);
+}

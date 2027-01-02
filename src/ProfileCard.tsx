@@ -475,7 +475,7 @@ export default function ProfileCard() {
           onClose={() => !deleteBusy && setDeleteOpen(false)}
         >
           <div style={{ display: 'grid', gap: 14 }}>
-            <p style={{ margin: 0, color: '#334155', lineHeight: 1.6, fontSize: 14 }}>
+            <p style={{ margin: 0, color: 'var(--ui-text)', lineHeight: 1.6, fontSize: 14 }}>
               {l(
                 'การลบบัญชีจะลบข้อมูลทั้งหมดของคุณอย่างถาวร (โปรไฟล์, ห้องที่สร้าง, งานส่วนตัว, เหรียญ Gold และบัญชีเข้าสู่ระบบ) ไม่สามารถกู้คืนได้ พิมพ์คำว่า DELETE เพื่อยืนยัน',
                 'Deleting your account permanently removes all your data (profile, owned offices, personal tasks, Gold balance, and login credentials). This cannot be undone. Type DELETE to confirm.',

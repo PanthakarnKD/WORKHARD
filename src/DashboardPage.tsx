@@ -293,8 +293,8 @@ export default function DashboardPage() {
               marginBottom: 18,
               padding: '16px 18px',
               borderRadius: 16,
-              background: 'linear-gradient(135deg, #eff6ff 0%, #ffffff 100%)',
-              border: '1px solid #bfdbfe',
+              background: 'var(--soft-mint)',
+              border: '1px solid var(--ui-border)',
               display: 'grid',
               gap: 12,
             }}
@@ -308,8 +308,8 @@ export default function DashboardPage() {
               }}
             >
               <div style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
-                <Sparkles size={17} color="#2563eb" aria-hidden="true" />
-                <strong style={{ fontSize: 15, color: '#0f172a' }}>
+                <Sparkles size={17} color="var(--deep-mint)" aria-hidden="true" />
+                <strong style={{ fontSize: 15, color: 'var(--navy)' }}>
                   {l(
                     `เริ่มต้นใช้งาน WORKHARD (${doneCount}/3)`,
                     `Get Started with WORKHARD (${doneCount}/3)`,
@@ -346,17 +346,17 @@ export default function DashboardPage() {
                   gap: 8,
                   padding: '9px 12px',
                   borderRadius: 11,
-                  background: '#ffffff',
-                  border: `1px solid ${hasProfile ? '#86efac' : '#e2e8f0'}`,
+                  background: 'var(--pure-white)',
+                  border: `1px solid ${hasProfile ? 'var(--status-green-fg)' : 'var(--ui-border)'}`,
                   fontSize: 13,
                 }}
               >
                 {hasProfile ? (
-                  <CheckCircle2 size={16} color="#16a34a" />
+                  <CheckCircle2 size={16} color="var(--status-green-fg)" />
                 ) : (
-                  <Circle size={16} color="#94a3b8" />
+                  <Circle size={16} color="var(--ui-text-muted)" />
                 )}
-                <span style={{ fontWeight: 600, color: '#1e293b' }}>
+                <span style={{ fontWeight: 600, color: 'var(--ui-text)' }}>
                   {l('1. ตั้งชื่อเล่น & แต่งตัวละคร 3D', '1. Set profile & 3D avatar')}
                 </span>
               </div>
@@ -368,18 +368,18 @@ export default function DashboardPage() {
                   gap: 8,
                   padding: '9px 12px',
                   borderRadius: 11,
-                  background: '#ffffff',
-                  border: `1px solid ${hasRoom ? '#86efac' : '#e2e8f0'}`,
+                  background: 'var(--pure-white)',
+                  border: `1px solid ${hasRoom ? 'var(--status-green-fg)' : 'var(--ui-border)'}`,
                   fontSize: 13,
                   textDecoration: 'none',
-                  color: '#1e293b',
+                  color: 'var(--ui-text)',
                   fontWeight: 600,
                 }}
               >
                 {hasRoom ? (
-                  <CheckCircle2 size={16} color="#16a34a" />
+                  <CheckCircle2 size={16} color="var(--status-green-fg)" />
                 ) : (
-                  <Circle size={16} color="#94a3b8" />
+                  <Circle size={16} color="var(--ui-text-muted)" />
                 )}
                 <span>
                   {l('2. สร้างหรือเข้าห้อง Office แรก →', '2. Create or join an Office →')}
@@ -393,18 +393,18 @@ export default function DashboardPage() {
                   gap: 8,
                   padding: '9px 12px',
                   borderRadius: 11,
-                  background: '#ffffff',
-                  border: `1px solid ${hasProjectOrTask ? '#86efac' : '#e2e8f0'}`,
+                  background: 'var(--pure-white)',
+                  border: `1px solid ${hasProjectOrTask ? 'var(--status-green-fg)' : 'var(--ui-border)'}`,
                   fontSize: 13,
                   textDecoration: 'none',
-                  color: '#1e293b',
+                  color: 'var(--ui-text)',
                   fontWeight: 600,
                 }}
               >
                 {hasProjectOrTask ? (
-                  <CheckCircle2 size={16} color="#16a34a" />
+                  <CheckCircle2 size={16} color="var(--status-green-fg)" />
                 ) : (
-                  <Circle size={16} color="#94a3b8" />
+                  <Circle size={16} color="var(--ui-text-muted)" />
                 )}
                 <span>
                   {l('3. สร้างโปรเจกต์หรืองานแรก →', '3. Create your first project/task →')}

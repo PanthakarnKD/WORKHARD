@@ -51,6 +51,7 @@ import { usePwaInstall } from './usePwaInstall'
 import { isAdminUid } from './lib/accountHelpers'
 import GoldCoinIcon from './components/GoldCoinIcon'
 import { PageSkeleton } from './components/Skeleton'
+import ThemeSwitcher from './components/ThemeSwitcher'
 
 function hasSplashCompleted(): boolean {
   if (typeof window === 'undefined') return true
@@ -1101,6 +1102,7 @@ export default function App() {
                 </button>
               )}
               <NotificationBell onOpenFriends={() => setTeamOpen(true)} />
+              <ThemeSwitcher />
               {!isMobile && (
                 <div
                   className={`topbar-calendar-wrap topbar-calendar-slot ${showCalendarBtn ? 'is-visible' : ''}`}

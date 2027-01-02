@@ -1222,7 +1222,7 @@ function RoomInterior({ room }: { room: Room }) {
           onClose={() => setConfirmDeleteOpen(false)}
         >
           <div style={{ display: 'grid', gap: 14 }}>
-            <p style={{ margin: 0, color: '#334155', lineHeight: 1.6 }}>
+            <p style={{ margin: 0, color: 'var(--ui-text)', lineHeight: 1.6 }}>
               {l(
                 `ยืนยันลบห้อง "${room.name}" หรือไม่? ห้องจะแสดงเป็นสีจางและนับถอยหลัง 7 วันก่อนถูกลบถาวร (สามารถยกเลิกได้ภายใน 7 วัน)`,
                 `Schedule "${room.name}" for deletion? It will stay faded for 7 days before permanent removal and can be canceled anytime before then.`,
@@ -1257,7 +1257,7 @@ function RoomInterior({ room }: { room: Room }) {
           onClose={() => setConfirmLeaveOpen(false)}
         >
           <div style={{ display: 'grid', gap: 14 }}>
-            <p style={{ margin: 0, color: '#334155', lineHeight: 1.6 }}>
+            <p style={{ margin: 0, color: 'var(--ui-text)', lineHeight: 1.6 }}>
               {l(
                 `ต้องการออกจากห้อง "${room.name}" หรือไม่? คุณจะต้องได้รับคำเชิญใหม่หากต้องการกลับเข้ามาอีกครั้ง`,
                 `Leave "${room.name}"? You will need a new invitation to rejoin.`,
@@ -1294,7 +1294,7 @@ function RoomInterior({ room }: { room: Room }) {
           onClose={() => setKickTarget(null)}
         >
           <div style={{ display: 'grid', gap: 14 }}>
-            <p style={{ margin: 0, color: '#334155', lineHeight: 1.6 }}>
+            <p style={{ margin: 0, color: 'var(--ui-text)', lineHeight: 1.6 }}>
               {l(
                 `ต้องการนำ "${kickTarget.name}" ออกจากห้อง "${room.name}" หรือไม่?`,
                 `Remove "${kickTarget.name}" from "${room.name}"?`,
