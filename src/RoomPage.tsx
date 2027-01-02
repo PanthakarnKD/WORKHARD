@@ -5,12 +5,15 @@ import {
   ArrowLeft,
   Clock3,
   Crown,
+  FolderKanban,
   History,
+  Layers,
   LogOut,
   Pencil,
   RotateCcw,
   Settings,
   Shield,
+  Sparkles,
   Trash2,
   UserMinus,
   Users,
@@ -827,55 +830,131 @@ function RoomInterior({ room }: { room: Room }) {
           onClose={() => setInviteOpen(false)}
         />
       )}
-      {upgradeOpen && (
+      {upgradeOpen && (() => {
+        const usedPremiumRooms = data.rooms.filter(
+          (r) =>
+            r.tier === 'premium' &&
+            !r.deletedAt &&
+            (!r.ownerUid || !user?.uid || r.ownerUid === user.uid),
+        ).length
+        const maxPremiumRooms = demoLimits.gold.premiumRooms
+        return (
         <Modal
           title={l('อัปเกรดเป็น Premium Office', 'Upgrade to Premium Office')}
+          wide
           onClose={() => setUpgradeOpen(false)}
         >
-          <div style={{ display: 'grid', gap: 14 }}>
-            <p style={{ margin: 0, color: '#334155', lineHeight: 1.6 }}>
-              {l(
-                `อัปเกรดห้อง "${room.name}" จาก Office เป็น Premium Office เพื่อปลดล็อกโควต้าสูงสุด:`,
-                `Upgrade "${room.name}" from Office to Premium Office to unlock:`,
-              )}
-            </p>
-            <ul
-              style={{
-                margin: 0,
-                paddingLeft: 20,
-                display: 'grid',
-                gap: 6,
-                color: '#1e293b',
-                fontWeight: 600,
-                fontSize: 14,
-              }}
-            >
-              <li>{l('สมาชิกสูงสุด 35 คน (จากเดิม 5 คน)', 'Up to 35 members (was 5)')}</li>
-              <li>{l('โปรเจกต์สูงสุด 30 โปรเจกต์ (จากเดิม 3 โปรเจกต์)', 'Up to 30 projects (was 3)')}</li>
-              <li>{l('ขั้นตอนงานสูงสุด 30 ขั้นตอน/โปรเจกต์ (จากเดิม 5)', 'Up to 30 steps/project (was 5)')}</li>
-            </ul>
-            <div
-              style={{
-                padding: '10px 12px',
-                borderRadius: 12,
-                background: '#fffbeb',
-                border: '1px solid #fcd34d',
-                color: '#92400e',
-                fontSize: 13,
-                fontWeight: 700,
-              }}
-            >
-              {l('โควต้า Premium Office ของคุณ:', 'Your Premium Office quota:')}{' '}
-              {
-                data.rooms.filter(
-                  (r) =>
-                    r.tier === 'premium' &&
-                    !r.deletedAt &&
-                    (!r.ownerUid || !user?.uid || r.ownerUid === user.uid),
-                ).length
-              }{' '}
-              / {demoLimits.gold.premiumRooms} {l('ห้อง', 'rooms')}
+          <div className="upgrade-office-modal">
+            {/* Hero Inspirational Banner */}
+            <div className="upgrade-office-hero">
+              <div className="upgrade-office-hero-top">
+                <span className="upgrade-office-pill">
+                  <Crown size={13} aria-hidden="true" />
+                  PREMIUM OFFICE
+                </span>
+                <span className="upgrade-office-room-tag">
+                  {room.name}
+                </span>
+              </div>
+              <h3>
+                {l(
+                  'ยกระดับ Office เพื่อที่ทำงานที่ดีกว่าและทีมที่โตไม่หยุด',
+                  'Elevate your Office for a better, limitless workplace',
+                )}
+              </h3>
+              <p>
+                {l(
+                  '“ทีมที่ยอดเยี่ยมคู่ควรกับพื้นที่ทำงานที่ไร้ข้อจำกัด — รวมคนได้มากขึ้น วางแผนได้ลึกกว่า และปิดทุกโปรเจกต์ได้ไวกว่าเดิม”',
+                  '“Great teams deserve a limitless workspace — bring more people together, plan deeper, and ship faster.”',
+                )}
+              </p>
             </div>
+
+            {/* Visual Before -> After Perks Grid */}
+            <div className="upgrade-office-grid">
+              <div className="upgrade-perk-card">
+                <span className="upgrade-perk-icon is-blue" aria-hidden="true">
+                  <Users size={17} />
+                </span>
+                <div className="upgrade-perk-body">
+                  <small>{l('สมาชิกในห้อง', 'Team capacity')}</small>
+                  <div className="upgrade-perk-metric">
+                    <span className="is-old">5</span>
+                    <span className="is-arrow">→</span>
+                    <strong>{l('35 คน', '35 people')}</strong>
+                    <span className="upgrade-perk-mult">×7</span>
+                  </div>
+                  <p>{l('รองรับทีมใหญ่และหลายแผนกทำงานพร้อมกันได้ลื่นๆ', 'Fit larger teams & multiple departments effortlessly')}</p>
+                </div>
+              </div>
+
+              <div className="upgrade-perk-card">
+                <span className="upgrade-perk-icon is-mint" aria-hidden="true">
+                  <FolderKanban size={17} />
+                </span>
+                <div className="upgrade-perk-body">
+                  <small>{l('จำนวนโปรเจกต์', 'Active projects')}</small>
+                  <div className="upgrade-perk-metric">
+                    <span className="is-old">3</span>
+                    <span className="is-arrow">→</span>
+                    <strong>{l('30 โปรเจกต์', '30 projects')}</strong>
+                    <span className="upgrade-perk-mult">×10</span>
+                  </div>
+                  <p>{l('บริหารงานหลายโปรเจกต์พร้อมกันในห้องเดียว', 'Run up to 30 concurrent projects in one room')}</p>
+                </div>
+              </div>
+
+              <div className="upgrade-perk-card">
+                <span className="upgrade-perk-icon is-gold" aria-hidden="true">
+                  <Layers size={17} />
+                </span>
+                <div className="upgrade-perk-body">
+                  <small>{l('ขั้นตอนงาน / โปรเจกต์', 'Steps per project')}</small>
+                  <div className="upgrade-perk-metric">
+                    <span className="is-old">5</span>
+                    <span className="is-arrow">→</span>
+                    <strong>{l('30 ขั้นตอน', '30 steps')}</strong>
+                    <span className="upgrade-perk-mult">×6</span>
+                  </div>
+                  <p>{l('แตกขั้นตอนงานละเอียด ติดตามความคืบหน้าได้ทุกจุด', 'Break down complex workflows with granular tracking')}</p>
+                </div>
+              </div>
+
+              <div className="upgrade-perk-card">
+                <span className="upgrade-perk-icon is-vip" aria-hidden="true">
+                  <Sparkles size={17} />
+                </span>
+                <div className="upgrade-perk-body">
+                  <small>{l('สิทธิพิเศษระดับโปร', 'Pro workflow perks')}</small>
+                  <div className="upgrade-perk-metric">
+                    <strong>{l('เทมเพลต SOP & ตรามงกุฎ', 'SOP Templates & VIP')}</strong>
+                  </div>
+                  <p>{l('สร้างโปรเจกต์จากเทมเพลตในคลิกเดียว พร้อมตรามงกุฎ Premium โดดเด่น', '1-click SOP templates + distinguished Premium badge')}</p>
+                </div>
+              </div>
+            </div>
+
+            {/* Quota Progress Bar */}
+            <div className="upgrade-quota-bar">
+              <div className="upgrade-quota-text">
+                <Crown size={15} aria-hidden="true" />
+                <span>
+                  {l('โควต้า Premium Office ของคุณ:', 'Your Premium Office quota:')}{' '}
+                  <strong>
+                    {usedPremiumRooms} / {maxPremiumRooms} {l('ห้อง', 'rooms')}
+                  </strong>
+                </span>
+              </div>
+              <div className="upgrade-quota-dots" aria-hidden="true">
+                {Array.from({ length: maxPremiumRooms }, (_, i) => (
+                  <span
+                    key={i}
+                    className={`upgrade-quota-seg ${i < usedPremiumRooms ? 'is-used' : ''}`}
+                  />
+                ))}
+              </div>
+            </div>
+
             {data.plan !== 'gold' && (
               <p className="form-error" role="alert" style={{ margin: 0 }}>
                 {l(
@@ -889,7 +968,8 @@ function RoomInterior({ room }: { room: Room }) {
                 {upgradeError}
               </p>
             )}
-            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10 }}>
+
+            <div className="upgrade-office-actions">
               <button
                 type="button"
                 className="secondary-button"
@@ -899,14 +979,7 @@ function RoomInterior({ room }: { room: Room }) {
               </button>
               <button
                 type="button"
-                className="primary-action"
-                style={{
-                  background: 'linear-gradient(135deg, #f59e0b, #d97706)',
-                  borderColor: '#d97706',
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: 6,
-                }}
+                className="primary-action upgrade-office-cta"
                 onClick={() => {
                   if (data.plan !== 'gold') {
                     setUpgradeOpen(false)
@@ -935,7 +1008,7 @@ function RoomInterior({ room }: { room: Room }) {
                   }
                 }}
               >
-                <Crown size={15} aria-hidden="true" />
+                <Crown size={16} aria-hidden="true" />
                 {data.plan !== 'gold'
                   ? l('สมัคร Gold Member', 'Buy Gold Member')
                   : l('ยืนยันอัปเกรดเป็น Premium', 'Confirm Upgrade')}
@@ -943,7 +1016,8 @@ function RoomInterior({ room }: { room: Room }) {
             </div>
           </div>
         </Modal>
-      )}
+        )
+      })()}
       {editRoomOpen && (
         <Modal
           title={l('จัดการห้อง', 'Manage Office')}
