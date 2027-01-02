@@ -114,11 +114,12 @@ function RoomInterior({ room }: { room: Room }) {
     lastRenameAt + RENAME_COOLDOWN_MS - renameNow,
   )
   const isRenameLocked = renameRemainingMs > 0
-  const renameRemainingHours = Math.floor(renameRemainingMs / 3_600_000)
-  const renameRemainingMins = Math.max(
-    1,
-    Math.ceil((renameRemainingMs % 3_600_000) / 60_000),
+  const renameTotalMins = Math.min(
+    23 * 60 + 59,
+    Math.max(1, Math.floor(renameRemainingMs / 60_000)),
   )
+  const renameRemainingHours = Math.floor(renameTotalMins / 60)
+  const renameRemainingMins = renameTotalMins % 60
   const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false)
   const [confirmLeaveOpen, setConfirmLeaveOpen] = useState(false)
   const [kickTarget, setKickTarget] = useState<{ id: string; name: string } | null>(null)
