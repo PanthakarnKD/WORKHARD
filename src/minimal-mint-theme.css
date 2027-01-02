@@ -549,6 +549,71 @@ body {
   }
 }
 
+/* Smooth space-making slot for the Topbar Calendar icon (neighbors glide aside -> icon slides in) */
+.topbar-calendar-slot {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  max-width: 0;
+  margin-left: -8px;
+  opacity: 0;
+  pointer-events: none;
+  overflow: hidden;
+  transition:
+    max-width 220ms var(--mint-ease),
+    margin-left 220ms var(--mint-ease),
+    opacity 150ms ease;
+}
+
+.topbar-calendar-slot.is-visible {
+  max-width: 44px;
+  margin-left: 0;
+  opacity: 1;
+  pointer-events: auto;
+  overflow: visible;
+}
+
+.topbar-calendar-slot .topbar-calendar-btn {
+  transform: translate3d(0, -10px, 0) scale(0.72);
+  opacity: 0;
+  transition:
+    transform 220ms var(--mint-ease) 80ms,
+    opacity 180ms ease 80ms,
+    background-color var(--motion-hover, 150ms) ease,
+    border-color var(--motion-hover, 150ms) ease,
+    color var(--motion-hover, 150ms) ease;
+}
+
+.topbar-calendar-slot.is-visible .topbar-calendar-btn {
+  transform: none;
+  opacity: 1;
+}
+
+.topbar-calendar-slot:not(.is-visible) .topbar-calendar-btn {
+  transition-delay: 0ms;
+}
+
+/* Mini-calendar smooth open & shrink-upward close animation */
+.topbar-calendar-popover {
+  transform-origin: top right;
+}
+
+@keyframes calendar-shrink-up {
+  0% {
+    opacity: 1;
+    transform: scale(1) translate3d(0, 0, 0);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(0.84) translate3d(0, -18px, 0);
+  }
+}
+
+.topbar-calendar-popover.is-closing {
+  pointer-events: none;
+  animation: calendar-shrink-up 190ms var(--mint-ease) forwards !important;
+}
+
 /* Topbar Office Online brand banner — Minimal Mint & Navy theme */
 .app-shell .topbar .topbar-brand-banner {
   background: var(--ui-bg) !important;

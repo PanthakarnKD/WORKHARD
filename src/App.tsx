@@ -397,6 +397,8 @@ export default function App() {
   )
   const [roomsOpen, setRoomsOpen] = useState(() => data.rooms.length > 0)
   const [calendarPath, setCalendarPath] = useState<string | null>(null)
+  const [calendarClosing, setCalendarClosing] = useState(false)
+  const calendarCloseTimerRef = useRef<number | null>(null)
   const [goldStoreOpen, setGoldStoreOpen] = useState(false)
   const [signOutConfirmOpen, setSignOutConfirmOpen] = useState(false)
   const [verifyResendCooldown, setVerifyResendCooldown] = useState(0)
@@ -438,8 +440,35 @@ export default function App() {
   const sidebar = useSidebarWidth()
   const { locale, activeLocale, setLocale, t } = useLocale()
   const calendarOpen = calendarPath === location.pathname
-  const setCalendarOpen = (open: boolean) =>
-    setCalendarPath(open ? location.pathname : null)
+  const showCalendarBtn = !isMobile && location.pathname !== '/dashboard'
+  const setCalendarOpen = (open: boolean) => {
+    if (calendarCloseTimerRef.current !== null) {
+      window.clearTimeout(calendarCloseTimerRef.current)
+      calendarCloseTimerRef.current = null
+    }
+    if (open) {
+      setCalendarClosing(false)
+      setCalendarPath(location.pathname)
+    } else if (calendarPath === location.pathname && !calendarClosing) {
+      setCalendarClosing(true)
+      calendarCloseTimerRef.current = window.setTimeout(() => {
+        setCalendarPath(null)
+        setCalendarClosing(false)
+        calendarCloseTimerRef.current = null
+      }, 190)
+    } else {
+      setCalendarClosing(false)
+      setCalendarPath(null)
+    }
+  }
+
+  useEffect(() => {
+    return () => {
+      if (calendarCloseTimerRef.current !== null) {
+        window.clearTimeout(calendarCloseTimerRef.current)
+      }
+    }
+  }, [])
 
   // Listen for global error/info toasts (prevents silent rollbacks)
   useEffect(() => {
@@ -465,17 +494,28 @@ export default function App() {
 
   // Dismiss MiniCalendar popover on outside click or Escape key
   useEffect(() => {
-    if (!calendarOpen) return
+    if (!calendarOpen || calendarClosing) return
+    const triggerClose = () => {
+      if (calendarCloseTimerRef.current !== null) {
+        window.clearTimeout(calendarCloseTimerRef.current)
+      }
+      setCalendarClosing(true)
+      calendarCloseTimerRef.current = window.setTimeout(() => {
+        setCalendarPath(null)
+        setCalendarClosing(false)
+        calendarCloseTimerRef.current = null
+      }, 190)
+    }
     const onDown = (e: MouseEvent) => {
       if (
         calendarWrapRef.current &&
         !calendarWrapRef.current.contains(e.target as Node)
       ) {
-        setCalendarPath(null)
+        triggerClose()
       }
     }
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setCalendarPath(null)
+      if (e.key === 'Escape') triggerClose()
     }
     document.addEventListener('mousedown', onDown)
     document.addEventListener('keydown', onKey)
@@ -483,7 +523,7 @@ export default function App() {
       document.removeEventListener('mousedown', onDown)
       document.removeEventListener('keydown', onKey)
     }
-  }, [calendarOpen])
+  }, [calendarOpen, calendarClosing])
 
   // Clear swipe animation direction after transition ends so Back/Forward doesn't replay stale slide
   useEffect(() => {
@@ -1067,20 +1107,27 @@ export default function App() {
                 </button>
               )}
               <NotificationBell onOpenFriends={() => setTeamOpen(true)} />
-              {!isMobile && location.pathname !== '/dashboard' && (
-                <div className="topbar-calendar-wrap" ref={calendarWrapRef}>
+              {!isMobile && (
+                <div
+                  className={`topbar-calendar-wrap topbar-calendar-slot ${showCalendarBtn ? 'is-visible' : ''}`}
+                  ref={calendarWrapRef}
+                  aria-hidden={!showCalendarBtn}
+                >
                   <button
                     type="button"
-                    className="icon-button"
-                    aria-expanded={calendarOpen}
+                    className="icon-button topbar-calendar-btn"
+                    tabIndex={showCalendarBtn ? 0 : -1}
+                    aria-expanded={calendarOpen && !calendarClosing}
                     aria-label={locale === 'th' ? 'ปฏิทินย่อ' : 'Mini calendar'}
                     title={locale === 'th' ? 'ปฏิทินย่อ' : 'Mini calendar'}
-                    onClick={() => setCalendarOpen(!calendarOpen)}
+                    onClick={() => setCalendarOpen(!(calendarOpen && !calendarClosing))}
                   >
                     <CalendarDays size={19} />
                   </button>
                   {calendarOpen && (
-                    <div className="topbar-calendar-popover">
+                    <div
+                      className={`topbar-calendar-popover ${calendarClosing ? 'is-closing' : ''}`}
+                    >
                       <Suspense fallback={null}>
                         <MiniCalendar
                           compact
