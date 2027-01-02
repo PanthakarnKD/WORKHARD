@@ -152,10 +152,72 @@ body {
   color: var(--pure-white);
 }
 
+.app-shell .sidebar .profile-card {
+  position: relative;
+}
+
 .app-shell .sidebar .profile-card:not(.is-gold-member) {
   background: var(--navy-soft);
   border-color: rgba(201, 234, 248, 0.18);
   border-radius: 16px;
+}
+
+/* Toned-down quiet-luxury champagne gold for Gold Member profile card */
+.app-shell .sidebar .profile-card.is-gold-member {
+  background: linear-gradient(155deg, #2b3a4d 0%, #223244 100%) !important;
+  border: 1px solid rgba(255, 230, 163, 0.34) !important;
+  border-radius: 16px;
+  box-shadow:
+    0 6px 18px rgba(12, 22, 34, 0.28),
+    inset 0 1px 0 rgba(255, 230, 163, 0.16) !important;
+}
+
+.app-shell .sidebar .profile-card.is-gold-member .profile-avatar {
+  filter: drop-shadow(0 3px 6px rgba(12, 22, 34, 0.35)) !important;
+}
+
+.app-shell .sidebar .profile-card.is-gold-member .profile-identity strong {
+  color: #f8f0d8 !important;
+}
+
+.app-shell .sidebar .profile-card.is-gold-member .profile-identity small,
+.app-shell .sidebar .profile-card.is-gold-member .profile-stats {
+  color: #c8d6e2 !important;
+}
+
+.app-shell .sidebar .profile-card.is-gold-member .profile-stats {
+  border-color: rgba(255, 230, 163, 0.14) !important;
+}
+
+.app-shell .sidebar .profile-card.is-gold-member .work-status-picker label {
+  color: #d6e3ec !important;
+}
+
+.app-shell .sidebar .profile-card.is-gold-member .work-status-picker select {
+  background: rgba(21, 35, 50, 0.78) !important;
+  border-color: rgba(255, 230, 163, 0.24) !important;
+  color: #f4f8fb !important;
+}
+
+/* Pin edit pencil cleanly to top-right corner of the profile card */
+.app-shell .sidebar:not(.collapsed) .profile-pencil {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  width: 24px;
+  height: 24px;
+  padding: 5px;
+  border-radius: 8px;
+  color: rgba(232, 248, 243, 0.72) !important;
+  background: rgba(255, 255, 255, 0.06);
+  transition:
+    background-color var(--motion-hover, 150ms) ease,
+    color var(--motion-hover, 150ms) ease;
+}
+
+.app-shell .sidebar:not(.collapsed) .profile-edit:hover .profile-pencil {
+  background: rgba(173, 235, 220, 0.16);
+  color: var(--mint-primary) !important;
 }
 
 .app-shell .sidebar .profile-stats .online-count {
@@ -177,7 +239,7 @@ body {
   isolation: isolate;
 }
 
-/* Morphing fluid selection pill: full size on parent, gracefully shrinks on child */
+/* Morphing floating selection pill: no left bar, elevated drop-shadow */
 .app-shell .sidebar .nav-selection {
   position: absolute;
   top: 0;
@@ -185,15 +247,16 @@ body {
   right: auto;
   z-index: 0;
   background: linear-gradient(
-    135deg,
-    rgba(173, 235, 220, 0.17) 0%,
-    rgba(140, 207, 240, 0.1) 100%
+    145deg,
+    rgba(255, 255, 255, 0.13) 0%,
+    rgba(173, 235, 220, 0.11) 100%
   );
-  border: 1px solid rgba(173, 235, 220, 0.34);
-  border-radius: 12px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-radius: 13px;
   box-shadow:
-    inset 3px 0 0 var(--mint-primary),
-    0 6px 18px rgba(17, 30, 44, 0.24);
+    0 12px 28px rgba(8, 18, 30, 0.44),
+    0 4px 10px rgba(8, 18, 30, 0.3),
+    inset 0 1px 0 rgba(255, 255, 255, 0.18);
   pointer-events: none;
   will-change: transform, width, height, border-radius;
   transition:
@@ -206,12 +269,17 @@ body {
 }
 
 .app-shell .sidebar .nav-selection.is-child {
-  background: rgba(173, 235, 220, 0.14);
-  border-color: rgba(173, 235, 220, 0.3);
-  border-radius: 9px;
+  background: linear-gradient(
+    145deg,
+    rgba(255, 255, 255, 0.12) 0%,
+    rgba(173, 235, 220, 0.1) 100%
+  );
+  border-color: rgba(255, 255, 255, 0.15);
+  border-radius: 10px;
   box-shadow:
-    inset 2.5px 0 0 var(--mint-primary),
-    0 4px 12px rgba(17, 30, 44, 0.18);
+    0 10px 22px rgba(8, 18, 30, 0.38),
+    0 3px 8px rgba(8, 18, 30, 0.25),
+    inset 0 1px 0 rgba(255, 255, 255, 0.16);
 }
 
 /* Strip clashing rainbow glossy iOS squircles → unified monochrome minimal icons */
@@ -259,16 +327,52 @@ body {
   stroke: var(--soft-mint) !important;
 }
 
-.app-shell .sidebar nav a.active .nav-icon.ios-app-icon,
-.app-shell .sidebar nav a.is-parent-active .nav-icon.ios-app-icon {
-  background: rgba(173, 235, 220, 0.16) !important;
-  border-color: rgba(173, 235, 220, 0.32) !important;
+/* Active menu item gets its signature colored icon; inactive stays calm monochrome */
+.app-shell .sidebar nav a.active .nav-icon.ios-blue {
+  background: rgba(140, 207, 240, 0.22) !important;
+  border-color: rgba(140, 207, 240, 0.45) !important;
+}
+.app-shell .sidebar nav a.active .nav-icon.ios-blue svg {
+  color: var(--blue-accent) !important;
+  stroke: var(--blue-accent) !important;
 }
 
-.app-shell .sidebar nav a.active .nav-icon.ios-app-icon svg,
-.app-shell .sidebar nav a.is-parent-active .nav-icon.ios-app-icon svg {
+.app-shell .sidebar nav a.active .nav-icon.ios-coral {
+  background: rgba(255, 208, 204, 0.2) !important;
+  border-color: rgba(255, 168, 160, 0.45) !important;
+}
+.app-shell .sidebar nav a.active .nav-icon.ios-coral svg {
+  color: #ffa59e !important;
+  stroke: #ffa59e !important;
+}
+
+.app-shell .sidebar nav a.active .nav-icon.ios-green {
+  background: rgba(184, 232, 200, 0.22) !important;
+  border-color: rgba(173, 235, 220, 0.48) !important;
+}
+.app-shell .sidebar nav a.active .nav-icon.ios-green svg {
   color: var(--mint-primary) !important;
   stroke: var(--mint-primary) !important;
+}
+
+.app-shell .sidebar nav a.active .nav-icon.ios-gold,
+.app-shell .sidebar nav a.is-parent-active .nav-icon.ios-gold {
+  background: rgba(255, 230, 163, 0.2) !important;
+  border-color: rgba(255, 230, 163, 0.45) !important;
+}
+.app-shell .sidebar nav a.active .nav-icon.ios-gold svg,
+.app-shell .sidebar nav a.is-parent-active .nav-icon.ios-gold svg {
+  color: var(--status-yellow-bg) !important;
+  stroke: var(--status-yellow-bg) !important;
+}
+
+.app-shell .sidebar nav a.active .nav-icon.ios-purple {
+  background: rgba(196, 181, 253, 0.22) !important;
+  border-color: rgba(196, 181, 253, 0.46) !important;
+}
+.app-shell .sidebar nav a.active .nav-icon.ios-purple svg {
+  color: #c4b5fd !important;
+  stroke: #c4b5fd !important;
 }
 
 /* Nav links typography & zero clashing blue outlines */
@@ -315,10 +419,10 @@ body {
 
 .app-shell .sidebar nav:not([data-nav-ready='1']) a.active,
 .app-shell .sidebar nav:not([data-nav-ready='1']) a.active:hover {
-  background: rgba(173, 235, 220, 0.16) !important;
-  border-color: rgba(173, 235, 220, 0.32) !important;
+  background: rgba(255, 255, 255, 0.12) !important;
+  border-color: rgba(255, 255, 255, 0.16) !important;
   color: var(--pure-white) !important;
-  box-shadow: inset 3px 0 0 var(--mint-primary) !important;
+  box-shadow: 0 10px 24px rgba(8, 18, 30, 0.38) !important;
 }
 
 /* Child room links: compact height, subtle left indent & refined monochrome badge */
