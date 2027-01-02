@@ -534,9 +534,19 @@ body {
    Topbar & Team Drawer — Pure White Minimal Glass
    ========================================================================== */
 .app-shell .topbar {
+  z-index: 40;
   background: rgba(255, 255, 255, 0.88);
   border-bottom: 1px solid var(--ui-border);
   box-shadow: 0 2px 12px rgba(32, 58, 54, 0.04);
+}
+
+/* Keep mini-calendar & notification popovers clear of the pinned 250px Friends drawer on desktop */
+@media (min-width: 1200px) {
+  .topbar-calendar-popover {
+    right: 266px !important;
+    top: 66px !important;
+    z-index: 80 !important;
+  }
 }
 
 /* Topbar Office Online brand banner — Minimal Mint & Navy theme */
