@@ -846,6 +846,25 @@ textarea:focus {
   box-shadow: var(--shadow-ring);
 }
 
+/* Compound icon+input wrappers: keep ONE clean focus ring on the outer box, never double-ring the inner input */
+.invite-email-input-wrap input,
+.room-search input,
+.assigned-search input,
+.admin-tool-search input {
+  border: 0 !important;
+  box-shadow: none !important;
+  background: transparent !important;
+  outline: none !important;
+}
+
+.invite-email-input-wrap:focus-within,
+.room-search:focus-within,
+.assigned-search:focus-within,
+.admin-tool-search:focus-within {
+  border-color: var(--deep-mint) !important;
+  box-shadow: var(--shadow-ring) !important;
+}
+
 /* ==========================================================================
    Minimal Cards, Dashboard, Calendar & Modals
    ========================================================================== */
