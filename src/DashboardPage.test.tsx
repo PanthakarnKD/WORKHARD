@@ -119,3 +119,108 @@ test('updates a room process directly from the dashboard', () => {
     'Waiting for parts',
   )
 })
+
+test('hides overdue and 7-day sections when there are no matching tasks', () => {
+  localStorage.setItem('workhard-language', 'th')
+  localStorage.setItem(
+    'workhard-local-workspace-v1',
+    JSON.stringify({
+      id: 'me',
+      nickname: 'Owner',
+      friends: [],
+      rooms: [],
+    }),
+  )
+  const client = new QueryClient({
+    defaultOptions: { queries: { retry: false } },
+  })
+  render(
+    <LocaleProvider>
+      <LocalWorkspaceProvider>
+        <QueryClientProvider client={client}>
+          <MemoryRouter>
+            <DashboardPage />
+          </MemoryRouter>
+        </QueryClientProvider>
+      </LocalWorkspaceProvider>
+    </LocaleProvider>,
+  )
+  expect(screen.queryByText(/งานเลยกำหนด/)).toBeNull()
+  expect(screen.queryByText(/งานที่ต้องส่งภายใน 7 วัน/)).toBeNull()
+  expect(screen.queryByText(/กำหนดส่งใกล้ที่สุด/)).toBeNull()
+})
+
+test('groups all tasks into collapsible Office bars showing pending and in-progress counts', () => {
+  localStorage.setItem('workhard-language', 'th')
+  localStorage.setItem(
+    'workhard-local-workspace-v1',
+    JSON.stringify({
+      id: 'me',
+      nickname: 'Owner',
+      friends: [],
+      rooms: [
+        {
+          id: 'r-new',
+          name: 'Office New product',
+          description: '',
+          createdAt: '',
+          memberIds: [],
+          scene: roomSceneSchema.parse({
+            ...initialRoomScene(),
+            projects: [
+              {
+                id: 'p-1',
+                name: 'Launch',
+                description: '',
+                dueDate: '',
+                createdAt: '',
+                processes: [
+                  {
+                    id: 's1',
+                    name: 'Step 1',
+                    assigneeId: 'owner',
+                    assigneeName: 'Owner',
+                    status: 'assigned',
+                    completed: false,
+                    dueDate: offset(10),
+                  },
+                  {
+                    id: 's2',
+                    name: 'Step 2',
+                    assigneeId: 'owner',
+                    assigneeName: 'Owner',
+                    status: 'in_progress',
+                    completed: false,
+                    dueDate: offset(12),
+                  },
+                ],
+              },
+            ],
+          }),
+        },
+      ],
+    }),
+  )
+  const client = new QueryClient({
+    defaultOptions: { queries: { retry: false } },
+  })
+  render(
+    <LocaleProvider>
+      <LocalWorkspaceProvider>
+        <QueryClientProvider client={client}>
+          <MemoryRouter>
+            <DashboardPage />
+          </MemoryRouter>
+        </QueryClientProvider>
+      </LocalWorkspaceProvider>
+    </LocaleProvider>,
+  )
+  const barBtn = screen.getByRole('button', { name: /Office New product/ })
+  expect(within(barBtn).getByText('รอรับงาน 1')).toBeTruthy()
+  expect(within(barBtn).getByText('กำลังดำเนินการ 1')).toBeTruthy()
+  expect(screen.queryByText('Step 1')).toBeNull()
+  fireEvent.click(barBtn)
+  expect(screen.getByText('Office New product — Launch')).toBeTruthy()
+  expect(screen.getByText('Step 1')).toBeTruthy()
+  expect(screen.getByText('Step 2')).toBeTruthy()
+})

@@ -448,11 +448,27 @@ test('opens a room and saves projects, updates, deadlines, and history', async (
   const acceptButtons = within(projectCard).getAllByRole('button', {
     name: 'Accept task',
   })
-  acceptButtons.forEach((btn) => fireEvent.click(btn))
+  acceptButtons.forEach((btn) => {
+    fireEvent.click(btn)
+    const acceptModal = screen.getByRole('dialog', {
+      name: 'Confirm accept task',
+    })
+    fireEvent.click(
+      within(acceptModal).getByRole('button', { name: 'Confirm accept' }),
+    )
+  })
   const completeButtons = within(projectCard).getAllByRole('button', {
     name: 'Mark completed',
   })
-  completeButtons.forEach((btn) => fireEvent.click(btn))
+  completeButtons.forEach((btn) => {
+    fireEvent.click(btn)
+    const completeModal = screen.getByRole('dialog', {
+      name: 'Confirm task completion',
+    })
+    fireEvent.click(
+      within(completeModal).getByRole('button', { name: 'Confirm complete' }),
+    )
+  })
   fireEvent.click(screen.getByRole('button', { name: 'Project complete' }))
   const celebration = screen.getByRole('dialog', { name: 'Project complete' })
   expect(within(celebration).getByText('Somchai')).toBeTruthy()

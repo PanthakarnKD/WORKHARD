@@ -25,7 +25,7 @@ export default function LegalPage({ kind }: { kind: 'privacy' | 'terms' }) {
               <small>
                 WORKHARD{' '}
                 <a
-                  href="https://pasework.vercel.app/"
+                  href="https://workhard.pasework.workers.dev/"
                   target="_blank"
                   rel="noopener noreferrer"
                   className="brand-pase-link is-inline"

@@ -9,7 +9,6 @@ import {
   Ban,
   BarChart3,
   CheckCircle2,
-  Coins,
   Crown,
   ExternalLink,
   Headphones,
@@ -27,6 +26,8 @@ import {
 import { useAuth } from './authContext'
 import { useLocale } from './locale'
 import Modal from './Modal'
+import GoldCoinIcon from './components/GoldCoinIcon'
+import { useSlidingToggle } from './lib/useSlidingToggle'
 import AdminRevenuePanel from './admin/AdminRevenuePanel'
 import './admin.css'
 import {
@@ -69,6 +70,7 @@ export default function AdminPage() {
   const [serverHits, setServerHits] = useState<AdminUserRecord[] | null>(null)
   const [serverSearching, setServerSearching] = useState(false)
   const [filter, setFilter] = useState<FilterMode>('all')
+  const adminTabsRef = useSlidingToggle(tab)
   const [busyUid, setBusyUid] = useState<string | null>(null)
   const [message, setMessage] = useState('')
   const [error, setError] = useState('')
@@ -388,7 +390,11 @@ export default function AdminPage() {
         </span>
       </div>
 
-      <div className="admin-tabs" role="tablist">
+      <div
+        ref={adminTabsRef}
+        className="admin-tabs sliding-toggle is-tabs"
+        role="tablist"
+      >
         <button
           type="button"
           role="tab"
@@ -410,7 +416,7 @@ export default function AdminPage() {
             setError('')
           }}
         >
-          <Coins size={15} aria-hidden="true" />
+          <GoldCoinIcon size={16} />
           {l('เพิ่ม/ลด Gold', 'Adjust Gold')}
         </button>
         <button
@@ -466,7 +472,7 @@ export default function AdminPage() {
         <section className="admin-tool-card">
           <div className="admin-tool-head">
             {tab === 'gold' ? (
-              <Coins size={20} aria-hidden="true" />
+              <GoldCoinIcon size={22} />
             ) : (
               <Crown size={20} aria-hidden="true" />
             )}
@@ -543,7 +549,7 @@ export default function AdminPage() {
                 </div>
                 <div className="admin-target-badges">
                   <span className="admin-pill gold-coin-pill">
-                    <Coins size={13} aria-hidden="true" />
+                    <GoldCoinIcon size={14} />
                     {toolTarget.goldCoins.toLocaleString()} Gold
                   </span>
                   <span
@@ -1202,7 +1208,7 @@ export default function AdminPage() {
                     )}
                   </span>
                   <span className="admin-pill gold-coin-pill">
-                    <Coins size={12} aria-hidden="true" />{' '}
+                    <GoldCoinIcon size={14} />{' '}
                     {entry.goldCoins.toLocaleString()} Gold
                   </span>
                   {entry.blocked && (
@@ -1308,7 +1314,7 @@ export default function AdminPage() {
               </div>
               <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
                 <span className="admin-pill gold-coin-pill">
-                  <Coins size={12} aria-hidden="true" />{' '}
+                  <GoldCoinIcon size={14} />{' '}
                   {managingUser.goldCoins.toLocaleString()} Gold
                 </span>
                 <span
@@ -1334,7 +1340,7 @@ export default function AdminPage() {
             {/* Section 1: Add / Subtract / Set Gold */}
             <div className="admin-tool-controls" style={{ padding: 14, borderRadius: 14, border: '1px solid #e2e8f0' }}>
               <strong style={{ display: 'inline-flex', alignItems: 'center', gap: 6, color: '#92400e' }}>
-                <Coins size={16} aria-hidden="true" />
+                <GoldCoinIcon size={18} />
                 {l('เพิ่ม / ลด Gold', 'Add / Subtract Gold')}
               </strong>
               <div className="admin-mode-pills">

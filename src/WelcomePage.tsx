@@ -637,7 +637,7 @@ export default function WelcomePage() {
           <span className="brand-name">
             <strong>WORKHARD</strong>
             <a
-              href="https://pasework.vercel.app/"
+              href="https://workhard.pasework.workers.dev/"
               target="_blank"
               rel="noopener noreferrer"
               className="brand-pase-link"

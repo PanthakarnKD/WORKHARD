@@ -1,0 +1,1038 @@
+/* ==========================================================================
+ * WORKHARD — Minimal Mint & Navy Fluid Design System
+ * Cohesive palette, minimal surfaces, sliding toggle controls, and >=1s motion
+ * ========================================================================== */
+
+:root {
+  /* 1. Primary & Neutral */
+  --mint-primary: #adebdc;
+  --pure-white: #ffffff;
+  --soft-mint: #e8f8f3;
+  --deep-mint: #258f7a;
+  --deep-mint-hover: #1d7563;
+
+  /* 2. Status Colors (Green / Yellow / Red) */
+  --status-green-bg: #b8e8c8;
+  --status-green-fg: #258a55;
+  --status-yellow-bg: #ffe6a3;
+  --status-yellow-fg: #d6a12a;
+  --status-red-bg: #ffd0cc;
+  --status-red-fg: #d9534f;
+
+  /* 3. Blue / Navy (Info, Project, Navigation, Key Menus) */
+  --sky-blue: #c9eaf8;
+  --blue-accent: #8ccff0;
+  --navy: #243b53;
+  --navy-soft: #2e4a67;
+  --navy-deep: #1b2d40;
+
+  /* 4. Base UI */
+  --ui-bg: #f5faf8;
+  --ui-border: #dcebe7;
+  --ui-text: #203a36;
+  --ui-text-muted: #52706b;
+
+  /* Remap shadcn / legacy tokens */
+  --background: var(--ui-bg);
+  --foreground: var(--ui-text);
+  --card: var(--pure-white);
+  --card-foreground: var(--ui-text);
+  --popover: var(--pure-white);
+  --popover-foreground: var(--ui-text);
+  --primary: var(--deep-mint);
+  --primary-foreground: var(--pure-white);
+  --secondary: var(--soft-mint);
+  --secondary-foreground: var(--ui-text);
+  --muted: var(--soft-mint);
+  --muted-foreground: var(--ui-text-muted);
+  --accent: var(--mint-primary);
+  --accent-foreground: var(--ui-text);
+  --destructive: var(--status-red-fg);
+  --border: var(--ui-border);
+  --input: var(--ui-border);
+  --ring: var(--deep-mint);
+
+  --surface-glass: rgba(255, 255, 255, 0.88);
+  --surface-card: var(--pure-white);
+  --border-hairline: var(--ui-border);
+  --border-strong: var(--mint-primary);
+
+  --shadow-xs: 0 1px 2px rgba(32, 58, 54, 0.04);
+  --shadow-sm: 0 4px 14px rgba(32, 58, 54, 0.05), 0 1px 2px rgba(32, 58, 54, 0.03);
+  --shadow-md: 0 12px 28px rgba(32, 58, 54, 0.07), 0 2px 6px rgba(32, 58, 54, 0.03);
+  --shadow-lg: 0 24px 54px rgba(36, 59, 83, 0.14), 0 4px 14px rgba(32, 58, 54, 0.05);
+  --shadow-ring: 0 0 0 3.5px rgba(173, 235, 220, 0.55);
+
+  --mint-ease: cubic-bezier(0.16, 1, 0.3, 1);
+  --mint-toggle-dur: var(--motion-panel, 300ms);
+}
+
+/* ==========================================================================
+   Global Canvas, Typography & Minimal Scrollbars
+   ========================================================================== */
+html,
+body {
+  background: var(--ui-bg);
+  color: var(--ui-text);
+  scrollbar-color: #b7d8d0 var(--ui-bg);
+}
+
+::-webkit-scrollbar-track,
+::-webkit-scrollbar-corner {
+  background: var(--ui-bg);
+}
+
+::-webkit-scrollbar-thumb {
+  background: #b7d8d0;
+  border: 2px solid var(--ui-bg);
+  border-radius: 999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: var(--deep-mint);
+}
+
+.app-shell,
+.app-shell .main-area {
+  background: var(--ui-bg);
+  color: var(--ui-text);
+}
+
+.app-shell .content h1,
+.app-shell .section-heading h1,
+.app-shell .topbar-title,
+.app-shell .team-panel-header h2 {
+  color: var(--navy);
+  letter-spacing: -0.02em;
+}
+
+.app-shell .content .eyebrow {
+  color: var(--deep-mint);
+}
+
+/* ==========================================================================
+   Sidebar — Minimal Navy (#243B53) with Smooth Mint Sliding Toggle
+   ========================================================================== */
+.app-shell .sidebar {
+  background: var(--navy);
+  border-color: rgba(201, 234, 248, 0.16);
+  color: #edf7f5;
+  box-shadow: 4px 0 24px rgba(36, 59, 83, 0.12);
+  scrollbar-color: rgba(173, 235, 220, 0.35) var(--navy);
+}
+
+.sidebar ::-webkit-scrollbar-track,
+.sidebar::-webkit-scrollbar-track {
+  background: var(--navy);
+}
+
+.app-shell .sidebar .brand-name strong {
+  color: var(--pure-white);
+}
+
+.app-shell .sidebar .brand-name small,
+.app-shell .sidebar .nav-caption,
+.app-shell .sidebar .sidebar-footer {
+  color: #b7d3e2;
+}
+
+.app-shell .sidebar .sidebar-footer {
+  border-color: rgba(201, 234, 248, 0.16);
+}
+
+.app-shell .sidebar .sidebar-toggle {
+  background: var(--navy-soft);
+  border-color: rgba(201, 234, 248, 0.22);
+  color: var(--soft-mint);
+}
+
+.app-shell .sidebar .sidebar-toggle:hover {
+  background: var(--deep-mint);
+  border-color: var(--mint-primary);
+  color: var(--pure-white);
+}
+
+.app-shell .sidebar .profile-card:not(.is-gold-member) {
+  background: var(--navy-soft);
+  border-color: rgba(201, 234, 248, 0.18);
+  border-radius: 16px;
+}
+
+.app-shell .sidebar .profile-stats .online-count {
+  color: var(--status-green-bg);
+}
+
+.app-shell .sidebar .work-status-picker select {
+  background: var(--navy-deep);
+  border-color: rgba(201, 234, 248, 0.22);
+  color: var(--pure-white);
+}
+
+/* ==========================================================================
+   Award-Winning Minimal Sidebar Navigation (Linear / Stripe / Apple Craft)
+   Monochrome restraint, single Mint focal accent, and morphing parent↔child pill
+   ========================================================================== */
+.app-shell .sidebar nav {
+  position: relative;
+  isolation: isolate;
+}
+
+/* Morphing fluid selection pill: full size on parent, gracefully shrinks on child */
+.app-shell .sidebar .nav-selection {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: auto;
+  z-index: 0;
+  background: linear-gradient(
+    135deg,
+    rgba(173, 235, 220, 0.17) 0%,
+    rgba(140, 207, 240, 0.1) 100%
+  );
+  border: 1px solid rgba(173, 235, 220, 0.34);
+  border-radius: 12px;
+  box-shadow:
+    inset 3px 0 0 var(--mint-primary),
+    0 6px 18px rgba(17, 30, 44, 0.24);
+  pointer-events: none;
+  will-change: transform, width, height, border-radius;
+  transition:
+    transform var(--motion-panel, 300ms) var(--mint-ease),
+    width var(--motion-panel, 300ms) var(--mint-ease),
+    height var(--motion-panel, 300ms) var(--mint-ease),
+    border-radius var(--motion-panel, 300ms) var(--mint-ease),
+    background-color var(--motion-hover, 150ms) ease,
+    opacity var(--motion-hover, 150ms) ease;
+}
+
+.app-shell .sidebar .nav-selection.is-child {
+  background: rgba(173, 235, 220, 0.14);
+  border-color: rgba(173, 235, 220, 0.3);
+  border-radius: 9px;
+  box-shadow:
+    inset 2.5px 0 0 var(--mint-primary),
+    0 4px 12px rgba(17, 30, 44, 0.18);
+}
+
+/* Strip clashing rainbow glossy iOS squircles → unified monochrome minimal icons */
+.app-shell .sidebar .nav-icon.ios-app-icon,
+.app-shell .sidebar .nav-icon.ios-blue,
+.app-shell .sidebar .nav-icon.ios-coral,
+.app-shell .sidebar .nav-icon.ios-green,
+.app-shell .sidebar .nav-icon.ios-gold,
+.app-shell .sidebar .nav-icon.ios-purple {
+  width: 30px !important;
+  height: 30px !important;
+  border-radius: 9px !important;
+  background: rgba(232, 248, 243, 0.06) !important;
+  border: 1px solid rgba(232, 248, 243, 0.09) !important;
+  box-shadow: none !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  transition:
+    background-color var(--motion-hover, 150ms) ease,
+    border-color var(--motion-hover, 150ms) ease,
+    transform var(--motion-hover, 150ms) var(--mint-ease) !important;
+}
+
+.app-shell .sidebar .nav-icon.ios-app-icon::after {
+  display: none !important;
+}
+
+.app-shell .sidebar .nav-icon.ios-app-icon svg {
+  width: 17px;
+  height: 17px;
+  color: #9cb8c9 !important;
+  stroke: #9cb8c9 !important;
+  stroke-width: 1.85 !important;
+  filter: none !important;
+  transition: stroke var(--motion-hover, 150ms) ease, color var(--motion-hover, 150ms) ease;
+}
+
+.app-shell .sidebar nav a:hover .nav-icon.ios-app-icon {
+  background: rgba(232, 248, 243, 0.11) !important;
+  border-color: rgba(173, 235, 220, 0.2) !important;
+}
+
+.app-shell .sidebar nav a:hover .nav-icon.ios-app-icon svg {
+  color: var(--soft-mint) !important;
+  stroke: var(--soft-mint) !important;
+}
+
+.app-shell .sidebar nav a.active .nav-icon.ios-app-icon,
+.app-shell .sidebar nav a.is-parent-active .nav-icon.ios-app-icon {
+  background: rgba(173, 235, 220, 0.16) !important;
+  border-color: rgba(173, 235, 220, 0.32) !important;
+}
+
+.app-shell .sidebar nav a.active .nav-icon.ios-app-icon svg,
+.app-shell .sidebar nav a.is-parent-active .nav-icon.ios-app-icon svg {
+  color: var(--mint-primary) !important;
+  stroke: var(--mint-primary) !important;
+}
+
+/* Nav links typography & zero clashing blue outlines */
+.app-shell .sidebar nav a,
+.app-shell .sidebar nav .zone-dropdown a {
+  position: relative;
+  z-index: 1;
+  color: #b7cedd;
+  border: 1px solid transparent !important;
+  border-radius: 12px;
+  font-weight: 550;
+  box-shadow: none !important;
+  transition:
+    color var(--motion-hover, 150ms) ease,
+    background-color var(--motion-hover, 150ms) ease;
+}
+
+.app-shell .sidebar nav a:hover,
+.app-shell .sidebar nav .zone-dropdown a:hover {
+  background: rgba(232, 248, 243, 0.07) !important;
+  color: var(--pure-white);
+}
+
+.app-shell .sidebar nav a.is-parent-active {
+  background: transparent !important;
+  color: var(--soft-mint) !important;
+  font-weight: 620;
+}
+
+.app-shell .sidebar nav[data-nav-ready='1'] a.active,
+.app-shell .sidebar nav[data-nav-ready='1'] a.active:hover,
+.app-shell .sidebar nav[data-nav-ready='1'] .zone-dropdown a.active,
+.app-shell .sidebar nav[data-nav-ready='1'] .zone-dropdown a.active:hover {
+  background: transparent !important;
+  border-color: transparent !important;
+  box-shadow: none !important;
+  color: var(--pure-white) !important;
+  font-weight: 650;
+}
+
+.app-shell .sidebar nav[data-nav-ready='1'] a.active::before {
+  opacity: 0 !important;
+}
+
+.app-shell .sidebar nav:not([data-nav-ready='1']) a.active,
+.app-shell .sidebar nav:not([data-nav-ready='1']) a.active:hover {
+  background: rgba(173, 235, 220, 0.16) !important;
+  border-color: rgba(173, 235, 220, 0.32) !important;
+  color: var(--pure-white) !important;
+  box-shadow: inset 3px 0 0 var(--mint-primary) !important;
+}
+
+/* Child room links: compact height, subtle left indent & refined monochrome badge */
+.app-shell .sidebar nav .zone-dropdown {
+  margin-left: 15px;
+  padding-left: 10px;
+  border-left: 1px solid rgba(201, 234, 248, 0.14);
+}
+
+.app-shell .sidebar nav .zone-dropdown a.zone-room-link {
+  padding: 6px 10px !important;
+  min-height: 34px;
+  font-size: 13px;
+  border-radius: 9px;
+}
+
+.app-shell .sidebar nav .zone-room-badge {
+  width: 22px;
+  height: 22px;
+  border-radius: 6px;
+  background: rgba(232, 248, 243, 0.08) !important;
+  border: 1px solid rgba(232, 248, 243, 0.12) !important;
+  color: #9cb8c9 !important;
+  box-shadow: none !important;
+}
+
+.app-shell .sidebar nav .zone-room-badge.is-premium {
+  background: rgba(255, 230, 163, 0.14) !important;
+  border-color: rgba(255, 230, 163, 0.3) !important;
+  color: var(--status-yellow-bg) !important;
+}
+
+.app-shell .sidebar nav .zone-room-link.active .zone-room-badge:not(.is-premium) {
+  background: rgba(173, 235, 220, 0.18) !important;
+  border-color: rgba(173, 235, 220, 0.35) !important;
+  color: var(--mint-primary) !important;
+}
+
+.app-shell .sidebar nav .zone-create-link {
+  color: rgba(173, 235, 220, 0.78) !important;
+  font-size: 12.5px;
+  padding: 6px 10px !important;
+}
+
+.app-shell .sidebar nav .zone-create-link:hover {
+  color: var(--mint-primary) !important;
+}
+
+/* Clear, unmistakable Office list toggle pill in Sidebar */
+.app-shell .sidebar .zone-chevron-pill {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 7px;
+  border-radius: 999px;
+  background: rgba(232, 248, 243, 0.12);
+  border: 1px solid rgba(173, 235, 220, 0.28);
+  color: var(--soft-mint);
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1;
+  cursor: pointer;
+  transition:
+    background-color var(--motion-hover, 150ms) ease,
+    border-color var(--motion-hover, 150ms) ease,
+    color var(--motion-hover, 150ms) ease,
+    transform var(--motion-press, 100ms) var(--mint-ease);
+}
+
+.app-shell .sidebar .zone-chevron-pill:hover {
+  background: rgba(173, 235, 220, 0.26);
+  border-color: var(--mint-primary);
+  color: var(--pure-white);
+}
+
+.app-shell .sidebar .zone-chevron-pill.expanded {
+  background: rgba(173, 235, 220, 0.22);
+  border-color: var(--mint-primary);
+  color: var(--mint-primary);
+}
+
+.app-shell .sidebar .zone-chevron-icon {
+  transition: transform var(--motion-dropdown, 180ms) var(--mint-ease);
+}
+
+.app-shell .sidebar .zone-chevron-pill.expanded .zone-chevron-icon {
+  transform: rotate(180deg);
+}
+
+.app-shell .sidebar nav a::before {
+  display: none;
+}
+
+/* ==========================================================================
+   Topbar & Team Drawer — Pure White Minimal Glass
+   ========================================================================== */
+.app-shell .topbar {
+  background: rgba(255, 255, 255, 0.88);
+  border-bottom: 1px solid var(--ui-border);
+  box-shadow: 0 2px 12px rgba(32, 58, 54, 0.04);
+}
+
+.app-shell .team-panel {
+  background: var(--pure-white);
+  border-left: 1px solid var(--ui-border);
+}
+
+.app-shell .team-empty {
+  background: var(--soft-mint);
+  border: 1px solid var(--ui-border);
+  color: var(--ui-text);
+}
+
+/* ==========================================================================
+   Unified Minimal Buttons, Inputs & Focus States
+   ========================================================================== */
+.app-shell .primary-action,
+.primary-button,
+.enter-office-btn,
+.room-invite-button,
+.invite-send-btn,
+.office-invite-accept,
+.invite-friend-btn {
+  background: var(--deep-mint);
+  color: var(--pure-white);
+  border: 1px solid var(--deep-mint);
+  border-radius: 12px;
+  box-shadow: 0 4px 12px rgba(37, 143, 122, 0.18);
+}
+
+.app-shell .primary-action:hover:not(:disabled),
+.primary-button:hover:not(:disabled),
+.enter-office-btn:hover:not(:disabled),
+.room-invite-button:hover:not(:disabled),
+.invite-send-btn:hover:not(:disabled),
+.office-invite-accept:hover:not(:disabled),
+.invite-friend-btn:hover:not(:disabled) {
+  background: var(--deep-mint-hover);
+  border-color: var(--deep-mint-hover);
+  box-shadow: 0 6px 16px rgba(37, 143, 122, 0.25);
+}
+
+.secondary-button,
+.icon-button,
+.menu-button {
+  background: var(--pure-white);
+  color: var(--ui-text);
+  border: 1px solid var(--ui-border);
+  border-radius: 12px;
+}
+
+.secondary-button:hover:not(:disabled),
+.icon-button:hover:not(:disabled),
+.menu-button:hover:not(:disabled) {
+  background: var(--soft-mint);
+  border-color: var(--mint-primary);
+  color: var(--deep-mint);
+}
+
+.danger-button {
+  background: var(--status-red-bg);
+  color: var(--status-red-fg);
+  border: 1px solid rgba(217, 83, 79, 0.32);
+  border-radius: 12px;
+}
+
+.danger-button:hover:not(:disabled) {
+  background: var(--status-red-fg);
+  color: var(--pure-white);
+  border-color: var(--status-red-fg);
+}
+
+input:not([type='checkbox']):not([type='radio']),
+select,
+textarea {
+  background: var(--pure-white);
+  color: var(--ui-text);
+  border-color: var(--ui-border);
+}
+
+input:not([type='checkbox']):not([type='radio']):focus,
+select:focus,
+textarea:focus {
+  outline: none;
+  border-color: var(--deep-mint);
+  box-shadow: var(--shadow-ring);
+}
+
+/* ==========================================================================
+   Minimal Cards, Dashboard, Calendar & Modals
+   ========================================================================== */
+.dashboard-section,
+.mini-calendar,
+.office-card:not(.is-premium),
+.room-hero-card:not(.is-premium),
+.room-project-card,
+.ptask-item,
+.ptask-stat-card,
+.admin-tool-card,
+.admin-stat-box,
+.admin-user-card,
+.modal-card {
+  background: var(--pure-white);
+  border-color: var(--ui-border);
+  color: var(--ui-text);
+  box-shadow: var(--shadow-sm);
+}
+
+.dashboard-section {
+  background: var(--pure-white);
+  border: 1px solid var(--ui-border);
+  border-radius: 18px;
+}
+
+.dashboard-section h2 {
+  color: var(--navy);
+}
+
+.dashboard-section h2 > svg {
+  color: var(--deep-mint);
+}
+
+.dashboard-section h2 span {
+  background: var(--sky-blue);
+  color: var(--navy);
+  font-weight: 700;
+}
+
+.dashboard-item,
+.dashboard-room-item {
+  background: var(--ui-bg);
+  border: 1px solid var(--ui-border);
+  border-radius: 14px;
+}
+
+.dashboard-item a,
+.dashboard-room-item > a {
+  color: var(--navy);
+}
+
+.dashboard-item a:hover,
+.dashboard-room-item > a:hover {
+  color: var(--deep-mint);
+}
+
+/* Status color mapping: Red (Overdue / Error) */
+.overdue-section {
+  background: #fff9f8;
+  border-color: var(--status-red-bg);
+}
+
+.overdue-section h2,
+.overdue-section h2 > svg,
+.dashboard-item.late a,
+.overdue-section .room-process-card h3,
+.overdue-section .compact-process h3,
+.process-late {
+  color: var(--status-red-fg);
+}
+
+.overdue-section h2 span {
+  background: var(--status-red-bg);
+  color: var(--status-red-fg);
+}
+
+/* Status color mapping: Green / Yellow / Red / Blue pills & badges */
+.invite-feedback.is-success,
+.admin-pill.green,
+.status-pill-done,
+.assigned-badge-done {
+  background: var(--status-green-bg);
+  color: var(--status-green-fg);
+  border-color: rgba(37, 138, 85, 0.25);
+}
+
+.invite-feedback.is-error,
+.admin-pill.red,
+.status-pill-overdue {
+  background: var(--status-red-bg);
+  color: var(--status-red-fg);
+  border-color: rgba(217, 83, 79, 0.25);
+}
+
+.admin-pill.blue,
+.office-quota-pill,
+.proj-progress-pill {
+  background: var(--sky-blue);
+  color: var(--navy);
+  border-color: var(--blue-accent);
+}
+
+.admin-pill.member,
+.status-pill-progress,
+.assigned-badge-progress {
+  background: var(--status-yellow-bg);
+  color: #8f6814;
+  border-color: rgba(214, 161, 42, 0.35);
+}
+
+.compact-process .process-card-actions button {
+  background: var(--soft-mint);
+  color: var(--deep-mint);
+  border: 1px solid var(--ui-border);
+}
+
+.compact-process .process-card-actions button:hover {
+  background: var(--mint-primary);
+  color: var(--ui-text);
+}
+
+/* Subtle Mint hover spotlight instead of old harsh blue */
+.office-card::before,
+.room-project-card.is-polished::before,
+.ptask-stat-card::before,
+.room-hero-card::before {
+  background: radial-gradient(
+    360px circle at var(--mx, 50%) var(--my, 50%),
+    rgba(173, 235, 220, 0.22),
+    transparent 62%
+  );
+}
+
+/* ==========================================================================
+   Universal Smooth Sliding Toggle Pill (.sliding-toggle)
+   Glides smoothly between menu/tab options over 1s
+   ========================================================================== */
+.sliding-toggle {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  padding: 4px;
+  gap: 4px;
+  background: var(--soft-mint);
+  border: 1px solid var(--ui-border);
+  border-radius: 999px;
+  isolation: isolate;
+}
+
+.sliding-toggle.is-tabs {
+  border-radius: 15px;
+  flex-wrap: wrap;
+}
+
+.sliding-toggle::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: var(--toggle-w, 0px);
+  height: var(--toggle-h, 0px);
+  transform: translate3d(var(--toggle-x, 0px), var(--toggle-y, 0px), 0);
+  background: var(--pure-white);
+  border: 1px solid var(--mint-primary);
+  border-radius: 999px;
+  box-shadow:
+    0 4px 12px rgba(37, 143, 122, 0.14),
+    0 1px 2px rgba(32, 58, 54, 0.05);
+  opacity: var(--toggle-ready, 0);
+  pointer-events: none;
+  z-index: 0;
+  will-change: transform, width, height;
+  transition:
+    transform var(--mint-toggle-dur) var(--mint-ease),
+    width var(--mint-toggle-dur) var(--mint-ease),
+    height var(--mint-toggle-dur) var(--mint-ease),
+    opacity 280ms ease;
+}
+
+.sliding-toggle.is-tabs::before {
+  border-radius: 11px;
+}
+
+.sliding-toggle.is-navy::before {
+  background: var(--navy);
+  border-color: var(--navy);
+  box-shadow: 0 6px 16px rgba(36, 59, 83, 0.22);
+}
+
+.sliding-toggle > button,
+.sliding-toggle > a {
+  position: relative;
+  z-index: 1;
+  background: transparent;
+  border-color: transparent;
+  color: var(--ui-text-muted);
+  transition:
+    color 380ms ease,
+    transform 180ms var(--mint-ease);
+}
+
+.sliding-toggle[data-toggle-ready='1'] > button[aria-selected='true'],
+.sliding-toggle[data-toggle-ready='1'] > button[aria-pressed='true'],
+.sliding-toggle[data-toggle-ready='1'] > button.is-active,
+.sliding-toggle[data-toggle-ready='1'] > a.is-active,
+.sliding-toggle[data-toggle-ready='1'] > a.active {
+  background: transparent !important;
+  border-color: transparent !important;
+  box-shadow: none !important;
+  color: var(--deep-mint) !important;
+  font-weight: 700;
+}
+
+.sliding-toggle.is-navy[data-toggle-ready='1'] > button[aria-selected='true'],
+.sliding-toggle.is-navy[data-toggle-ready='1'] > button[aria-pressed='true'],
+.sliding-toggle.is-navy[data-toggle-ready='1'] > button.is-active {
+  color: var(--pure-white) !important;
+}
+
+/* Fallback active styling before measurement / in tests */
+.sliding-toggle:not([data-toggle-ready='1']) > button[aria-selected='true'],
+.sliding-toggle:not([data-toggle-ready='1']) > button[aria-pressed='true'],
+.sliding-toggle:not([data-toggle-ready='1']) > button.is-active {
+  background: var(--pure-white);
+  border-color: var(--mint-primary);
+  color: var(--deep-mint);
+}
+
+/* Language switch minimal pill */
+.language-switch {
+  background: var(--soft-mint);
+  border: 1px solid var(--ui-border);
+  border-radius: 999px;
+  color: var(--deep-mint);
+}
+
+.lang-pill-track {
+  background: transparent;
+}
+
+.lang-pill-thumb {
+  background: var(--pure-white) !important;
+  border: 1px solid var(--mint-primary);
+  box-shadow: 0 3px 10px rgba(37, 143, 122, 0.16) !important;
+  transition: transform var(--mint-toggle-dur) var(--mint-ease) !important;
+}
+
+.language-switch button[aria-pressed='true'] {
+  color: var(--deep-mint) !important;
+  font-weight: 700;
+}
+
+/* Mobile bottom dock in Minimal Mint & Navy */
+@media (max-width: 768px) {
+  .mobile-bottom-nav {
+    background: rgba(255, 255, 255, 0.92) !important;
+    border-top: 1px solid var(--ui-border) !important;
+    box-shadow: 0 -8px 28px rgba(32, 58, 54, 0.08) !important;
+  }
+
+  .mobile-tab {
+    color: var(--ui-text-muted);
+    transition:
+      color 320ms ease,
+      background-color 420ms var(--mint-ease),
+      transform 220ms var(--mint-ease);
+  }
+
+  .mobile-tab.is-active {
+    background: var(--soft-mint) !important;
+    color: var(--deep-mint) !important;
+  }
+
+  .mobile-tab.mobile-tab-center {
+    background: linear-gradient(155deg, var(--navy) 0%, var(--navy-deep) 100%) !important;
+    color: var(--pure-white) !important;
+    border: 2.5px solid var(--pure-white);
+    box-shadow:
+      0 10px 24px rgba(36, 59, 83, 0.34),
+      0 0 0 2px rgba(173, 235, 220, 0.35) !important;
+  }
+
+  .mobile-tab.mobile-tab-center.is-active {
+    background: linear-gradient(155deg, var(--deep-mint) 0%, var(--navy) 100%) !important;
+    box-shadow:
+      0 10px 26px rgba(37, 143, 122, 0.38),
+      0 0 0 3px rgba(173, 235, 220, 0.6) !important;
+  }
+}
+
+/* ==========================================================================
+   Unified Premium Motion Standards (Centralized across the entire app)
+   Hover 150ms | Press 100ms | Dropdown 180ms | Modal 240ms | Side Panel 300ms | Page 220ms
+   ========================================================================== */
+.modal-overlay {
+  z-index: 200 !important;
+  background: rgba(36, 59, 83, 0.34);
+  backdrop-filter: blur(8px) saturate(1.1);
+  -webkit-backdrop-filter: blur(8px) saturate(1.1);
+  animation: overlay-arrive var(--motion-modal, 240ms) var(--mint-ease) both !important;
+}
+
+.modal-card {
+  border: 1px solid var(--ui-border) !important;
+  box-shadow: var(--shadow-lg), inset 0 1px 0 rgba(255, 255, 255, 0.95) !important;
+  animation: modal-bloom-in var(--motion-modal, 240ms) var(--mint-ease) backwards !important;
+}
+
+.modal-card.is-closing {
+  animation: modal-bloom-out var(--motion-dropdown, 180ms) var(--mint-ease) forwards !important;
+}
+
+@media (max-width: 768px) {
+  .modal-card {
+    animation: mobile-sheet-up var(--motion-modal, 240ms) var(--mint-ease) backwards !important;
+  }
+  .modal-card.is-closing {
+    animation: mobile-sheet-down var(--motion-dropdown, 180ms) var(--mint-ease) forwards !important;
+  }
+}
+
+.route-motion {
+  animation: page-arrive var(--motion-page, 220ms) var(--mint-ease) both !important;
+}
+
+/* ==========================================================================
+   Beautiful Skeleton Loading (layout-matched shimmer, zero jarring spinners)
+   ========================================================================== */
+@keyframes mint-skeleton-shimmer {
+  0% {
+    background-position: 200% 0;
+  }
+  100% {
+    background-position: -200% 0;
+  }
+}
+
+.ui-skeleton {
+  display: block;
+  border-radius: 10px;
+  background: linear-gradient(
+    90deg,
+    var(--soft-mint) 0%,
+    #f9fdfb 45%,
+    var(--soft-mint) 90%
+  );
+  background-size: 220% 100%;
+  animation: mint-skeleton-shimmer 1.45s ease-in-out infinite;
+}
+
+.ui-skeleton-grid {
+  display: grid;
+  gap: 14px;
+  grid-template-columns: repeat(auto-fit, minmax(min(260px, 100%), 1fr));
+  margin-top: 14px;
+}
+
+.ui-skeleton-card {
+  display: grid;
+  gap: 10px;
+  padding: 16px;
+  border-radius: 16px;
+  background: var(--pure-white);
+  border: 1px solid var(--ui-border);
+}
+
+.ui-skeleton-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+/* ==========================================================================
+   Intelligent Empty States
+   ========================================================================== */
+.ui-empty-state {
+  display: grid;
+  justify-items: center;
+  text-align: center;
+  gap: 10px;
+  padding: 36px 24px;
+  margin: 16px 0;
+  border-radius: 20px;
+  background: linear-gradient(180deg, var(--pure-white) 0%, var(--soft-mint) 100%);
+  border: 1px dashed var(--mint-primary);
+  color: var(--ui-text);
+}
+
+.ui-empty-icon {
+  width: 54px;
+  height: 54px;
+  border-radius: 16px;
+  display: grid;
+  place-items: center;
+  background: var(--pure-white);
+  color: var(--deep-mint);
+  border: 1px solid var(--ui-border);
+  box-shadow: var(--shadow-sm);
+}
+
+.ui-empty-state h3 {
+  margin: 4px 0 0;
+  font-size: 17px;
+  font-weight: 750;
+  color: var(--navy);
+}
+
+.ui-empty-state p {
+  margin: 0;
+  max-width: 440px;
+  font-size: 13.5px;
+  line-height: 1.55;
+  color: var(--ui-text-muted);
+}
+
+.ui-empty-steps {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+  margin: 4px 0;
+}
+
+.ui-empty-step {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 11px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 600;
+  background: var(--pure-white);
+  border: 1px solid var(--ui-border);
+  color: var(--navy);
+}
+
+.ui-empty-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 10px;
+  margin-top: 6px;
+}
+
+/* Tablet Adaptive Compact Sidebar Polish (769px – 1023px) */
+@media (min-width: 769px) and (max-width: 1023px) {
+  .app-shell .sidebar.collapsed {
+    padding-inline: 10px;
+  }
+  .app-shell .content {
+    padding-inline: 18px;
+  }
+}
+
+/* ==========================================================================
+   Office Entry Choreography:
+   1. Office list cards stagger-slide left out of view one by one
+   2. Room interior UI sections stagger-slide smoothly upward into place
+   ========================================================================== */
+@keyframes office-card-slide-left {
+  0% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(-76px, 0, 0);
+  }
+}
+
+.office-card-list.is-exiting-to-room .office-card-row {
+  pointer-events: none;
+  animation: office-card-slide-left 230ms var(--mint-ease)
+    calc(var(--card-i, 0) * 55ms) forwards;
+}
+
+@keyframes room-ui-slide-up {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 28px, 0);
+  }
+  100% {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.room-page.room-enter-stagger > * {
+  animation: room-ui-slide-up 260ms var(--mint-ease) backwards;
+}
+
+.room-page.room-enter-stagger > *:nth-child(1) {
+  animation-delay: 0ms;
+}
+
+.room-page.room-enter-stagger > *:nth-child(2) {
+  animation-delay: 55ms;
+}
+
+.room-page.room-enter-stagger > *:nth-child(3) {
+  animation-delay: 115ms;
+}
+
+.room-page.room-enter-stagger > *:nth-child(4) {
+  animation-delay: 175ms;
+}
+
+.room-page.room-enter-stagger > *:nth-child(n + 5) {
+  animation-delay: 230ms;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .office-card-list.is-exiting-to-room .office-card-row,
+  .room-page.room-enter-stagger > * {
+    animation: none !important;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sliding-toggle::before,
+  .modal-card,
+  .modal-overlay,
+  .route-motion {
+    animation: none !important;
+    transition: none !important;
+  }
+}

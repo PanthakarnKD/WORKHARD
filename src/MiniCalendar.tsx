@@ -8,13 +8,13 @@ import {
   ChevronLeft,
   ChevronRight,
   Clock,
-  Coins,
   Gift,
   NotebookPen,
   Palmtree,
   Plus,
   Trash2,
 } from 'lucide-react'
+import GoldCoinIcon from './components/GoldCoinIcon'
 import { useLocalWorkspace } from './localWorkspace'
 import { useLocale } from './locale'
 import { bangkokDate, localDate } from './roomProcessDates'
@@ -201,7 +201,7 @@ export default function MiniCalendar({
                     <span>
                       {l(`Login รายวัน +${nextReward}`, `Daily +${nextReward}`)}
                     </span>
-                    <Coins size={13} aria-hidden="true" />
+                    <GoldCoinIcon size={15} />
                   </>
                 )}
               </button>

@@ -31,6 +31,7 @@ import {
   Download,
   Share,
   Building2,
+  ChevronDown,
   Crown,
   Star,
 } from 'lucide-react'
@@ -48,6 +49,8 @@ import Modal from './Modal'
 import AppSplashScreen from './AppSplashScreen'
 import { usePwaInstall } from './usePwaInstall'
 import { isAdminUid } from './lib/accountHelpers'
+import GoldCoinIcon from './components/GoldCoinIcon'
+import { PageSkeleton } from './components/Skeleton'
 
 function hasSplashCompleted(): boolean {
   if (typeof window === 'undefined') return true
@@ -322,63 +325,7 @@ function GoldBalancePill({
             : 'Click to top up Gold or buy Gold Member'
         }
       >
-        <svg
-          className="gold-coin-3d"
-          width="20"
-          height="20"
-          viewBox="0 0 28 28"
-          fill="none"
-          aria-hidden="true"
-        >
-          <defs>
-            <linearGradient id="gcRim" x1="2" y1="2" x2="26" y2="26">
-              <stop offset="0%" stopColor="#fef9c3" />
-              <stop offset="45%" stopColor="#f59e0b" />
-              <stop offset="100%" stopColor="#92400e" />
-            </linearGradient>
-            <radialGradient id="gcFace" cx="35%" cy="30%" r="70%">
-              <stop offset="0%" stopColor="#fffbeb" />
-              <stop offset="32%" stopColor="#fde047" />
-              <stop offset="72%" stopColor="#f59e0b" />
-              <stop offset="100%" stopColor="#b45309" />
-            </radialGradient>
-          </defs>
-          <ellipse cx="14" cy="15.4" rx="11.5" ry="11.2" fill="#92400e" />
-          <circle
-            cx="14"
-            cy="13.5"
-            r="11.5"
-            fill="url(#gcRim)"
-            stroke="#78350f"
-            strokeWidth="0.7"
-          />
-          <circle
-            cx="14"
-            cy="13.5"
-            r="9.2"
-            fill="url(#gcFace)"
-            stroke="#fef08a"
-            strokeWidth="0.9"
-          />
-          <ellipse
-            cx="10.8"
-            cy="9.2"
-            rx="3.4"
-            ry="1.7"
-            transform="rotate(-28 10.8 9.2)"
-            fill="#ffffff"
-            opacity="0.65"
-          />
-          <path
-            d="M14 7.8L15.45 11.1L19 11.45L16.3 13.8L17.1 17.3L14 15.45L10.9 17.3L11.7 13.8L9 11.45L12.55 11.1L14 7.8Z"
-            fill="#b45309"
-            opacity="0.85"
-          />
-          <path
-            d="M14 8.3L15.2 11.1L18.2 11.4L15.9 13.4L16.6 16.4L14 14.8L11.4 16.4L12.1 13.4L9.8 11.4L12.8 11.1L14 8.3Z"
-            fill="#fef08a"
-          />
-        </svg>
+        <GoldCoinIcon size={20} className="gold-coin-3d" />
         <strong>{displayCoins.toLocaleString()}</strong>
         <span>Gold</span>
         <span className="topbar-gold-plus" aria-hidden="true">
@@ -387,7 +334,10 @@ function GoldBalancePill({
       </button>
       {gainPop && (
         <span key={gainPop.id} className="gold-gain-float" aria-hidden="true">
-          <span className="gold-gain-coin">🪙</span>+{gainPop.amount.toLocaleString()} Gold
+          <span className="gold-gain-coin">
+            <GoldCoinIcon size={15} />
+          </span>
+          +{gainPop.amount.toLocaleString()} Gold
         </span>
       )}
     </div>
@@ -421,6 +371,15 @@ export default function App() {
     message: string
   } | null>(null)
   const calendarWrapRef = useRef<HTMLDivElement | null>(null)
+  const sidebarNavRef = useRef<HTMLElement | null>(null)
+  const [navPill, setNavPill] = useState<{
+    x: number
+    y: number
+    width: number
+    height: number
+    isChild: boolean
+    ready: boolean
+  }>({ x: 0, y: 0, width: 0, height: 0, isChild: false, ready: false })
   const sortedSidebarRooms = data.rooms
     .filter((room) => !room.deletedAt)
     .sort((a, b) => {
@@ -532,6 +491,71 @@ export default function App() {
     const timer = window.setTimeout(() => setSwipeDir(null), 420)
     return () => window.clearTimeout(timer)
   }, [swipeDir])
+
+  // Sync vertical sliding menu highlight pill with the active sidebar link
+  useEffect(() => {
+    const nav = sidebarNavRef.current
+    if (!nav) return
+
+    const sync = () => {
+      const actives = Array.from(nav.querySelectorAll<HTMLElement>('a.active'))
+      const visibleActives = actives.filter((el) => {
+        const rect = el.getBoundingClientRect()
+        return rect.height > 4 && rect.width > 4
+      })
+      const target = visibleActives[visibleActives.length - 1]
+      if (!target) {
+        setNavPill((prev) => (prev.ready ? { ...prev, ready: false } : prev))
+        return
+      }
+      const navRect = nav.getBoundingClientRect()
+      const targetRect = target.getBoundingClientRect()
+      const nextX = targetRect.left - navRect.left
+      const nextY = targetRect.top - navRect.top
+      const nextW = targetRect.width
+      const nextH = targetRect.height
+      const nextIsChild = target.classList.contains('zone-room-link')
+      setNavPill((prev) =>
+        prev.ready &&
+        Math.abs(prev.x - nextX) < 0.5 &&
+        Math.abs(prev.y - nextY) < 0.5 &&
+        Math.abs(prev.width - nextW) < 0.5 &&
+        Math.abs(prev.height - nextH) < 0.5 &&
+        prev.isChild === nextIsChild
+          ? prev
+          : {
+              x: nextX,
+              y: nextY,
+              width: nextW,
+              height: nextH,
+              isChild: nextIsChild,
+              ready: true,
+            },
+      )
+    }
+
+    const raf = window.requestAnimationFrame(sync)
+    const settleTimer = window.setTimeout(sync, 260)
+    let ro: ResizeObserver | null = null
+    if (typeof ResizeObserver !== 'undefined') {
+      ro = new ResizeObserver(sync)
+      ro.observe(nav)
+    }
+    window.addEventListener('resize', sync)
+
+    return () => {
+      window.cancelAnimationFrame(raf)
+      window.clearTimeout(settleTimer)
+      ro?.disconnect()
+      window.removeEventListener('resize', sync)
+    }
+  }, [
+    location.pathname,
+    roomsOpen,
+    sidebar.collapsed,
+    sortedSidebarRooms.length,
+    locale,
+  ])
 
   const handleSwipeStart = (event: TouchEvent<HTMLElement>) => {
     if (!isMobile || menuOpen || event.touches.length !== 1) return
@@ -729,7 +753,7 @@ export default function App() {
                 <strong>WORKHARD</strong>
               </Link>
               <a
-                href="https://pasework.vercel.app/"
+                href="https://workhard.pasework.workers.dev/"
                 target="_blank"
                 rel="noopener noreferrer"
                 className="brand-pase-link"
@@ -747,7 +771,21 @@ export default function App() {
           </div>
           <ProfileCard />
           <div className="nav-caption">{t('workspace')}</div>
-          <nav aria-label={t('navigation')}>
+          <nav
+            ref={sidebarNavRef}
+            aria-label={t('navigation')}
+            data-nav-ready={navPill.ready ? '1' : '0'}
+          >
+            <span
+              className={`nav-selection ${navPill.isChild ? 'is-child' : ''}`}
+              aria-hidden="true"
+              style={{
+                transform: `translate3d(${navPill.x}px, ${navPill.y}px, 0)`,
+                width: navPill.width ? `${navPill.width}px` : undefined,
+                height: navPill.height ? `${navPill.height}px` : undefined,
+                opacity: navPill.ready ? 1 : 0,
+              }}
+            />
             {sidebarNavigation.map(({ label, path, icon: NavIcon, color }) =>
               label === 'tasks' ? (
                 <div className="task-nav-links" key={path}>
@@ -755,18 +793,20 @@ export default function App() {
                     [
                       {
                         label: 'personalTasks',
+                        text: 'Personal tasks',
                         path: '/tasks/personal',
                         icon: UserRound,
                         color: 'ios-coral',
                       },
                       {
                         label: 'assignedTasks',
+                        text: 'Assigned tasks',
                         path: '/tasks/assigned',
                         icon: ListChecks,
                         color: 'ios-green',
                       },
                     ] as const
-                  ).map(({ label, path, icon: Icon, color }) => (
+                  ).map(({ label, text, path, icon: Icon, color }) => (
                     <NavLink
                       key={path}
                       to={path}
@@ -780,14 +820,14 @@ export default function App() {
                           ? 'active'
                           : ''
                       }
-                      aria-label={t(label)}
-                      title={t(label)}
+                      aria-label={text}
+                      title={text}
                       onClick={() => setMenuOpen(false)}
                     >
                       <span className={`nav-icon ios-app-icon ${color}`}>
                         <Icon size={18} strokeWidth={2.3} />
                       </span>
-                      <span>{t(label)}</span>
+                      <span>{text}</span>
                     </NavLink>
                   ))}
                 </div>
@@ -795,26 +835,58 @@ export default function App() {
                 <div className="work-zone-nav" key={path}>
                   <NavLink
                     to={path}
-                    end={false}
-                    className={({ isActive }) => (isActive ? 'active' : '')}
-                    aria-label={t('workZone')}
+                    end
+                    className={({ isActive }) => {
+                      const inChildRoom = location.pathname.startsWith('/rooms/')
+                      if (isActive) return 'active'
+                      if (inChildRoom && (!roomsOpen || sidebar.collapsed)) {
+                        return 'active'
+                      }
+                      return inChildRoom ? 'is-parent-active' : ''
+                    }}
+                    aria-label="Office zone"
                     aria-expanded={roomsOpen}
                     onClick={() => {
                       if (sidebar.collapsed) sidebar.toggle()
-                      setRoomsOpen(!roomsOpen)
+                      if (!roomsOpen) setRoomsOpen(true)
+                      setMenuOpen(false)
                     }}
                   >
                     <span className="nav-icon ios-app-icon ios-gold">
                       <Building2 size={18} strokeWidth={2.3} />
                     </span>
-                    <span>{t('workZone')}</span>
-                    <span
+                    <span>Office zone</span>
+                    <button
+                      type="button"
                       className={
-                        'zone-chevron ' + (roomsOpen ? 'expanded' : '')
+                        'zone-chevron-pill ' + (roomsOpen ? 'expanded' : '')
                       }
+                      aria-label={
+                        roomsOpen
+                          ? locale === 'th'
+                            ? 'พับเก็บรายการ Office'
+                            : 'Collapse Office list'
+                          : locale === 'th'
+                            ? 'แสดงรายการ Office'
+                            : 'Expand Office list'
+                      }
+                      aria-expanded={roomsOpen}
+                      onClick={(e) => {
+                        e.preventDefault()
+                        e.stopPropagation()
+                        if (sidebar.collapsed) sidebar.toggle()
+                        setRoomsOpen((prev) => !prev)
+                      }}
                     >
-                      ⌄
-                    </span>
+                      <span className="zone-count">
+                        {sortedSidebarRooms.length}
+                      </span>
+                      <ChevronDown
+                        size={14}
+                        strokeWidth={2.3}
+                        className="zone-chevron-icon"
+                      />
+                    </button>
                   </NavLink>
                   <div
                     className={
@@ -865,7 +937,7 @@ export default function App() {
                         className="zone-create-link"
                         onClick={() => setMenuOpen(false)}
                       >
-                        ＋ {t('createRoom')}
+                        ＋ Create room
                       </Link>
                     </div>
                   </div>
@@ -875,14 +947,14 @@ export default function App() {
                   key={path}
                   to={path}
                   end
-                  aria-label={t(label)}
-                  title={t(label)}
+                  aria-label="Dashboard"
+                  title="Dashboard"
                   onClick={() => setMenuOpen(false)}
                 >
                   <span className={`nav-icon ios-app-icon ios-${color}`}>
                     <NavIcon size={18} strokeWidth={2.3} />
                   </span>
-                  <span>{t(label)}</span>
+                  <span>Dashboard</span>
                 </NavLink>
               ),
             )}
@@ -1187,13 +1259,7 @@ export default function App() {
               key={location.pathname}
               className={`route-motion ${swipeDir ? `swipe-${swipeDir}` : ''}`}
             >
-            <Suspense
-              fallback={
-                <div className="content" role="status">
-                  {t('loading')}
-                </div>
-              }
-            >
+            <Suspense fallback={<PageSkeleton label={t('loading')} />}>
               <Routes>
                 <Route path="/rooms/:roomId" element={<RoomPage />} />
                 <Route path="/tasks/personal" element={<TrackingPage />} />

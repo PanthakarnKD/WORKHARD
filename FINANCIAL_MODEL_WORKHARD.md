@@ -5,10 +5,10 @@
 
 ## 1. ภาพรวมสถาปัตยกรรมระบบ (System Architecture)
 WORKHARD เป็นเว็บแอปพลิเคชันบริหารงานทีมและออฟฟิศเสมือน (SaaS Productivity & Virtual Office) พัฒนาบนโครงสร้าง **Serverless 100%** ไม่ต้องเช่าและดูแลเซิร์ฟเวอร์ (VPS) เอง:
-- **Frontend & API Server**: Vercel (โฮสต์หน้าเว็บ + Serverless API สำหรับระบบชำระเงิน PromptPay)
-- **Database & Auth**: Google Cloud Firestore + Firebase Authentication (ไม่ได้ใช้ Firebase Storage จึงไม่มีค่าฝากไฟล์/รูป)
+- **Frontend & API Server**: Cloudflare Workers (โฮสต์หน้าเว็บ + API หลังบ้าน + Cron รายวัน)
+- **Database & Auth**: Google Cloud Firestore + Firebase Authentication
 - **Payment Gateway**: Stripe Thailand (รองรับ Thai QR PromptPay อัตโนมัติ ไม่มีค่ารายเดือน)
-- **Source Code & Security**: GitHub + Cloudflare Free (DNS & กัน DDoS)
+- **Source Code & Security**: GitHub + Cloudflare Edge (DNS & กัน DDoS)
 
 ---
 
@@ -17,13 +17,13 @@ WORKHARD เป็นเว็บแอปพลิเคชันบริห�
 ### 2.1 ต้นทุนคงที่รายเดือน (Fixed Infrastructure Costs)
 | รายการ | แผนที่ใช้งานจริงเชิงพาณิชย์ | ราคา (USD) | ราคา (บาท/เดือน) | หมายเหตุ |
 | :--- | :--- | :---: | :---: | :--- |
-| **Vercel Pro** *(Hosting + API)* | Pro Plan *(บังคับใช้เมื่อเก็บเงินจริง)* | $20 / เดือน | **700 บาท** | รวม Bandwidth 1 TB + Function 1M ครั้ง/เดือน |
+| **Cloudflare Workers** *(Hosting + API + Cron)* | Free Plan / Paid ($5 เมื่อขยายตัว) | $0 – $5 / เดือน | **0 – 175 บาท** | ฟรี 100,000 req/วัน; Paid 10M req/เดือน |
 | **Custom Domain** (`.com` / `.app`) | จ่ายรายปี (~450–600 บ./ปี) | ~$1.3 / เดือน | **45 บาท** | ชื่อโดเมนแบรนด์ของบริษัท |
-| **GitHub** *(เก็บโค้ด + Auto Deploy)* | Free Plan | $0 | **0 บาท** | ใช้ได้ฟรีสำหรับการ Deploy ขึ้น Vercel |
-| **Cloudflare** *(DNS + กัน DDoS + Cache)* | Free Plan | $0 | **0 บาท** | ช่วยลดค่า Bandwidth ของ Vercel ได้ 70–80% |
+| **GitHub** *(เก็บโค้ด + CI Actions)* | Free Plan | $0 | **0 บาท** | รัน tsc / eslint / vitest / build อัตโนมัติ |
+| **Cloudflare Edge** *(DNS + กัน DDoS + Cache)* | Free Plan | $0 | **0 บาท** | รวมมากับ Cloudflare Workers |
 | **Firebase Auth** *(Login Email/Google)* | Free Tier (สูงสุด 50,000 คน/เดือน) | $0 | **0 บาท** | ฟรีไม่คิดเงินตามจำนวนครั้งการล็อกอิน |
-| **อีเมลทางการ (ทางเลือก)** | Google Workspace Starter | $6 / เดือน | **210 บาท** | สำหรับส่งใบเสร็จ/ซัพพอร์ต *(หรือใช้ Cloudflare Forward ฟรี 0 บาท)* |
-| **รวมต้นทุนระบบคงที่ (ขั้นต่ำ – แนะนำ)** | | | **745 – 955 บาท/เดือน** | |
+| **อีเมลทางการ (ทางเลือก)** | Resend Free (3,000 อีเมล/ด.) | $0 | **0 บาท** | สำหรับส่งอีเมลเชิญและแจ้งเตือน |
+| **รวมต้นทุนระบบคงที่ (ขั้นต่ำ – แนะนำ)** | | | **0 – 220 บาท/เดือน** | |
 
 ### 2.2 ต้นทุนผันแปรตามจำนวนผู้ใช้งาน (Variable Cost — Database ต่อคน)
 อ้างอิงราคาจริงของ **Google Cloud Firestore (Blaze Plan)** *(ได้โควต้าฟรีทุกวัน: 50,000 Reads / 20,000 Writes / 1 GB Storage)*:
@@ -85,7 +85,7 @@ WORKHARD เป็นเว็บแอปพลิเคชันบริห�
 | **รายรับจาก Gold Member (5%)** | 25 คน × 49 = **1,225 บ.** | 100 คน × 49 = **4,900 บ.** | 500 คน × 49 = **24,500 บ.** |
 | **รายรับจากเติม Gold (3%)** | 15 คน × 129 = **1,935 บ.** | 60 คน × 129 = **7,740 บ.** | 300 คน × 129 = **38,700 บ.** |
 | **รวมรายรับขั้นต้น (Gross Revenue)** | **3,160 บาท** | **12,640 บาท** | **63,200 บาท** |
-| ต้นทุนระบบคงที่ (Vercel + Domain + Email) | -745 บาท | -955 บาท | -955 บาท |
+| ต้นทุนระบบคงที่ (Cloudflare Workers + Domain) | -45 บาท | -220 บาท | -220 บาท |
 | ต้นทุน Database (Firestore Blaze) | 0 บาท *(Free Tier)* | -500 บาท | -3,500 บาท |
 | ค่า Bandwidth / Function ส่วนเกิน (เผื่อ) | 0 บาท | 0 บาท | -700 บาท |
 | ค่าธรรมเนียม Stripe PromptPay (~1.77%) | -56 บาท | -224 บาท | -1,119 บาท |

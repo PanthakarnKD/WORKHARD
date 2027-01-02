@@ -100,6 +100,7 @@ export async function checkDurableQuota(input: {
   bucket:
     | 'invite_email'
     | 'invite_recipient'
+    | 'invite_verify'
     | 'payment_support'
     | 'promptpay_create'
   maxPerHour: number

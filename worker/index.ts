@@ -5,6 +5,7 @@ import {
   revokeRefundedPromptPayOrder,
 } from '../api/_fulfill'
 import { createPaymentSupportTicket } from '../api/_paymentSupport'
+import { verifyDeliverableEmailOnServer } from '../api/_emailGuard'
 import { checkBurstLimit, checkDurableQuota } from '../api/_rateLimit'
 import {
   claimDailyLoginOnServer,
@@ -614,6 +615,18 @@ async function handleSendInviteEmail(request: Request, env: Env): Promise<Respon
     return json({ error: `Invite verification failed: ${verified.code}` }, status)
   }
 
+  // Double-check recipient domain still passes anti-spam & MX verification before spending Resend quota
+  const emailCheck = await verifyDeliverableEmailOnServer(verified.toEmail)
+  if (!emailCheck.ok) {
+    return json(
+      {
+        code: emailCheck.code,
+        error: 'Recipient email domain is invalid or cannot receive email.',
+      },
+      400,
+    )
+  }
+
   // Per-recipient throttle to prevent targeting one victim across multiple sender accounts
   const recipientQuota = await checkDurableQuota({
     uid: verified.toEmail,
@@ -1075,6 +1088,85 @@ async function handleRoomProjectCreate(
   }
 }
 
+async function handleRoomInviteCheck(
+  request: Request,
+  env: Env,
+): Promise<Response> {
+  if (request.method !== 'POST') return json({ error: 'Method not allowed' }, 405)
+
+  const auth = await requireActiveUser(request, env)
+  if (!auth.ok) {
+    return json({ error: auth.error }, auth.status)
+  }
+
+  const ipBurst = checkBurstLimit(
+    `inv-chk:ip:${getClientIp(request)}`,
+    20,
+    10 * 60 * 1000,
+  )
+  if (!ipBurst.allowed) {
+    return tooManyRequests(
+      ipBurst.retryAfterSec,
+      'ส่งคำเชิญถี่เกินไปจากเครือข่ายนี้ กรุณารอสักครู่',
+    )
+  }
+
+  const uidBurst = checkBurstLimit(`inv-chk:uid:${auth.uid}`, 10, 10 * 60 * 1000)
+  if (!uidBurst.allowed) {
+    return tooManyRequests(
+      uidBurst.retryAfterSec,
+      'ส่งคำเชิญถี่เกินไป กรุณารอสักครู่แล้วลองใหม่',
+    )
+  }
+
+  const parsed = await readBoundedJson(request)
+  if (!parsed.ok) {
+    return json({ error: 'Invalid invite payload.' }, parsed.status)
+  }
+
+  const rawEmail =
+    typeof parsed.body.email === 'string' ? parsed.body.email.trim() : ''
+  const check = await verifyDeliverableEmailOnServer(rawEmail)
+  if (!check.ok) {
+    return json(
+      {
+        ok: false,
+        code: check.code,
+        suggestion: check.suggestion,
+        error: 'Invalid or undeliverable email address.',
+      },
+      400,
+    )
+  }
+
+  if (check.normalized === auth.email) {
+    return json(
+      { ok: false, code: 'SELF_INVITE', error: 'Cannot invite yourself.' },
+      400,
+    )
+  }
+
+  if (env.FIREBASE_SERVICE_ACCOUNT_JSON) {
+    syncEnvToProcess(env)
+    const durable = await checkDurableQuota({
+      uid: auth.uid,
+      bucket: 'invite_verify',
+      maxPerHour: 15,
+      maxPerDay: 35,
+      minIntervalSec: 3,
+      failClosed: true,
+    })
+    if (!durable.allowed) {
+      return tooManyRequests(
+        durable.retryAfterSec,
+        'ครบโควต้าการเชิญชั่วคราวแล้ว กรุณารอสักครู่แล้วลองใหม่',
+      )
+    }
+  }
+
+  return json({ ok: true, normalized: check.normalized }, 200)
+}
+
 async function handleProjectReward(
   request: Request,
   env: Env,
@@ -1124,6 +1216,8 @@ export default {
         return handleRoomUpgrade(request, env)
       case '/api/rooms/project-create':
         return handleRoomProjectCreate(request, env)
+      case '/api/rooms/invite-check':
+        return handleRoomInviteCheck(request, env)
       case '/api/project-reward':
         return handleProjectReward(request, env)
       default:

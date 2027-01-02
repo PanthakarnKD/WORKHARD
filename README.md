@@ -1,36 +1,34 @@
 # WORKHARD
 
-WORKHARD START
+Gamified Office Online & Task Management Platform — **"รวมทีม วางแผน ปิดโปรเจกต์"**
 
-WORKHARD is a task tracking SaaS foundation for small teams. The responsive shell supports Thai and English with a saved language preference. Workspace data and account features are not connected yet.
+## Tech Stack
+- **Frontend**: React 19 + TypeScript + Vite 8 + Tailwind CSS + PWA
+- **Hosting, Backend API & Cron**: Cloudflare Workers (`https://workhard.pasework.workers.dev`)
+- **Database & Auth**: Firebase Auth (Email / Google) + Cloud Firestore + Security Rules
+- **Payments**: Stripe Thailand (PromptPay QR + Webhook)
+- **Email & Monitoring**: Resend + Sentry
 
-## Local development
+## Local Development
 
-Install Node.js and run the following commands from the project directory.
-
-```sh
+```powershell
 npm ci
 npm run dev -- --host 0.0.0.0
 ```
 
-Open the URL printed by Vite. The default port is 5173.
+## Verification & Deploy
 
-## Checks
-
-```sh
+```powershell
 npm run typecheck
 npm run lint
 npm run test
 npm run build
-node scripts/smoke.mjs
+npm run deploy:cf
 ```
 
-The smoke test starts a temporary Vite server on port 5174 and checks the application response.
-
-## Current status
-
-For Vercel and Git deployment preparation, see [DEPLOYMENT.md](DEPLOYMENT.md).
-
-For Firebase setup and the connection test, see [FIREBASE_SETUP.md](FIREBASE_SETUP.md). The database page is available at `/database`.
-
-The frontend foundation uses React, TypeScript, Vite, Tailwind CSS, shadcn/ui, React Router and TanStack Query. Firebase integration requires the project's web application configuration. No live workspace data is included.
+## Documentation
+- Deployment: [DEPLOYMENT.md](DEPLOYMENT.md)
+- Custom Domain: [CUSTOM_DOMAIN_SETUP.md](CUSTOM_DOMAIN_SETUP.md)
+- PromptPay Setup: [PROMPTPAY_SETUP.md](PROMPTPAY_SETUP.md)
+- Launch Plan: [OFFICE_LAUNCH_PLAN.md](OFFICE_LAUNCH_PLAN.md)
+- Security: [SECURITY.md](SECURITY.md)

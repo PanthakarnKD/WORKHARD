@@ -1,16 +1,19 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useInfiniteQuery } from '@tanstack/react-query'
 import type { DocumentSnapshot } from 'firebase/firestore'
 import {
   AlertCircle,
-  CalendarClock,
+  Building2,
   CalendarDays,
   CheckCircle2,
+  ChevronDown,
   Circle,
-  ClipboardList,
   DoorOpen,
+  FolderKanban,
+  ListTodo,
   Sparkles,
+  UserRound,
   X,
 } from 'lucide-react'
 import { useLocalWorkspace } from './localWorkspace'
@@ -26,6 +29,9 @@ import {
 } from './dashboardData'
 import RoomProcessCard from './RoomProcessCard'
 import { localDate, overdueDays, type RoomProcess } from './roomProcessDates'
+import { normalizeProcessStatus } from './roomScene'
+import { TaskListSkeleton } from './components/Skeleton'
+import EmptyState from './components/EmptyState'
 import './dashboard.css'
 
 export default function DashboardPage() {
@@ -34,6 +40,9 @@ export default function DashboardPage() {
   const workspaceId = user?.uid ?? data.id
   const { l } = useTrackingText()
   const [today, setToday] = useState(localDate)
+  const [openOfficeGroups, setOpenOfficeGroups] = useState<
+    Record<string, boolean>
+  >({})
   const [checklistDismissed, setChecklistDismissed] = useState(() => {
     try {
       return localStorage.getItem('workhard-onboarding-dismissed') === '1'
@@ -52,7 +61,7 @@ export default function DashboardPage() {
     queryFn: ({ pageParam }) => listTasks(workspaceId, pageParam),
     getNextPageParam: (page) => page.cursor,
     retry: false,
-    staleTime: 30000,
+    staleTime: 3 * 60 * 1000,
   })
   const {
     hasNextPage,
@@ -65,19 +74,116 @@ export default function DashboardPage() {
       void fetchNextPage()
     }
   }, [hasNextPage, isFetchingNextPage, isFetchNextPageError, fetchNextPage])
-  const items = dashboardItems(
-    data.rooms,
-    workspaceId,
-    personal.data?.pages.flatMap((p) => p.items) ?? [],
-    user?.email ?? '',
+  const items = useMemo(
+    () =>
+      dashboardItems(
+        data.rooms,
+        workspaceId,
+        personal.data?.pages.flatMap((p) => p.items) ?? [],
+        user?.email ?? '',
+      ),
+    [data.rooms, workspaceId, personal.data?.pages, user?.email],
   )
   const resolveNickname = useEmailNicknames(
     items.flatMap((item) =>
       item.kind === 'process' ? [item.process.assigneeEmail] : [],
     ),
   )
-  const groups = dashboardGroups(items, today)
+  const groups = useMemo(() => dashboardGroups(items, today), [items, today])
   const completeCount = personal.isSuccess && !personal.hasNextPage
+
+  // Group all active items by Office -> Project (sorted by step order)
+  const officeTaskGroups = (() => {
+    type ProjectBucket = {
+      id: string
+      name: string
+      items: DashboardItem[]
+    }
+    type OfficeBucket = {
+      id: string
+      name: string
+      isPersonal: boolean
+      waitingCount: number
+      inProgressCount: number
+      totalCount: number
+      projects: Map<string, ProjectBucket>
+    }
+    const map = new Map<string, OfficeBucket>()
+
+    const getBucket = (id: string, name: string, isPersonal: boolean) => {
+      let bucket = map.get(id)
+      if (!bucket) {
+        bucket = {
+          id,
+          name,
+          isPersonal,
+          waitingCount: 0,
+          inProgressCount: 0,
+          totalCount: 0,
+          projects: new Map(),
+        }
+        map.set(id, bucket)
+      }
+      return bucket
+    }
+
+    for (const item of items) {
+      if (item.kind === 'personal') {
+        const bucket = getBucket(
+          '__personal__',
+          l('งานส่วนตัว', 'Personal tasks'),
+          true,
+        )
+        bucket.inProgressCount += 1
+        bucket.totalCount += 1
+        const projKey = '__personal_list__'
+        let proj = bucket.projects.get(projKey)
+        if (!proj) {
+          proj = { id: projKey, name: l('รายการงานส่วนตัว', 'Personal list'), items: [] }
+          bucket.projects.set(projKey, proj)
+        }
+        proj.items.push(item)
+      } else if (item.kind === 'process') {
+        const bucket = getBucket(item.room.id, item.room.name, false)
+        const st = normalizeProcessStatus(
+          item.process.status,
+          item.process.completed,
+        )
+        if (st === 'in_progress') bucket.inProgressCount += 1
+        else bucket.waitingCount += 1
+        bucket.totalCount += 1
+        let proj = bucket.projects.get(item.projectId)
+        if (!proj) {
+          proj = { id: item.projectId, name: item.projectName, items: [] }
+          bucket.projects.set(item.projectId, proj)
+        }
+        proj.items.push(item)
+      } else {
+        const bucket = getBucket(item.room.id, item.room.name, false)
+        bucket.waitingCount += 1
+        bucket.totalCount += 1
+        const projKey = '__room_tasks__'
+        let proj = bucket.projects.get(projKey)
+        if (!proj) {
+          proj = { id: projKey, name: l('งานทั่วไปในห้อง', 'General room tasks'), items: [] }
+          bucket.projects.set(projKey, proj)
+        }
+        proj.items.push(item)
+      }
+    }
+
+    return Array.from(map.values()).map((bucket) => ({
+      ...bucket,
+      projects: Array.from(bucket.projects.values()).map((proj) => ({
+        ...proj,
+        items: [...proj.items].sort((a, b) => {
+          const ia = a.kind === 'process' ? a.index : 9999
+          const ib = b.kind === 'process' ? b.index : 9999
+          return ia - ib
+        }),
+      })),
+    }))
+  })()
 
   function saveRoomItem(
     item: Exclude<DashboardItem, { kind: 'personal' }>,
@@ -309,58 +415,11 @@ export default function DashboardPage() {
         )
       })()}
       <MiniCalendar />
-      <div className="dashboard-stats">
-        <section>
-          <span className="dashboard-stat-icon blue">
-            <ClipboardList size={23} />
-          </span>
-          <div>
-            <small>{l('งานที่ต้องทำ / Tasks', 'Tasks to do')}</small>
-            <strong>
-              {items.length}
-              {personal.isLoading || personal.isError || personal.hasNextPage
-                ? '+'
-                : ''}
-            </strong>
-          </div>
-        </section>
-        <section>
-          <span className="dashboard-stat-icon coral">
-            <CalendarDays size={23} />
-          </span>
-          <div>
-            <small>
-              {l('กำหนดส่งใกล้ที่สุด / Nearest deadline', 'Nearest deadline')}
-            </small>
-            {groups.nearest ? (
-              <>
-                <strong className="dashboard-nearest">
-                  {groups.nearest.name}
-                </strong>
-                <small className="dashboard-date">
-                  <CalendarDays size={14} aria-hidden="true" />{' '}
-                  {groups.nearest.due}
-                </small>
-              </>
-            ) : (
-              <strong>—</strong>
-            )}
-          </div>
-        </section>
-        <section>
-          <span className="dashboard-stat-icon yellow">
-            <CalendarClock size={23} />
-          </span>
-          <div>
-            <small>
-              {l('ใกล้ครบกำหนด 7 วัน / Next 7 days', 'Due within 7 days')}
-            </small>
-            <strong>{groups.soon.length}</strong>
-          </div>
-        </section>
-      </div>
       {personal.isLoading && (
-        <p role="status">{l('กำลังโหลดงานส่วนตัว', 'Loading personal tasks')}</p>
+        <TaskListSkeleton
+          count={3}
+          label={l('กำลังโหลดงานส่วนตัว', 'Loading personal tasks')}
+        />
       )}
       {personal.isError && (
         <p role="alert" className="local-notice">
@@ -373,46 +432,194 @@ export default function DashboardPage() {
           </button>
         </p>
       )}
-      <div className="dashboard-sections">
-        <section className="dashboard-section overdue-section">
-          <h2>
-            <AlertCircle size={21} aria-hidden="true" />
-            {l('งานเลยกำหนด / Overdue', 'Overdue tasks')}{' '}
-            <span>{groups.overdue.length}</span>
-          </h2>
-          {groups.overdue.length ? (
-            <div className="dashboard-grid">
-              {groups.overdue.map(renderItem)}
-            </div>
-          ) : (
-            <p>{l('ไม่มีงานเลยกำหนดที่แสดงได้', 'No overdue tasks to show')}</p>
+      {(groups.overdue.length > 0 || groups.soon.length > 0) && (
+        <div className="dashboard-sections">
+          {groups.overdue.length > 0 && (
+            <section className="dashboard-section overdue-section">
+              <h2>
+                <AlertCircle size={20} strokeWidth={1.9} aria-hidden="true" />
+                {l('งานเลยกำหนด', 'Overdue tasks')}{' '}
+                <span>{groups.overdue.length}</span>
+              </h2>
+              <div className="dashboard-grid">
+                {groups.overdue.map(renderItem)}
+              </div>
+            </section>
           )}
-        </section>
-        <section className="dashboard-section">
-          <h2>
-            <CalendarDays size={21} aria-hidden="true" />
-            {l('กำหนดส่ง 7 วัน / Next 7 days', 'Due in the next 7 days')}{' '}
-            <span>{groups.soon.length}</span>
-          </h2>
-          {groups.soon.length ? (
-            <div className="dashboard-grid">{groups.soon.map(renderItem)}</div>
-          ) : (
-            <p>{l('ยังไม่มีงานใกล้ครบกำหนด', 'No upcoming deadlines')}</p>
+          {groups.soon.length > 0 && (
+            <section className="dashboard-section">
+              <h2>
+                <CalendarDays size={20} strokeWidth={1.9} aria-hidden="true" />
+                {l('งานที่ต้องส่งภายใน 7 วัน', 'Due within 7 days')}{' '}
+                <span>{groups.soon.length}</span>
+              </h2>
+              <div className="dashboard-grid">{groups.soon.map(renderItem)}</div>
+            </section>
           )}
-        </section>
-      </div>
-      {groups.later.length > 0 && (
-        <details className="dashboard-section">
-          <summary>
-            {l(
-              'งานอื่นและงานไม่มีกำหนดส่ง / Other tasks',
-              'Other tasks and tasks without a due date',
-            )}{' '}
-            ({groups.later.length})
-          </summary>
-          <div className="dashboard-grid">{groups.later.map(renderItem)}</div>
-        </details>
+        </div>
       )}
+      {officeTaskGroups.length > 0 && (
+        <section className="dashboard-section dashboard-other-list">
+          <h2>
+            <ListTodo size={20} strokeWidth={1.9} aria-hidden="true" />
+            {l('รายการงานทั้งหมด', 'All tasks')}{' '}
+            <span>{items.length}</span>
+          </h2>
+          <div className="dashboard-office-bars">
+            {officeTaskGroups.map((group) => {
+              const isOpen = Boolean(openOfficeGroups[group.id])
+              const statusParts: Array<{
+                key: string
+                label: string
+                tone: 'waiting' | 'progress'
+              }> = []
+              if (group.waitingCount > 0) {
+                statusParts.push({
+                  key: 'waiting',
+                  label: `${l('รอรับงาน', 'Pending')} ${group.waitingCount}`,
+                  tone: 'waiting',
+                })
+              }
+              if (group.inProgressCount > 0) {
+                statusParts.push({
+                  key: 'progress',
+                  label: `${l('กำลังดำเนินการ', 'In progress')} ${group.inProgressCount}`,
+                  tone: 'progress',
+                })
+              }
+              return (
+                <div
+                  key={group.id}
+                  className={`dashboard-office-bar ${isOpen ? 'is-open' : ''}`}
+                >
+                  <button
+                    type="button"
+                    className="dashboard-office-bar-head"
+                    aria-expanded={isOpen}
+                    onClick={() =>
+                      setOpenOfficeGroups((prev) => ({
+                        ...prev,
+                        [group.id]: !prev[group.id],
+                      }))
+                    }
+                  >
+                    <span className="dashboard-office-bar-icon" aria-hidden="true">
+                      {group.isPersonal ? (
+                        <UserRound size={18} />
+                      ) : (
+                        <Building2 size={18} />
+                      )}
+                    </span>
+                    <span className="dashboard-office-bar-meta">
+                      <strong>{group.name}</strong>
+                      <span className="dashboard-office-bar-summary">
+                        {statusParts.map((part, idx) => (
+                          <span
+                            key={part.key}
+                            className={`dashboard-bar-status is-${part.tone}`}
+                          >
+                            {idx > 0 && (
+                              <span className="dashboard-bar-sep" aria-hidden="true">
+                                /
+                              </span>
+                            )}
+                            <span>{part.label}</span>
+                          </span>
+                        ))}
+                      </span>
+                    </span>
+                    <span className="dashboard-office-bar-right">
+                      <span className="dashboard-office-bar-count">
+                        {group.totalCount}
+                      </span>
+                      <ChevronDown
+                        size={17}
+                        className="dashboard-office-bar-chevron"
+                        aria-hidden="true"
+                      />
+                    </span>
+                  </button>
+                  {isOpen && (
+                    <div className="dashboard-office-bar-body">
+                      {group.projects.map((proj) => (
+                        <div className="dashboard-project-group" key={proj.id}>
+                          <div className="dashboard-project-group-head">
+                            <FolderKanban size={15} aria-hidden="true" />
+                            <strong>
+                              {group.name} — {proj.name}
+                            </strong>
+                            <span>{proj.items.length}</span>
+                          </div>
+                          <div className="dashboard-grid">
+                            {proj.items.map(renderItem)}
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              )
+            })}
+          </div>
+        </section>
+      )}
+      {!personal.isLoading &&
+        groups.overdue.length === 0 &&
+        groups.soon.length === 0 &&
+        groups.later.length === 0 && (
+          <EmptyState
+            icon={<Sparkles size={24} />}
+            title={l(
+              'ยังไม่มีงานที่ต้องจัดการในตอนนี้',
+              'You are all caught up!',
+            )}
+            description={l(
+              'เริ่มต้นวางแผนงานส่วนตัวหรือสร้างห้อง Office เพื่อเชิญทีมและติดตามขั้นตอนงานแบบเรียลไทม์',
+              'Start by creating a personal task or launching an Office room to collaborate with your team.',
+            )}
+            steps={[
+              l('สร้างห้อง Office หรือโปรเจกต์แรก', 'Create an Office or project'),
+              l('เพิ่มขั้นตอนงานและกำหนดส่ง', 'Add steps and due dates'),
+              l('ปิดงานเพื่อสะสม +5 Gold', 'Finish work to earn +5 Gold'),
+            ]}
+            actions={
+              <>
+                <Link
+                  to="/tasks/personal"
+                  className="primary-action"
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: 6,
+                    padding: '9px 16px',
+                    textDecoration: 'none',
+                    fontSize: 13.5,
+                    fontWeight: 700,
+                  }}
+                >
+                  <ListTodo size={15} aria-hidden="true" />
+                  {l('สร้างงานส่วนตัว', 'New personal task')}
+                </Link>
+                <Link
+                  to="/rooms"
+                  className="secondary-button"
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: 6,
+                    padding: '9px 16px',
+                    textDecoration: 'none',
+                    fontSize: 13.5,
+                    fontWeight: 700,
+                  }}
+                >
+                  <DoorOpen size={15} aria-hidden="true" />
+                  {l('ไปที่ Office zone', 'Open Office zone')}
+                </Link>
+              </>
+            }
+          />
+        )}
       {personal.hasNextPage && (
         <button
           onClick={() => personal.fetchNextPage()}

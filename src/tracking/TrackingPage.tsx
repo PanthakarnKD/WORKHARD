@@ -18,6 +18,7 @@ import { createTask, listTasks, updateTask } from './service'
 import { personalStepLimits, personalTaskLimits } from './personalLimits'
 import { trackingId, type TrackingTask } from './model'
 import { useTrackingText } from './ui'
+import { TaskListSkeleton } from '../components/Skeleton'
 import './tracking.css'
 import './personal-tasks.css'
 
@@ -221,7 +222,10 @@ function TaskList({
         </p>
       )}
       {result.isLoading && (
-        <p role="status">{l('กำลังโหลดงาน...', 'Loading tasks...')}</p>
+        <TaskListSkeleton
+          count={3}
+          label={l('กำลังโหลดงาน...', 'Loading tasks...')}
+        />
       )}
       {result.isError && (
         <div role="alert" className="form-error">

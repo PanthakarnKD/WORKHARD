@@ -72,6 +72,13 @@ export async function createRoomProjectViaServer(
   )
 }
 
+export async function verifyInviteEmailViaServer(email: string) {
+  return postAuthedApi<{ ok: true; normalized: string }>(
+    '/api/rooms/invite-check',
+    { email },
+  )
+}
+
 export async function claimProjectRewardViaServer() {
   return postAuthedApi<{
     ok: true

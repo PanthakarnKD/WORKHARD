@@ -5,6 +5,7 @@ import {
   CheckCircle2,
   ClipboardCheck,
   Clock3,
+  FileText,
   History,
   MessageSquareText,
   Pencil,
@@ -42,7 +43,9 @@ export default function RoomProcessCard({
 }) {
   const { l } = useTrackingText()
   const displayName = assigneeDisplayName || process.assigneeName
-  const [dialog, setDialog] = useState<'update' | 'due' | 'detail' | null>(null)
+  const [dialog, setDialog] = useState<
+    'update' | 'due' | 'detail' | 'confirm_accept' | 'confirm_complete' | null
+  >(null)
   const [author, setAuthor] = useState('')
   const [text, setText] = useState('')
   const [date, setDate] = useState('')
@@ -148,7 +151,7 @@ export default function RoomProcessCard({
             <button
               type="button"
               className="process-action-flow-btn is-accept"
-              onClick={() => updateStatus('in_progress')}
+              onClick={() => setDialog('confirm_accept')}
             >
               <Play size={14} aria-hidden="true" />
               <span>{l('รับงาน', 'Accept task')}</span>
@@ -167,7 +170,7 @@ export default function RoomProcessCard({
               <button
                 type="button"
                 className="process-action-flow-btn is-complete"
-                onClick={() => updateStatus('completed')}
+                onClick={() => setDialog('confirm_complete')}
               >
                 <CheckCircle2 size={15} aria-hidden="true" />
                 <span>{l('เปลี่ยนเป็นสำเร็จ', 'Mark completed')}</span>
@@ -472,6 +475,188 @@ export default function RoomProcessCard({
               <button className="primary-action">{l('บันทึก', 'Save')}</button>
             </div>
           </form>
+        </Modal>
+      )}
+      {(dialog === 'confirm_accept' || dialog === 'confirm_complete') && (
+        <Modal
+          title={
+            dialog === 'confirm_accept'
+              ? l('ยืนยันการรับงาน', 'Confirm accept task')
+              : l('ยืนยันการทำงานสำเร็จ', 'Confirm task completion')
+          }
+          onClose={() => setDialog(null)}
+        >
+          <div style={{ display: 'grid', gap: 14 }}>
+            <div
+              style={{
+                display: 'grid',
+                gap: 10,
+                padding: '14px 16px',
+                borderRadius: 14,
+                background: 'var(--ui-bg)',
+                border: '1px solid var(--ui-border)',
+              }}
+            >
+              <div style={{ display: 'grid', gap: 3 }}>
+                <small style={{ color: 'var(--ui-text-muted)', fontWeight: 600 }}>
+                  {l('ชื่องาน / ขั้นตอน', 'Task / Step')}
+                </small>
+                <strong style={{ fontSize: 16, color: 'var(--navy)' }}>
+                  {process.name}
+                </strong>
+                {displayName && (
+                  <span
+                    style={{
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: 5,
+                      fontSize: 12.5,
+                      color: 'var(--deep-mint)',
+                      fontWeight: 600,
+                    }}
+                  >
+                    <UserRound size={13} aria-hidden="true" />
+                    {displayName}
+                  </span>
+                )}
+              </div>
+
+              <div
+                style={{
+                  display: 'grid',
+                  gap: 4,
+                  paddingTop: 10,
+                  borderTop: '1px solid var(--ui-border)',
+                }}
+              >
+                <small
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: 5,
+                    color: 'var(--ui-text-muted)',
+                    fontWeight: 600,
+                  }}
+                >
+                  <FileText size={13} aria-hidden="true" />
+                  {l('รายละเอียด', 'Description')}
+                </small>
+                <p
+                  style={{
+                    margin: 0,
+                    fontSize: 13.5,
+                    lineHeight: 1.55,
+                    color: process.description?.trim()
+                      ? 'var(--ui-text)'
+                      : 'var(--ui-text-muted)',
+                    whiteSpace: 'pre-wrap',
+                  }}
+                >
+                  {process.description?.trim() ||
+                    l('ไม่มีรายละเอียดเพิ่มเติม', 'No additional details')}
+                </p>
+              </div>
+
+              <div
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  flexWrap: 'wrap',
+                  gap: 8,
+                  paddingTop: 10,
+                  borderTop: '1px solid var(--ui-border)',
+                }}
+              >
+                <span
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: 6,
+                    fontSize: 13,
+                    color: 'var(--ui-text-muted)',
+                    fontWeight: 600,
+                  }}
+                >
+                  <CalendarDays size={14} aria-hidden="true" />
+                  {l('กำหนดส่ง', 'Due date')}
+                </span>
+                <div style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
+                  <strong
+                    style={{
+                      fontSize: 13.5,
+                      color: late ? 'var(--status-red-fg)' : 'var(--navy)',
+                    }}
+                  >
+                    {process.dueDate || l('ยังไม่กำหนด', 'No due date')}
+                  </strong>
+                  {late > 0 && (
+                    <span
+                      style={{
+                        padding: '2px 8px',
+                        borderRadius: 999,
+                        fontSize: 11.5,
+                        fontWeight: 700,
+                        background: 'var(--status-red-bg)',
+                        color: 'var(--status-red-fg)',
+                      }}
+                    >
+                      {l('เลยกำหนด', 'Overdue')} {late} {l('วัน', 'days')}
+                    </span>
+                  )}
+                </div>
+              </div>
+            </div>
+
+            <div
+              className="modal-actions"
+              style={{
+                display: 'flex',
+                justifyContent: 'flex-end',
+                gap: 10,
+                marginTop: 4,
+              }}
+            >
+              <button
+                type="button"
+                className="secondary-button"
+                style={{ padding: '9px 16px', fontSize: 13.5, fontWeight: 650 }}
+                onClick={() => setDialog(null)}
+              >
+                {l('ยกเลิก', 'Cancel')}
+              </button>
+              <button
+                type="button"
+                className="primary-action"
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: 6,
+                  padding: '9px 18px',
+                  fontSize: 13.5,
+                  fontWeight: 700,
+                }}
+                onClick={() => {
+                  updateStatus(
+                    dialog === 'confirm_accept' ? 'in_progress' : 'completed',
+                  )
+                  setDialog(null)
+                }}
+              >
+                {dialog === 'confirm_accept' ? (
+                  <>
+                    <Play size={14} aria-hidden="true" />
+                    {l('ยืนยันรับงาน', 'Confirm accept')}
+                  </>
+                ) : (
+                  <>
+                    <CheckCircle2 size={14} aria-hidden="true" />
+                    {l('ยืนยันงานสำเร็จ', 'Confirm complete')}
+                  </>
+                )}
+              </button>
+            </div>
+          </div>
         </Modal>
       )}
     </article>

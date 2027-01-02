@@ -1,16 +1,33 @@
 :root {
-  --motion-fast: 150ms;
-  --motion-normal: 260ms;
-  --motion-spring: cubic-bezier(0.2, 1.45, 0.45, 1);
+  /* Unified Premium Motion Standards */
+  --motion-press: 100ms;       /* Button Press: 80–120 ms */
+  --motion-hover: 150ms;       /* Hover: 120–180 ms */
+  --motion-dropdown: 180ms;    /* Dropdown / Popover: 150–200 ms */
+  --motion-page: 220ms;        /* Page Transition: 180–250 ms */
+  --motion-modal: 240ms;       /* Modal / Bottom Sheet: 200–280 ms */
+  --motion-panel: 300ms;       /* Side Panel / Drawer / Toggle: 250–350 ms */
+  --motion-drop: 220ms;        /* Drag & Drop settle */
+  --motion-fast: var(--motion-hover);
+  --motion-normal: var(--motion-modal);
+  --motion-slide: var(--motion-panel);
+  --motion-spring: cubic-bezier(0.22, 1.18, 0.36, 1);
+  --motion-pop-ease: cubic-bezier(0.16, 1, 0.3, 1);
   --motion-smooth: cubic-bezier(0.22, 1, 0.36, 1);
 }
 
-/* Page and card entrances */
+/* Page, modal, popover, and card entrances — unified timing */
 .modal-overlay {
-  animation: overlay-arrive 180ms ease both;
+  animation: overlay-arrive var(--motion-modal) var(--motion-smooth) both;
+}
+.modal-overlay.is-closing {
+  animation: overlay-leave var(--motion-dropdown) ease forwards;
 }
 .modal-card {
-  animation: panel-arrive 260ms var(--motion-spring) both;
+  transform-origin: center center;
+  animation: modal-bloom-in var(--motion-modal) var(--motion-pop-ease) backwards;
+}
+.modal-card.is-closing {
+  animation: modal-bloom-out var(--motion-dropdown) var(--motion-smooth) forwards;
 }
 @keyframes overlay-arrive {
   from {
@@ -20,26 +37,77 @@
     opacity: 1;
   }
 }
+@keyframes overlay-leave {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+  }
+}
+@keyframes modal-bloom-in {
+  0% {
+    opacity: 0;
+    transform: scale(0.92) translateY(14px);
+  }
+  100% {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes modal-bloom-out {
+  from {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+  to {
+    opacity: 0;
+    transform: scale(0.84) translateY(14px);
+  }
+}
+
+/* Popovers, dropdowns, floating menus — 180ms dropdown standard */
+.topbar-notif-popover,
+.topbar-calendar-popover,
+.room-roster-popover,
+.work-status-popover,
+.proj-history-popover,
+.notif-dropdown {
+  transform-origin: top center;
+  will-change: transform, opacity;
+  animation: popup-bloom-in var(--motion-dropdown) var(--motion-pop-ease) both;
+}
+@keyframes popup-bloom-in {
+  0% {
+    opacity: 0;
+    transform: scale(0.92) translateY(-6px);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+}
+
 .route-motion {
-  animation: page-arrive 340ms var(--motion-smooth) both;
+  animation: page-arrive var(--motion-page) var(--motion-pop-ease) both;
 }
 @keyframes page-arrive {
   from {
     opacity: 0;
-    transform: translateY(12px);
+    transform: translateY(10px) scale(0.99);
   }
   to {
     opacity: 1;
-    transform: translateY(0);
+    transform: translateY(0) scale(1);
   }
 }
 .welcome-panel {
-  animation: panel-arrive 420ms var(--motion-smooth) both;
+  animation: panel-arrive var(--motion-modal) var(--motion-pop-ease) both;
 }
 @keyframes panel-arrive {
   from {
     opacity: 0;
-    transform: translateY(9px) scale(0.985);
+    transform: translateY(10px) scale(0.94);
   }
   to {
     opacity: 1;
@@ -47,24 +115,24 @@
   }
 }
 .shortcut {
-  animation: card-arrive 380ms var(--motion-spring) backwards;
+  animation: card-arrive var(--motion-modal) var(--motion-pop-ease) backwards;
 }
 .shortcut:nth-child(1) {
-  animation-delay: 45ms;
+  animation-delay: 50ms;
 }
 .shortcut:nth-child(2) {
-  animation-delay: 85ms;
+  animation-delay: 110ms;
 }
 .shortcut:nth-child(3) {
-  animation-delay: 125ms;
+  animation-delay: 170ms;
 }
 .shortcut:nth-child(4) {
-  animation-delay: 165ms;
+  animation-delay: 230ms;
 }
 @keyframes card-arrive {
   from {
     opacity: 0;
-    transform: translateY(14px) scale(0.96);
+    transform: translateY(16px) scale(0.9);
   }
   to {
     opacity: 1;
@@ -84,8 +152,8 @@
   background: #e6efff;
   pointer-events: none;
   transition:
-    transform 330ms var(--motion-spring),
-    opacity var(--motion-fast) ease;
+    transform var(--motion-panel) var(--motion-spring),
+    opacity var(--motion-normal) ease;
 }
 .sidebar nav a {
   position: relative;
@@ -102,11 +170,11 @@ button,
 nav a,
 .shortcut {
   transition:
-    transform var(--motion-fast) var(--motion-spring),
-    background-color var(--motion-fast) ease,
-    color var(--motion-fast) ease,
-    border-color var(--motion-fast) ease,
-    box-shadow var(--motion-normal) ease;
+    transform var(--motion-press) var(--motion-spring),
+    background-color var(--motion-hover) ease,
+    color var(--motion-hover) ease,
+    border-color var(--motion-hover) ease,
+    box-shadow var(--motion-hover) ease;
 }
 button:active,
 nav a:active,
@@ -196,12 +264,12 @@ nav a:hover .nav-icon,
   }
 }
 
-/* Sliding side panels */
+/* Sliding side panels — graceful >= 1s slide & glide */
 .sidebar {
   transition:
-    width var(--motion-normal) var(--motion-smooth),
-    padding var(--motion-normal) var(--motion-smooth),
-    transform var(--motion-normal) var(--motion-smooth);
+    width var(--motion-slide) var(--motion-pop-ease),
+    padding var(--motion-slide) var(--motion-pop-ease),
+    transform var(--motion-slide) var(--motion-pop-ease);
 }
 .sidebar.resizing {
   transition: none;
@@ -213,8 +281,8 @@ nav a:hover .nav-icon,
   overflow: hidden;
   visibility: hidden;
   transition:
-    width var(--motion-normal) var(--motion-smooth),
-    visibility 0s linear var(--motion-normal);
+    width var(--motion-slide) var(--motion-pop-ease),
+    visibility 0s linear var(--motion-slide);
 }
 .team-drawer.visible {
   width: 250px;
@@ -225,14 +293,14 @@ nav a:hover .nav-icon,
   position: static;
   width: 250px;
   height: 100%;
-  transform: translateX(24px);
+  transform: translateX(32px) scale(0.97);
   opacity: 0;
   transition:
-    transform var(--motion-normal) var(--motion-smooth),
-    opacity var(--motion-normal) ease;
+    transform var(--motion-slide) var(--motion-pop-ease),
+    opacity 800ms var(--motion-smooth);
 }
 .team-drawer.visible .team-panel {
-  transform: translateX(0);
+  transform: translateX(0) scale(1);
   opacity: 1;
 }
 @media (max-width: 1199px) {
@@ -248,8 +316,8 @@ nav a:hover .nav-icon,
     overflow: visible;
     transform: translateX(100%);
     transition:
-      transform var(--motion-normal) var(--motion-smooth),
-      visibility 0s linear var(--motion-normal);
+      transform var(--motion-slide) var(--motion-pop-ease),
+      visibility 0s linear var(--motion-slide);
   }
   .team-drawer.visible {
     transform: translateX(0);
@@ -263,7 +331,7 @@ nav a:hover .nav-icon,
 }
 @media (max-width: 768px) {
   .sidebar {
-    transition: transform var(--motion-normal) var(--motion-smooth);
+    transition: transform var(--motion-slide) var(--motion-pop-ease);
   }
 }
 

@@ -266,7 +266,7 @@ function RoomInterior({ room }: { room: Room }) {
   }
 
   return (
-    <div className={`content room-page ${deleteCountdown ? 'is-pending-delete' : ''}`}>
+    <div className={`content room-page room-enter-stagger ${deleteCountdown ? 'is-pending-delete' : ''}`}>
       <Link to="/rooms" className="room-back">
         <ArrowLeft size={17} />
         {t('rooms')}

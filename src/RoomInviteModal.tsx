@@ -22,6 +22,8 @@ import {
 import { useAuth } from './authContext'
 import { useEmailProfiles } from './useEmailNicknames'
 import { checkActionRateLimit, sanitizeEmailInput } from './lib/security'
+import { validateInviteEmail } from './lib/emailValidation'
+import { verifyInviteEmailViaServer } from './lib/serverApi'
 import { getAppOrigin } from './lib/appUrl'
 import type { RoomInvite } from './lib/firebase/roomInvites'
 
@@ -100,11 +102,38 @@ export default function RoomInviteModal({
       })
       return
     }
-    if (!clean || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(clean)) {
-      setFeedback({
-        type: 'error',
-        text: l('กรุณากรอกอีเมลให้ถูกต้อง', 'Please enter a valid email'),
-      })
+    const emailCheck = validateInviteEmail(clean)
+    if (!emailCheck.ok) {
+      if (emailCheck.code === 'TYPO_DOMAIN' && emailCheck.suggestion) {
+        setFeedback({
+          type: 'error',
+          text: l(
+            `อีเมลอาจพิมพ์ผิด คุณหมายถึง ${emailCheck.suggestion} หรือไม่?`,
+            `Possible typo. Did you mean ${emailCheck.suggestion}?`,
+          ),
+        })
+      } else if (emailCheck.code === 'DISPOSABLE_DOMAIN') {
+        setFeedback({
+          type: 'error',
+          text: l(
+            'ไม่อนุญาตให้ใช้อีเมลชั่วคราว (Disposable Email) ในการเชิญ',
+            'Disposable or temporary email addresses are not allowed.',
+          ),
+        })
+      } else if (emailCheck.code === 'RESERVED_DOMAIN') {
+        setFeedback({
+          type: 'error',
+          text: l(
+            'กรุณากรอกอีเมลที่ใช้งานจริง ไม่ใช่อีเมลทดสอบหรืออีเมลปลอม',
+            'Please enter a real email address, not a test or placeholder domain.',
+          ),
+        })
+      } else {
+        setFeedback({
+          type: 'error',
+          text: l('กรุณากรอกอีเมลให้ถูกต้อง', 'Please enter a valid email'),
+        })
+      }
       return
     }
     if (!user?.uid || !configured) {
@@ -118,6 +147,33 @@ export default function RoomInviteModal({
       setFeedback({
         type: 'error',
         text: l('ไม่สามารถเชิญตัวเองได้', 'You cannot invite yourself'),
+      })
+      return
+    }
+    if (
+      outgoing.some(
+        (inv) =>
+          inv.status === 'pending' &&
+          inv.toEmail.trim().toLowerCase() === clean,
+      )
+    ) {
+      setFeedback({
+        type: 'error',
+        text: l(
+          'ส่งคำเชิญไปยังอีเมลนี้ไปแล้ว (กำลังรอการตอบรับ)',
+          'An invitation is already pending for this email.',
+        ),
+      })
+      return
+    }
+    const maxPendingInvites = Math.min(35, Math.max(5, cap - totalPeople + 5))
+    if (outgoing.length >= maxPendingInvites) {
+      setFeedback({
+        type: 'error',
+        text: l(
+          `มีคำเชิญที่รอตอบรับเต็มโควต้าของห้องนี้แล้ว (${maxPendingInvites} รายการ) กรุณารอการตอบรับหรือยกเลิกคำเชิญเก่าก่อน`,
+          `Pending invite limit reached (${maxPendingInvites}) for this Office.`,
+        ),
       })
       return
     }
@@ -143,6 +199,45 @@ export default function RoomInviteModal({
     setCopiedLink(false)
 
     try {
+      // Server-side MX DNS verification + anti-spam quota BEFORE touching Firestore!
+      const serverCheck = await verifyInviteEmailViaServer(clean)
+      if (!serverCheck.ok && !serverCheck.networkUnavailable) {
+        if (serverCheck.status === 429 || serverCheck.code === 'RATE_LIMITED') {
+          setFeedback({
+            type: 'error',
+            text: l(
+              'ส่งคำเชิญถี่เกินไปหรือครบโควต้าชั่วคราวแล้ว กรุณารอสักครู่แล้วลองใหม่',
+              'Invite rate limit reached. Please wait a moment and try again.',
+            ),
+          })
+        } else if (serverCheck.code === 'NO_MX_RECORD') {
+          setFeedback({
+            type: 'error',
+            text: l(
+              'ไม่พบเซิร์ฟเวอร์รับอีเมลของโดเมนนี้ กรุณาตรวจสอบอีเมลให้ถูกต้อง (ป้องกันอีเมลมั่ว)',
+              'This email domain cannot receive mail (no MX record found). Please check the address.',
+            ),
+          })
+        } else if (serverCheck.code === 'DISPOSABLE_DOMAIN') {
+          setFeedback({
+            type: 'error',
+            text: l(
+              'ไม่อนุญาตให้ใช้อีเมลชั่วคราว (Disposable Email) ในการเชิญ',
+              'Disposable email addresses are not allowed.',
+            ),
+          })
+        } else {
+          setFeedback({
+            type: 'error',
+            text: l(
+              'อีเมลนี้ไม่ถูกต้องหรือไม่สามารถรับคำเชิญได้',
+              'This email address is invalid or undeliverable.',
+            ),
+          })
+        }
+        return
+      }
+
       const [
         { lookupUserByEmail },
         { sendRoomInvite },

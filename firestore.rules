@@ -314,6 +314,9 @@ service cloud.firestore {
         && validStr(request.resource.data.roomDescription, 260)
         && validStr(request.resource.data.fromEmail, 160)
         && validStr(request.resource.data.toEmail, 160)
+        && request.resource.data.toEmail == request.resource.data.toEmail.lower()
+        && request.resource.data.toEmail != request.resource.data.fromEmail
+        && request.resource.data.toEmail.matches('^[^\\s@]+@[^\\s@]+\\.[^\\s@]{2,}$')
         && request.resource.data.updatedAt == request.time;
       allow update: if isVerifiedActive()
         && request.resource.data.updatedAt == request.time

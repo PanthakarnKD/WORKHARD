@@ -3,7 +3,6 @@ import {
   ArrowLeft,
   Check,
   CheckCircle2,
-  Coins,
   CreditCard,
   Crown,
   Headphones,
@@ -14,6 +13,8 @@ import {
   Sparkles,
   Wallet,
 } from 'lucide-react'
+import GoldCoinIcon from './components/GoldCoinIcon'
+import { useSlidingToggle } from './lib/useSlidingToggle'
 import Modal from './Modal'
 import { useLocale } from './locale'
 import { useLocalWorkspace } from './localWorkspace'
@@ -159,6 +160,7 @@ export default function GoldStoreModal({
   const { data } = useLocalWorkspace()
   const { user } = useAuth()
   const [tab, setTab] = useState<'topup' | 'member'>(initialTab)
+  const storeTabRef = useSlidingToggle(tab)
   const [billingOpen, setBillingOpen] = useState(false)
   const [creatingId, setCreatingId] = useState<string | null>(null)
   const [qrOrder, setQrOrder] = useState<ActiveQrOrder | null>(null)
@@ -552,7 +554,7 @@ export default function GoldStoreModal({
                 {paidSuccess.kind === 'member' ? (
                   <Crown size={40} />
                 ) : (
-                  <Coins size={40} />
+                  <GoldCoinIcon size={44} />
                 )}
               </div>
 
@@ -604,7 +606,7 @@ export default function GoldStoreModal({
                     {l('เติม Gold สำเร็จ!', 'Gold Top-Up Complete!')}
                   </h3>
                   <div className="promptpay-wow-amount">
-                    <Coins size={24} aria-hidden="true" />
+                    <GoldCoinIcon size={26} />
                     <strong>+{paidSuccess.goldAdded.toLocaleString(locale)}</strong>
                     <span>Gold</span>
                   </div>
@@ -725,7 +727,7 @@ export default function GoldStoreModal({
             <div className="gold-store-top">
               <div className="gold-store-balance">
                 <span className="gold-store-balance-icon" aria-hidden="true">
-                  <Coins size={20} />
+                  <GoldCoinIcon size={24} />
                 </span>
                 <div>
                   <small>{l('Gold คงเหลือของคุณ', 'Your Gold Balance')}</small>
@@ -751,7 +753,11 @@ export default function GoldStoreModal({
                 )}
               </div>
 
-              <div className="gold-store-tabs" role="tablist">
+              <div
+                ref={storeTabRef}
+                className="gold-store-tabs sliding-toggle is-tabs"
+                role="tablist"
+              >
                 <button
                   type="button"
                   role="tab"
@@ -762,7 +768,7 @@ export default function GoldStoreModal({
                     setNotice('')
                   }}
                 >
-                  <Coins size={15} aria-hidden="true" />
+                  <GoldCoinIcon size={16} />
                   {l('เติม Gold', 'Top Up Gold')}
                 </button>
                 <button
@@ -799,10 +805,9 @@ export default function GoldStoreModal({
                           </span>
                         )}
                         <div className="gold-pack-amount">
-                          <Coins
-                            size={22}
+                          <GoldCoinIcon
+                            size={24}
                             className="gold-pack-coin"
-                            aria-hidden="true"
                           />
                           <strong>{total.toLocaleString(locale)}</strong>
                           <span>Gold</span>
@@ -998,7 +1003,7 @@ export default function GoldStoreModal({
                       })
                     }}
                   >
-                    <Coins size={13} aria-hidden="true" />
+                    <GoldCoinIcon size={15} />
                     {l('จำลองเติม 100 Gold', 'Simulate +100 Gold')}
                   </button>
                   <button

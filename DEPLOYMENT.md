@@ -1,8 +1,8 @@
-# Deploy WORKHARD on Vercel
+# Deploy WORKHARD on Cloudflare Workers
 
-## เตรียมโครงการ
+## เตรียมโครงการและตรวจสอบโค้ด
 
-โครงการใช้ Vite และ React Router โดย `vercel.json` ตั้งค่า build และการเปิด URL ของหน้าแอปโดยตรงไว้แล้ว
+โครงการใช้ React 19 + TypeScript + Vite 8 + Cloudflare Workers (`wrangler.jsonc`) รันทั้งหน้าเว็บ (Static Assets), API หลังบ้าน (`/api/*`), และ Daily Cron (`0 3 * * *`)
 
 ```powershell
 npm ci
@@ -12,23 +12,27 @@ npm run test
 npm run build
 ```
 
-## เชื่อม Git และ Vercel
+## Deploy ขึ้น Cloudflare Workers
 
-1. สร้าง repository บน GitHub ตามบัญชีที่ต้องการ แล้วส่ง commit จากเครื่องขึ้น repository เมื่อพร้อมเผยแพร่
-2. เปิด [Vercel](https://vercel.com/new) เลือก Import repository จาก GitHub
-3. เลือก Framework Preset เป็น Vite, Build Command เป็น `npm run build` และ Output Directory เป็น `dist`
-4. เพิ่มตัวแปร `VITE_FIREBASE_*` ทั้ง 6 รายการจาก `.env.local` ใน Project Settings → Environment Variables หากต้องการทดสอบ Firebase บนเว็บ
-5. กด Deploy แล้วเปิด URL ที่ Vercel แสดง หากแก้ตัวแปรภายหลัง ให้สร้าง deployment ใหม่
-6. เปิด `/database` บน URL ที่เผยแพร่และกดทดสอบการเชื่อมต่อ
+```powershell
+npm run deploy:cf
+```
 
-ไฟล์ `.env.local` ใช้ในเครื่องเท่านั้น ให้กรอกตัวแปรผ่าน Vercel สำหรับ deployment ค่า `VITE_` จะปรากฏในแอปฝั่งเบราว์เซอร์
+URL Production เริ่มต้น: `https://workhard.pasework.workers.dev`
 
-## ขอบเขตของแอปปัจจุบัน
+## ตั้งค่า Secrets บน Cloudflare Workers
 
-หน้าฐานข้อมูลทดสอบการอ่าน Firestore ได้เมื่อมีค่าตั้งต้นและได้รับอนุญาตให้เข้าถึง ข้อมูลห้อง โปรไฟล์ และเพื่อนยังบันทึกในเบราว์เซอร์ การซิงก์หลายบัญชีและสถานะออนไลน์จริงยังไม่ได้เชื่อมต่อ
+ไฟล์ `.env.local` ใช้ในเครื่องเท่านั้น สำหรับ Production ให้ตั้งค่าผ่าน `npx wrangler secret put <NAME>`:
 
-## เอกสารอ้างอิง
+- `STRIPE_SECRET_KEY` (`sk_live_...` หรือ `sk_test_...`)
+- `STRIPE_WEBHOOK_SECRET` (`whsec_...`)
+- `FIREBASE_SERVICE_ACCOUNT_JSON` (Service Account JSON)
+- `VITE_FIREBASE_API_KEY` (Firebase Web API Key สำหรับตรวจ ID Token ฝั่ง Worker)
+- `RESEND_API_KEY` และ `INVITE_FROM_EMAIL` (ส่งอีเมลเชิญคนนอก)
+- `APP_URL` (เช่น `https://workhard.pasework.workers.dev` หรือ Custom Domain)
 
-- [Vite on Vercel](https://vercel.com/docs/frameworks/frontend/vite)
-- [Deploying Git repositories](https://vercel.com/docs/git)
-- [Environment variables](https://vercel.com/docs/environment-variables)
+## Deploy กฎ Firebase
+
+```powershell
+firebase deploy --only firestore:rules,firestore:indexes,storage
+```

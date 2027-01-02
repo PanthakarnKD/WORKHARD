@@ -18,19 +18,20 @@ afterEach(() => {
   localStorage.clear()
 })
 
-test('numbers assignments, shows deadlines, filters and saves completion', () => {
+test('numbers assignments, shows deadlines, filters and confirms accept & completion in modal', () => {
   const scene = roomSceneSchema.parse({
     ...initialRoomScene(),
     projects: [
       {
         id: 'project',
         name: 'Product',
-        description: '',
+        description: 'Deliver release specs',
         dueDate: '',
         createdAt: '',
         processes: ['boss', 'Design SSM', 'Check stock'].map((name, index) => ({
           id: String(index),
           name,
+          description: index === 0 ? 'Verify final checklist' : '',
           assigneeId: 'owner',
           assigneeName: 'Boss',
           completed: index === 2,
@@ -74,13 +75,34 @@ test('numbers assignments, shows deadlines, filters and saves completion', () =>
   fireEvent.click(screen.getByRole('button', { name: /Completed/ }))
   expect(screen.getAllByRole('listitem')).toHaveLength(1)
   fireEvent.click(screen.getByRole('button', { name: /All/ }))
+
+  // Clicking Accept opens confirmation modal with task name, description, and due date
   const firstRow = screen.getAllByRole('listitem')[0]
   fireEvent.click(within(firstRow).getByRole('button', { name: 'Accept' }))
+  const acceptDialog = screen.getByRole('dialog', {
+    name: 'Confirm accept task',
+  })
+  expect(within(acceptDialog).getByText('boss')).toBeTruthy()
+  expect(within(acceptDialog).getByText('Verify final checklist')).toBeTruthy()
+  expect(within(acceptDialog).getByText('2026-01-01')).toBeTruthy()
+  fireEvent.click(
+    within(acceptDialog).getByRole('button', { name: 'Confirm accept' }),
+  )
+
+  // Clicking Mark completed opens confirmation modal and saves completion on confirm
   fireEvent.click(
     within(screen.getAllByRole('listitem')[0]).getByRole('button', {
       name: 'Mark completed',
     }),
   )
+  const completeDialog = screen.getByRole('dialog', {
+    name: 'Confirm task completion',
+  })
+  expect(within(completeDialog).getByText('boss')).toBeTruthy()
+  fireEvent.click(
+    within(completeDialog).getByRole('button', { name: 'Confirm complete' }),
+  )
+
   const saved = JSON.parse(
     localStorage.getItem('workhard-local-workspace-v1') ?? '{}',
   )

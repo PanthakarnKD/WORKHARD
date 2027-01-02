@@ -1,7 +1,8 @@
 import { useMemo } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { collection, getDocs, limit, query } from 'firebase/firestore'
-import { BarChart3, Coins, Crown, Receipt, RefreshCw } from 'lucide-react'
+import { BarChart3, Crown, Receipt, RefreshCw } from 'lucide-react'
+import GoldCoinIcon from '../components/GoldCoinIcon'
 import { getWorkhardFirestore } from '../lib/firebase/firestore'
 
 type AdminPaymentRow = {
@@ -192,7 +193,7 @@ export default function AdminRevenuePanel({
             </div>
             <div className="admin-stat-box">
               <small>
-                <Coins size={12} style={{ marginRight: 4 }} />
+                <GoldCoinIcon size={14} style={{ marginRight: 4 }} />
                 Gold Packs
               </small>
               <strong>฿{stats.goldThb.toLocaleString()}</strong>

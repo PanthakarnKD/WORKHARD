@@ -1,6 +1,6 @@
-# คู่มือเปิดใช้งานระบบ PromptPay QR อัตโนมัติ (WORKHARD)
+# คู่มือเปิดใช้งานระบบ PromptPay QR อัตโนมัติ (WORKHARD — Cloudflare Workers)
 
-ระบบชำระเงิน **PromptPay Auto** ถูกสร้างไว้ครบทั้งฝั่งหน้าเว็บและ Vercel Serverless API (`/api/promptpay-create`, `/api/promptpay-status`, `/api/promptpay-webhook`) แล้ว เหลือเพียง **ใส่คีย์ 3 ตัวใน Vercel** เพื่อให้รับเงินเข้าบัญชีธนาคารของคุณและเติม Gold / Gold Member อัตโนมัติทันทีครับ
+ระบบชำระเงิน **PromptPay Auto** ถูกสร้างไว้ครบทั้งฝั่งหน้าเว็บและ Cloudflare Workers API (`/api/promptpay-create`, `/api/promptpay-status`, `/api/promptpay-webhook`) แล้ว เหลือเพียง **ใส่ Secrets 3 ตัวใน Cloudflare Workers** เพื่อให้รับเงินเข้าบัญชีธนาคารและเติม Gold / Gold Member อัตโนมัติทันที
 
 ---
 
@@ -13,23 +13,24 @@
 1. ใน Stripe Dashboard ไปที่ **Developers → Webhooks → Add endpoint**
 2. ใส่ Endpoint URL:
    ```text
-   https://workhard-eta.vercel.app/api/promptpay-webhook
+   https://workhard.pasework.workers.dev/api/promptpay-webhook
    ```
-3. เลือก Event: **`payment_intent.succeeded`** แล้วกด Add endpoint
+3. เลือก Events: **`payment_intent.succeeded`**, **`charge.refunded`**, **`charge.dispute.created`** แล้วกด Add endpoint
 4. กด Reveal เพื่อคัดลอก **Signing secret** (`whsec_...`)
 
 ## ขั้นตอนที่ 3: สร้าง Firebase Service Account Key
 1. เปิด **[Firebase Console → Project Settings → Service accounts](https://console.firebase.google.com/project/workhard-83131/settings/serviceaccounts/adminsdk)**
 2. กด **Generate new private key** (จะได้ไฟล์ `.json`)
-3. คัดลอกเนื้อหา JSON ทั้งไฟล์ (แนะนำให้ย่อเป็นบรรทัดเดียว)
+3. ย่อเนื้อหา JSON เป็นบรรทัดเดียว
 
-## ขั้นตอนที่ 4: ใส่ Environment Variables 3 ตัวใน Vercel
-ไปที่ **Vercel Dashboard → Project `workhard` → Settings → Environment Variables** แล้วเพิ่ม 3 ตัวนี้:
+## ขั้นตอนที่ 4: ตั้งค่า Secrets ใน Cloudflare Workers
+รันคำสั่งต่อไปนี้ในโฟลเดอร์โปรเจกต์:
 
-| ชื่อตัวแปร (Key) | ค่าที่ใส่ (Value) |
-| :--- | :--- |
-| `STRIPE_SECRET_KEY` | `sk_live_...` (หรือ `sk_test_...` ตอนทดสอบ) |
-| `STRIPE_WEBHOOK_SECRET` | `whsec_...` จากขั้นตอนที่ 2 |
-| `FIREBASE_SERVICE_ACCOUNT_JSON` | JSON ทั้งไฟล์จากขั้นตอนที่ 3 |
+```powershell
+npx wrangler secret put STRIPE_SECRET_KEY
+npx wrangler secret put STRIPE_WEBHOOK_SECRET
+npx wrangler secret put FIREBASE_SERVICE_ACCOUNT_JSON
+npm run deploy:cf
+```
 
-จากนั้นกด **Redeploy** บน Vercel 1 ครั้ง — แค่นี้ก็สามารถสแกน PromptPay จ่ายเงินจริงและได้รับ Gold / Gold Member ทันทีภายใน 1–3 วินาทีแบบอัตโนมัติและปลอดภัย 100% แล้วครับ!
+เสร็จแล้วสามารถสแกน PromptPay จ่ายเงินจริงและได้รับ Gold / Gold Member ทันทีภายใน 1–3 วินาทีแบบอัตโนมัติและปลอดภัย 100%

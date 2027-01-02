@@ -1,5 +1,5 @@
-import { useEffect, useState } from 'react'
-import { Link, useSearchParams } from 'react-router-dom'
+import { useEffect, useRef, useState, type CSSProperties } from 'react'
+import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import {
   UserRoundPlus,
   Pencil,
@@ -192,6 +192,16 @@ export default function LocalWorkspacePage({
   } = useLocalWorkspace()
   const { user, configured } = useAuth()
   const [searchParams, setSearchParams] = useSearchParams()
+  const navigate = useNavigate()
+  const [exitingToRoomId, setExitingToRoomId] = useState<string | null>(null)
+  const exitTimerRef = useRef<number | null>(null)
+  useEffect(() => {
+    return () => {
+      if (exitTimerRef.current !== null) {
+        window.clearTimeout(exitTimerRef.current)
+      }
+    }
+  }, [])
   const [action, setAction] = useState<Action | null>(() =>
     section === 'rooms' && searchParams.get('create') === '1'
       ? { type: 'room' }
@@ -413,8 +423,11 @@ export default function LocalWorkspacePage({
             {matchingRooms.length === 0 && (
               <p role="status">{t('noMatchingRooms')}</p>
             )}
-            <div className="office-card-list" ref={roomsFlipRef}>
-              {matchingRooms.map((room) => {
+            <div
+              className={`office-card-list ${exitingToRoomId ? 'is-exiting-to-room' : ''}`}
+              ref={roomsFlipRef}
+            >
+              {matchingRooms.map((room, roomIndex) => {
                 const isPremium = room.tier === 'premium'
                 const isOwnRoom = !room.ownerUid || room.ownerUid === user?.uid
                 const effectiveOwnerPlan: DemoPlan = isOwnRoom
@@ -438,9 +451,14 @@ export default function LocalWorkspacePage({
                   !deleteCountdown && data.starredRoomIds.includes(room.id)
                 return (
                   <div
-                    className={`office-card-row ${isStarredRoom ? 'is-starred' : ''}`}
+                    className={`office-card-row ${isStarredRoom ? 'is-starred' : ''} ${exitingToRoomId === room.id ? 'is-selected-exit' : ''}`}
                     key={room.id}
                     data-flip-id={room.id}
+                    style={
+                      {
+                        '--card-i': Math.min(roomIndex, 8),
+                      } as CSSProperties
+                    }
                   >
                     <div
                       className={`office-left-star-slot ${isStarredRoom && !deleteCountdown ? 'is-open' : ''}`}
@@ -587,6 +605,30 @@ export default function LocalWorkspacePage({
                               className="enter-office-btn"
                               to={`/rooms/${room.id}`}
                               aria-label={`${t('openRoom')} ${room.name}`}
+                              onClick={(e) => {
+                                if (
+                                  e.metaKey ||
+                                  e.ctrlKey ||
+                                  e.shiftKey ||
+                                  e.altKey ||
+                                  import.meta.env.MODE === 'test' ||
+                                  window.matchMedia?.(
+                                    '(prefers-reduced-motion: reduce)',
+                                  ).matches
+                                ) {
+                                  return
+                                }
+                                e.preventDefault()
+                                if (exitingToRoomId) return
+                                setExitingToRoomId(room.id)
+                                const totalMs =
+                                  Math.min(matchingRooms.length, 8) * 55 + 230
+                                exitTimerRef.current = window.setTimeout(() => {
+                                  navigate(`/rooms/${room.id}`, {
+                                    state: { fromOfficeCascade: true },
+                                  })
+                                }, totalMs)
+                              }}
                             >
                               <span>{l('เข้า Office', 'Enter Office')}</span>
                               <ArrowRight size={17} aria-hidden="true" />

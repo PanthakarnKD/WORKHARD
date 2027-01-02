@@ -1,7 +1,6 @@
 import { lazy, Suspense, useCallback, useMemo, useState } from 'react'
 import {
   Briefcase,
-  Coins,
   Crown,
   Eye,
   Feather,
@@ -15,6 +14,8 @@ import {
   Sparkles,
   Watch,
 } from 'lucide-react'
+import GoldCoinIcon from './components/GoldCoinIcon'
+import { useSlidingToggle } from './lib/useSlidingToggle'
 import Character from './Character'
 import {
   faceStyles,
@@ -123,6 +124,7 @@ export default function DressUp({
   const [rarityFilter, setRarityFilter] = useState<Rarity | 'all'>('all')
   const [tryOn, setTryOn] = useState<Outfit | null>(null)
   const [notice, setNotice] = useState('')
+  const modeToggleRef = useSlidingToggle(mode)
   const [goldStoreOpen, setGoldStoreOpen] = useState(false)
   const close = useCallback(() => setOpen(false), [])
   const label = (name: readonly [string, string]) =>
@@ -304,7 +306,10 @@ export default function DressUp({
             {/* Right: Wardrobe / Shop / Appearance */}
             <div className="wardrobe-studio-right">
               <div className="wardrobe-toolbar">
-                <div className="wardrobe-mode-tabs">
+                <div
+                  ref={modeToggleRef}
+                  className="wardrobe-mode-tabs sliding-toggle is-tabs"
+                >
                   <button
                     type="button"
                     aria-pressed={mode === 'wardrobe'}
@@ -336,7 +341,7 @@ export default function DressUp({
                   onClick={() => setGoldStoreOpen(true)}
                   title={l('คลิกเพื่อเติม Gold', 'Click to top up Gold')}
                 >
-                  <Coins size={15} /> {data.goldCoins.toLocaleString(locale)}{' '}
+                  <GoldCoinIcon size={16} /> {data.goldCoins.toLocaleString(locale)}{' '}
                   Gold <span className="coin-plus-badge">+</span>
                 </button>
               </div>
@@ -686,7 +691,7 @@ export default function DressUp({
                                           }
                                         }}
                                       >
-                                        🪙 {item.price.toLocaleString(locale)}
+                                        <GoldCoinIcon size={15} /> {item.price.toLocaleString(locale)}
                                       </button>
                                     )}
                                     <button

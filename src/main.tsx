@@ -21,6 +21,7 @@ import './mini-calendar.css'
 import './profile-wardrobe.css'
 import './premium-system.css'
 import './mobile-native.css'
+import './minimal-mint-theme.css'
 
 initSentry()
 
