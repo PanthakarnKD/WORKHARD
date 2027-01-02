@@ -324,33 +324,49 @@ export default function MiniCalendar({
             ))}
           </div>
 
-          <div className="mini-cal-legend">
-            <span className="legend-chip green">
-              <CheckCircle2 size={13} aria-hidden="true" />
-              {l('เสร็จแล้ว', 'Done')}
-              {!compact && <b>{monthSummary.done}</b>}
-            </span>
-            <span className="legend-chip blue">
-              <Clock size={13} aria-hidden="true" />
-              {l('กำหนดส่ง', 'Due')}
-              {!compact && <b>{monthSummary.due}</b>}
-            </span>
-            <span className="legend-chip red">
-              <AlertCircle size={13} aria-hidden="true" />
-              {l('เลยกำหนด', 'Overdue')}
-              {!compact && <b>{monthSummary.overdue}</b>}
-            </span>
-            <span className="legend-chip amber">
-              <NotebookPen size={13} aria-hidden="true" />
-              {l('ประชุม', 'Notes')}
-              {!compact && <b>{monthSummary.notes}</b>}
-            </span>
-            <span className="legend-chip purple">
-              <Palmtree size={13} aria-hidden="true" />
-              {l('วันลา', 'Leave')}
-              {!compact && <b>{monthSummary.leave}</b>}
-            </span>
-          </div>
+          {(monthSummary.done > 0 ||
+            monthSummary.due > 0 ||
+            monthSummary.overdue > 0 ||
+            monthSummary.notes > 0 ||
+            monthSummary.leave > 0) && (
+            <div className="mini-cal-legend">
+              {monthSummary.done > 0 && (
+                <span className="legend-chip green">
+                  <CheckCircle2 size={13} aria-hidden="true" />
+                  {l('เสร็จแล้ว', 'Done')}
+                  {!compact && <b>{monthSummary.done}</b>}
+                </span>
+              )}
+              {monthSummary.due > 0 && (
+                <span className="legend-chip blue">
+                  <Clock size={13} aria-hidden="true" />
+                  {l('กำหนดส่ง', 'Due')}
+                  {!compact && <b>{monthSummary.due}</b>}
+                </span>
+              )}
+              {monthSummary.overdue > 0 && (
+                <span className="legend-chip red">
+                  <AlertCircle size={13} aria-hidden="true" />
+                  {l('เลยกำหนด', 'Overdue')}
+                  {!compact && <b>{monthSummary.overdue}</b>}
+                </span>
+              )}
+              {monthSummary.notes > 0 && (
+                <span className="legend-chip amber">
+                  <NotebookPen size={13} aria-hidden="true" />
+                  {l('ประชุม', 'Notes')}
+                  {!compact && <b>{monthSummary.notes}</b>}
+                </span>
+              )}
+              {monthSummary.leave > 0 && (
+                <span className="legend-chip purple">
+                  <Palmtree size={13} aria-hidden="true" />
+                  {l('วันลา', 'Leave')}
+                  {!compact && <b>{monthSummary.leave}</b>}
+                </span>
+              )}
+            </div>
+          )}
         </div>
 
         <aside className="mini-cal-detail">
