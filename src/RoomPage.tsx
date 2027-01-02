@@ -329,15 +329,6 @@ function RoomInterior({ room }: { room: Room }) {
               <Crown size={16} /> {l('อัปเกรด', 'Upgrade')}
             </button>
           )}
-          {canManageProjects && (
-            <button
-              type="button"
-              className="room-invite-button"
-              onClick={() => setInviteOpen(true)}
-            >
-              <UserPlus size={17} /> {l('เชิญคน', 'Invite')}
-            </button>
-          )}
           <div className="room-roster-anchor">
             <button
               type="button"
@@ -356,20 +347,33 @@ function RoomInterior({ room }: { room: Room }) {
                 role="dialog"
                 aria-label={l('รายชื่อและสิทธิ์ในห้อง', 'Members & Permissions')}
               >
+                <button
+                  type="button"
+                  className="icon-button room-roster-close-outer"
+                  onClick={() => setRosterOpen(false)}
+                  aria-label={l('ปิดรายชื่อ', 'Close members')}
+                >
+                  <X size={16} />
+                </button>
                 <div className="room-roster-head">
                   <h3>
                     <Users size={15} aria-hidden="true" />
                     {l('รายชื่อและสิทธิ์ในห้อง', 'Members & Permissions')} (
                     {people.length}/{roomCap})
                   </h3>
-                  <button
-                    type="button"
-                    className="icon-button"
-                    onClick={() => setRosterOpen(false)}
-                    aria-label={l('ปิดรายชื่อ', 'Close members')}
-                  >
-                    <X size={16} />
-                  </button>
+                  {canManageProjects && (
+                    <button
+                      type="button"
+                      className="room-invite-button room-roster-invite-btn"
+                      onClick={() => {
+                        setRosterOpen(false)
+                        setInviteOpen(true)
+                      }}
+                    >
+                      <UserPlus size={15} aria-hidden="true" />
+                      {l('เชิญคน', 'Invite')}
+                    </button>
+                  )}
                 </div>
                 <div className="room-roster-list">
                   {people.map((person, idx) => {
@@ -405,57 +409,58 @@ function RoomInterior({ room }: { room: Room }) {
                         </div>
                         <div className="room-roster-mid">
                           {!isOwnerRow && myRole === 'owner' ? (
-                            <div style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
-                              <label className="room-roster-perm-check">
-                                <input
-                                  type="checkbox"
-                                  checked={isManager}
-                                  onChange={(e) => {
-                                    const nextRole = e.target.checked
-                                      ? 'manager'
-                                      : 'member'
-                                    if (sharedMeta) {
-                                      import('./lib/firebase/sharedRooms')
-                                        .then(({ updateRoomMemberRole }) =>
-                                          updateRoomMemberRole(
-                                            room.id,
-                                            person.id,
-                                            nextRole,
-                                          ),
-                                        )
-                                        .catch(() => { })
-                                    }
-                                  }}
-                                />
-                                <span>
-                                  {l('จัดการโปรเจค', 'Manage projects')}
-                                </span>
-                              </label>
-                              <button
-                                type="button"
-                                className="icon-button"
-                                title={l('นำออกจากห้อง', 'Remove from room')}
-                                aria-label={l('นำออกจากห้อง', 'Remove from room')}
-                                style={{ color: '#dc2626' }}
-                                onClick={() =>
-                                  setKickTarget({
-                                    id: person.id,
-                                    name: live.nickname,
-                                  })
-                                }
-                              >
-                                <UserMinus size={14} aria-hidden="true" />
-                              </button>
-                            </div>
+                            <label className="room-roster-perm-check">
+                              <input
+                                type="checkbox"
+                                checked={isManager}
+                                onChange={(e) => {
+                                  const nextRole = e.target.checked
+                                    ? 'manager'
+                                    : 'member'
+                                  if (sharedMeta) {
+                                    import('./lib/firebase/sharedRooms')
+                                      .then(({ updateRoomMemberRole }) =>
+                                        updateRoomMemberRole(
+                                          room.id,
+                                          person.id,
+                                          nextRole,
+                                        ),
+                                      )
+                                      .catch(() => { })
+                                  }
+                                }}
+                              />
+                              <span>
+                                {l('จัดการโปรเจค', 'Manage projects')}
+                              </span>
+                            </label>
                           ) : (
                             <span />
                           )}
                         </div>
-                        <span
-                          className={`room-roster-status ${isLeave ? 'is-leave' : ''}`}
-                        >
-                          {l('สถานะ', 'Status')}: <b>{statusText}</b>
-                        </span>
+                        <div className="room-roster-end">
+                          <span
+                            className={`room-roster-status ${isLeave ? 'is-leave' : ''}`}
+                          >
+                            {l('สถานะ', 'Status')}: <b>{statusText}</b>
+                          </span>
+                          {!isOwnerRow && myRole === 'owner' && (
+                            <button
+                              type="button"
+                              className="icon-button room-roster-kick-btn"
+                              title={l('นำออกจากห้อง', 'Remove from room')}
+                              aria-label={l('นำออกจากห้อง', 'Remove from room')}
+                              onClick={() =>
+                                setKickTarget({
+                                  id: person.id,
+                                  name: live.nickname,
+                                })
+                              }
+                            >
+                              <UserMinus size={14} aria-hidden="true" />
+                            </button>
+                          )}
+                        </div>
                       </div>
                     )
                   })}

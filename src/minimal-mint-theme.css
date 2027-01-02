@@ -1520,6 +1520,86 @@ textarea:focus {
   border-color: rgba(37, 138, 85, 0.35);
 }
 
+/* ==========================================================================
+   Room Roster Popover Layout:
+   - Floating Close (X) perched outside top-right edge
+   - Invite button inside header top-right
+   - Kick/Remove button at the very end after Status pill
+   ========================================================================== */
+.room-roster-popover {
+  overflow: visible !important;
+}
+
+.room-roster-close-outer {
+  position: absolute !important;
+  top: -13px;
+  right: -13px;
+  z-index: 4;
+  width: 30px !important;
+  height: 30px !important;
+  padding: 0 !important;
+  border-radius: 999px !important;
+  background: var(--pure-white) !important;
+  border: 1px solid var(--ui-border) !important;
+  color: var(--navy) !important;
+  box-shadow: 0 4px 12px rgba(36, 59, 83, 0.16) !important;
+}
+
+.room-roster-close-outer:hover {
+  background: var(--status-red-bg) !important;
+  border-color: rgba(217, 83, 79, 0.35) !important;
+  color: var(--status-red-fg) !important;
+}
+
+.room-roster-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.room-roster-invite-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px !important;
+  min-height: 34px;
+  font-size: 13px !important;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.room-roster-end {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.room-roster-kick-btn {
+  width: 32px !important;
+  height: 32px !important;
+  padding: 0 !important;
+  border-radius: 10px !important;
+  color: var(--status-red-fg) !important;
+  border-color: rgba(217, 83, 79, 0.25) !important;
+  background: #fff7f6 !important;
+}
+
+.room-roster-kick-btn:hover {
+  background: var(--status-red-fg) !important;
+  border-color: var(--status-red-fg) !important;
+  color: var(--pure-white) !important;
+}
+
+@media (max-width: 768px) {
+  .room-roster-close-outer {
+    top: 8px;
+    right: 8px;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .sliding-toggle::before,
   .modal-card,
