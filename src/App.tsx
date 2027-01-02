@@ -778,19 +778,13 @@ export default function App() {
           style={{ width: sidebar.width }}
         >
           <div className="brand">
-            <span className="brand-mark" aria-hidden="true">
-              <i />
-              <i />
-              <i />
-              <i />
-            </span>
             <span className="brand-name">
               <Link
                 to="/dashboard"
                 className="brand-home-link"
                 onClick={() => setMenuOpen(false)}
               >
-                <strong>WORKHARD</strong>
+                <strong>{sidebar.collapsed ? 'WH' : 'WORKHARD'}</strong>
               </Link>
               <a
                 href="https://workhard.pasework.workers.dev/"
