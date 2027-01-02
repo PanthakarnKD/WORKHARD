@@ -160,6 +160,84 @@ body {
   display: none;
 }
 
+/* Crisp, perfectly centered Collapsed Sidebar (Icon Rail) */
+.app-shell .sidebar.collapsed {
+  padding-inline: 10px !important;
+  align-items: center;
+}
+
+.app-shell .sidebar.collapsed .brand {
+  width: 100%;
+  justify-content: center;
+  padding-inline: 0;
+}
+
+.app-shell .sidebar.collapsed .profile-card {
+  width: 52px;
+  padding: 6px 4px !important;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  border-radius: 16px;
+}
+
+.app-shell .sidebar.collapsed .profile-edit {
+  width: 100%;
+  padding: 0 !important;
+  justify-content: center !important;
+  gap: 0 !important;
+}
+
+.app-shell .sidebar.collapsed .profile-avatar {
+  margin: 0 auto !important;
+}
+
+.app-shell .sidebar.collapsed nav {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+}
+
+.app-shell .sidebar.collapsed .task-nav-links,
+.app-shell .sidebar.collapsed .work-zone-nav {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+}
+
+.app-shell .sidebar.collapsed nav a {
+  width: 48px !important;
+  height: 48px !important;
+  padding: 0 !important;
+  margin: 0 auto !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  gap: 0 !important;
+  border-radius: 13px !important;
+}
+
+.app-shell .sidebar.collapsed nav a > span:not(.nav-icon),
+.app-shell .sidebar.collapsed .zone-chevron-pill,
+.app-shell .sidebar.collapsed .zone-dropdown {
+  display: none !important;
+}
+
+.app-shell .sidebar.collapsed nav a .nav-icon {
+  display: inline-grid !important;
+  margin: 0 !important;
+}
+
+.app-shell .sidebar.collapsed .sidebar-footer {
+  width: 100%;
+  justify-content: center !important;
+  padding-inline: 0 !important;
+}
+
 .app-shell .sidebar .brand-name small,
 .app-shell .sidebar .nav-caption,
 .app-shell .sidebar .sidebar-footer {
