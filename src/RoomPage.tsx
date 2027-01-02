@@ -3,9 +3,11 @@ import { Link, useNavigate, useParams } from 'react-router-dom'
 import {
   AlertTriangle,
   ArrowLeft,
+  Clock3,
   Crown,
   History,
   LogOut,
+  Pencil,
   RotateCcw,
   Settings,
   Shield,
@@ -86,6 +88,37 @@ function RoomInterior({ room }: { room: Room }) {
   const [editRoomOpen, setEditRoomOpen] = useState(false)
   const [editName, setEditName] = useState(room.name)
   const [editDesc, setEditDesc] = useState(room.description)
+  const [editingRoomName, setEditingRoomName] = useState(false)
+  const [editingRoomDesc, setEditingRoomDesc] = useState(false)
+  const [renameNow, setRenameNow] = useState(Date.now)
+  const [lastRenameAt, setLastRenameAt] = useState<number>(() => {
+    try {
+      const saved = Number(
+        localStorage.getItem(`workhard-room-rename-at:${room.id}`) || '0',
+      )
+      return Number.isFinite(saved) && saved > 0 ? saved : 0
+    } catch {
+      return 0
+    }
+  })
+
+  useEffect(() => {
+    if (!editRoomOpen) return
+    const timer = window.setInterval(() => setRenameNow(Date.now()), 30000)
+    return () => window.clearInterval(timer)
+  }, [editRoomOpen])
+
+  const RENAME_COOLDOWN_MS = 24 * 60 * 60 * 1000
+  const renameRemainingMs = Math.max(
+    0,
+    lastRenameAt + RENAME_COOLDOWN_MS - renameNow,
+  )
+  const isRenameLocked = renameRemainingMs > 0
+  const renameRemainingHours = Math.floor(renameRemainingMs / 3_600_000)
+  const renameRemainingMins = Math.max(
+    1,
+    Math.ceil((renameRemainingMs % 3_600_000) / 60_000),
+  )
   const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false)
   const [confirmLeaveOpen, setConfirmLeaveOpen] = useState(false)
   const [kickTarget, setKickTarget] = useState<{ id: string; name: string } | null>(null)
@@ -484,6 +517,9 @@ function RoomInterior({ room }: { room: Room }) {
               onClick={() => {
                 setEditName(room.name)
                 setEditDesc(room.description)
+                setEditingRoomName(false)
+                setEditingRoomDesc(false)
+                setRenameNow(Date.now())
                 setEditRoomOpen(true)
               }}
             >
@@ -910,66 +946,179 @@ function RoomInterior({ room }: { room: Room }) {
       {editRoomOpen && (
         <Modal
           title={l('จัดการห้อง', 'Manage Office')}
-          onClose={() => setEditRoomOpen(false)}
+          onClose={() => {
+            setEditRoomOpen(false)
+            setEditingRoomName(false)
+            setEditingRoomDesc(false)
+          }}
         >
-          <div style={{ display: 'grid', gap: 18 }}>
-            <form
-              className="stack-form"
-              onSubmit={(e) => {
-                e.preventDefault()
-                if (!editName.trim()) return
-                updateRoomInfo(room.id, editName, editDesc)
-                setEditRoomOpen(false)
-              }}
-            >
-              <label>
-                <span>{l('ชื่อห้อง', 'Office name')}</span>
-                <input
-                  value={editName}
-                  maxLength={100}
-                  required
-                  onChange={(e) => setEditName(e.target.value)}
-                />
-              </label>
-              <label>
-                <span>{l('รายละเอียด (ไม่บังคับ)', 'Description (optional)')}</span>
-                <textarea
-                  rows={3}
-                  value={editDesc}
-                  maxLength={240}
-                  onChange={(e) => setEditDesc(e.target.value)}
-                />
-              </label>
-              <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10 }}>
-                <button
-                  type="button"
-                  className="secondary-button"
-                  onClick={() => setEditRoomOpen(false)}
-                >
-                  {t('cancel')}
-                </button>
-                <button type="submit" className="primary-action">
-                  {t('save')}
-                </button>
+          <div className="manage-room-modal">
+            {/* Office Name Field */}
+            <div className="manage-room-field">
+              <div className="manage-room-field-head">
+                <span className="manage-room-label">
+                  {l('ชื่อห้อง', 'Office name')}
+                </span>
+                {isRenameLocked && (
+                  <span className="manage-room-cooldown" role="status">
+                    <Clock3 size={12} aria-hidden="true" />
+                    {l(
+                      `เปลี่ยนชื่อได้อีกครั้งใน ${renameRemainingHours} ชม. ${renameRemainingMins} นาที`,
+                      `Next rename in ${renameRemainingHours}h ${renameRemainingMins}m`,
+                    )}
+                  </span>
+                )}
               </div>
-            </form>
 
-            <div
-              style={{
-                paddingTop: 14,
-                borderTop: '1px solid #fecaca',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'space-between',
-                gap: 12,
-                flexWrap: 'wrap',
-              }}
-            >
-              <div style={{ display: 'grid', gap: 2 }}>
-                <strong style={{ fontSize: 13, color: '#991b1b' }}>
-                  {l('ลบห้องนี้', 'Delete this Office')}
-                </strong>
-                <small style={{ fontSize: 12, color: '#64748b' }}>
+              {editingRoomName && !isRenameLocked ? (
+                <form
+                  className="manage-room-inline-form"
+                  onSubmit={(e) => {
+                    e.preventDefault()
+                    const clean = editName.trim()
+                    if (!clean) return
+                    if (clean !== room.name.trim()) {
+                      const stamp = Date.now()
+                      setLastRenameAt(stamp)
+                      setRenameNow(stamp)
+                      try {
+                        localStorage.setItem(
+                          `workhard-room-rename-at:${room.id}`,
+                          String(stamp),
+                        )
+                      } catch {
+                        // ignore storage errors
+                      }
+                      updateRoomInfo(room.id, clean, room.description)
+                    }
+                    setEditingRoomName(false)
+                  }}
+                >
+                  <input
+                    value={editName}
+                    maxLength={100}
+                    required
+                    autoFocus
+                    onChange={(e) => setEditName(e.target.value)}
+                  />
+                  <div className="manage-room-inline-actions">
+                    <button
+                      type="button"
+                      className="secondary-button"
+                      onClick={() => {
+                        setEditName(room.name)
+                        setEditingRoomName(false)
+                      }}
+                    >
+                      {t('cancel')}
+                    </button>
+                    <button type="submit" className="primary-action">
+                      {t('save')}
+                    </button>
+                  </div>
+                </form>
+              ) : (
+                <div className="manage-room-readonly-box">
+                  <span className="manage-room-readonly-text">
+                    {room.name}
+                  </span>
+                  <button
+                    type="button"
+                    className="icon-button manage-room-pencil-btn"
+                    disabled={isRenameLocked}
+                    aria-label={l('แก้ไขชื่อห้อง', 'Edit office name')}
+                    title={
+                      isRenameLocked
+                        ? l(
+                            `เปลี่ยนชื่อได้อีกครั้งใน ${renameRemainingHours} ชม. ${renameRemainingMins} นาที`,
+                            `Next rename in ${renameRemainingHours}h ${renameRemainingMins}m`,
+                          )
+                        : l('แก้ไขชื่อห้อง (เปลี่ยนได้ 1 ครั้งต่อวัน)', 'Edit office name (once per day)')
+                    }
+                    onClick={() => {
+                      setEditName(room.name)
+                      setEditingRoomName(true)
+                    }}
+                  >
+                    <Pencil size={15} aria-hidden="true" />
+                  </button>
+                </div>
+              )}
+            </div>
+
+            {/* Office Description Field */}
+            <div className="manage-room-field">
+              <div className="manage-room-field-head">
+                <span className="manage-room-label">
+                  {l('รายละเอียด', 'Description')}
+                </span>
+              </div>
+
+              {editingRoomDesc ? (
+                <form
+                  className="manage-room-inline-form"
+                  onSubmit={(e) => {
+                    e.preventDefault()
+                    updateRoomInfo(room.id, room.name, editDesc.trim())
+                    setEditingRoomDesc(false)
+                  }}
+                >
+                  <textarea
+                    rows={3}
+                    value={editDesc}
+                    maxLength={240}
+                    autoFocus
+                    placeholder={l(
+                      'เพิ่มรายละเอียดเกี่ยวกับห้องนี้...',
+                      'Add a description for this Office...',
+                    )}
+                    onChange={(e) => setEditDesc(e.target.value)}
+                  />
+                  <div className="manage-room-inline-actions">
+                    <button
+                      type="button"
+                      className="secondary-button"
+                      onClick={() => {
+                        setEditDesc(room.description)
+                        setEditingRoomDesc(false)
+                      }}
+                    >
+                      {t('cancel')}
+                    </button>
+                    <button type="submit" className="primary-action">
+                      {t('save')}
+                    </button>
+                  </div>
+                </form>
+              ) : (
+                <div className="manage-room-readonly-box is-multiline">
+                  <span
+                    className={`manage-room-readonly-text ${!room.description?.trim() ? 'is-empty' : ''}`}
+                  >
+                    {room.description?.trim() ||
+                      l('ยังไม่มีรายละเอียดเพิ่มเติม', 'No description yet')}
+                  </span>
+                  <button
+                    type="button"
+                    className="icon-button manage-room-pencil-btn"
+                    aria-label={l('แก้ไขรายละเอียดห้อง', 'Edit office description')}
+                    title={l('แก้ไขรายละเอียดห้อง', 'Edit office description')}
+                    onClick={() => {
+                      setEditDesc(room.description)
+                      setEditingRoomDesc(true)
+                    }}
+                  >
+                    <Pencil size={15} aria-hidden="true" />
+                  </button>
+                </div>
+              )}
+            </div>
+
+            {/* Danger Zone */}
+            <div className="manage-room-danger">
+              <div className="manage-room-danger-copy">
+                <strong>{l('ลบห้องนี้', 'Delete this Office')}</strong>
+                <small>
                   {l(
                     'ห้องจะถูกตั้งเวลานับถอยหลัง 7 วันก่อนลบถาวร',
                     'Scheduled for permanent deletion after 7 days',
