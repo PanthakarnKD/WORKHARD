@@ -89,9 +89,15 @@ test('numbers assignments, shows deadlines, filters and confirms accept & comple
     within(acceptDialog).getByRole('button', { name: 'Confirm accept' }),
   )
 
-  // Clicking Mark completed opens confirmation modal and saves completion on confirm
+  // Verify status order: Assigned (Design SSM) -> In progress (boss) -> Completed (Check stock)
+  const orderedRows = screen.getAllByRole('listitem')
+  expect(within(orderedRows[0]).getByText('Design SSM')).toBeTruthy()
+  expect(within(orderedRows[1]).getByText('boss')).toBeTruthy()
+  expect(within(orderedRows[2]).getByText('Check stock')).toBeTruthy()
+
+  // Clicking Mark completed on boss opens confirmation modal and saves completion on confirm
   fireEvent.click(
-    within(screen.getAllByRole('listitem')[0]).getByRole('button', {
+    within(orderedRows[1]).getByRole('button', {
       name: 'Mark completed',
     }),
   )

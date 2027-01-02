@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useState, type CSSProperties } from 'react'
 import { Link } from 'react-router-dom'
 import {
   ArrowUpDown,
@@ -117,6 +117,12 @@ export default function AssignedTasksPage() {
     })),
   ]
 
+  const STATUS_ORDER: Record<NormalizedProcessStatus, number> = {
+    assigned: 0,
+    in_progress: 1,
+    completed: 2,
+  }
+
   const visible = entries
     .filter(
       (item) =>
@@ -127,6 +133,8 @@ export default function AssignedTasksPage() {
           .includes(search.trim().toLocaleLowerCase()),
     )
     .sort((a, b) => {
+      const statusDiff = STATUS_ORDER[a.status] - STATUS_ORDER[b.status]
+      if (statusDiff !== 0) return statusDiff
       const aHas = Boolean(a.due)
       const bHas = Boolean(b.due)
       if (!aHas && !bHas) return 0
@@ -165,6 +173,7 @@ export default function AssignedTasksPage() {
         <div
           ref={filterToggleRef}
           className="assigned-filters sliding-toggle is-tabs"
+          data-active-filter={filter}
           aria-label={l('กรองสถานะ', 'Filter status')}
         >
           {(['all', 'assigned', 'in_progress', 'completed'] as const).map(
@@ -287,17 +296,22 @@ export default function AssignedTasksPage() {
           }
         />
       ) : (
-        <ol className="assigned-rows">
+        <ol className="assigned-rows" key={`${filter}-${dueSort}`}>
           {visible.map((item, index) => {
             const late = item.completed ? 0 : overdueDays(item.due)
             return (
               <li
                 className={
-                  'assigned-row' + (item.completed ? ' is-completed' : '')
+                  `assigned-row st-${item.status}` +
+                  (item.completed ? ' is-completed' : '')
                 }
+                style={{ '--row-i': Math.min(index, 10) } as CSSProperties}
                 key={item.key}
               >
-                <span className="assigned-number" aria-hidden="true">
+                <span
+                  className={`assigned-number st-${item.status}`}
+                  aria-hidden="true"
+                >
                   {index + 1}.
                 </span>
                 <div className="assigned-row-main">

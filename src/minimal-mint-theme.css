@@ -1126,9 +1126,145 @@ textarea:focus {
 
 @media (prefers-reduced-motion: reduce) {
   .office-card-list.is-exiting-to-room .office-card-row,
-  .room-page.room-enter-stagger > * {
+  .room-page.room-enter-stagger > *,
+  .assigned-rows .assigned-row {
     animation: none !important;
   }
+}
+
+/* ==========================================================================
+   Assigned Tasks: Color-Coded Sliding Filter Toggle, Staggered Slide-In Rows,
+   & Status-Colored Number Badges (Blue / Yellow / Green)
+   ========================================================================== */
+.assigned-filters.sliding-toggle {
+  background: var(--pure-white);
+  border: 1px solid var(--ui-border);
+  padding: 4px;
+  gap: 4px;
+}
+
+/* Unselected filter pills: NO border/box, clean status-colored text only */
+.assigned-filters.sliding-toggle > button.assigned-filter-pill {
+  background: transparent !important;
+  border: 1px solid transparent !important;
+  box-shadow: none !important;
+  font-weight: 650;
+  transition:
+    color var(--motion-hover, 150ms) ease,
+    opacity var(--motion-hover, 150ms) ease;
+}
+
+.assigned-filters.sliding-toggle > button.assigned-filter-pill.is-all {
+  color: var(--navy) !important;
+}
+.assigned-filters.sliding-toggle > button.assigned-filter-pill.is-assigned {
+  color: #23649e !important;
+}
+.assigned-filters.sliding-toggle > button.assigned-filter-pill.is-in_progress {
+  color: #b57c14 !important;
+}
+.assigned-filters.sliding-toggle > button.assigned-filter-pill.is-completed {
+  color: var(--status-green-fg) !important;
+}
+
+.assigned-filters.sliding-toggle > button.assigned-filter-pill[aria-pressed='false'] {
+  opacity: 0.76;
+}
+.assigned-filters.sliding-toggle > button.assigned-filter-pill[aria-pressed='false']:hover {
+  opacity: 1;
+}
+.assigned-filters.sliding-toggle > button.assigned-filter-pill[aria-pressed='true'] {
+  opacity: 1;
+  font-weight: 750;
+}
+
+/* Sliding toggle thumb adopts the selected filter's exact status border & tint */
+.assigned-filters.sliding-toggle::before {
+  transition:
+    transform var(--motion-panel, 300ms) var(--mint-ease),
+    width var(--motion-panel, 300ms) var(--mint-ease),
+    height var(--motion-panel, 300ms) var(--mint-ease),
+    border-color var(--motion-panel, 300ms) ease,
+    background-color var(--motion-panel, 300ms) ease,
+    box-shadow var(--motion-panel, 300ms) ease,
+    opacity var(--motion-hover, 150ms) ease;
+}
+
+.assigned-filters.sliding-toggle[data-active-filter='all']::before {
+  background: var(--soft-mint);
+  border: 1.5px solid var(--navy);
+  box-shadow: 0 4px 12px rgba(36, 59, 83, 0.12);
+}
+
+.assigned-filters.sliding-toggle[data-active-filter='assigned']::before {
+  background: #edf7fd;
+  border: 1.5px solid #3b82c4;
+  box-shadow: 0 4px 12px rgba(59, 130, 196, 0.16);
+}
+
+.assigned-filters.sliding-toggle[data-active-filter='in_progress']::before {
+  background: #fff9e6;
+  border: 1.5px solid var(--status-yellow-fg);
+  box-shadow: 0 4px 12px rgba(214, 161, 42, 0.18);
+}
+
+.assigned-filters.sliding-toggle[data-active-filter='completed']::before {
+  background: #ecf9f0;
+  border: 1.5px solid var(--status-green-fg);
+  box-shadow: 0 4px 12px rgba(37, 138, 85, 0.18);
+}
+
+/* Staggered slide-in for Assigned Task rows */
+@keyframes assigned-row-slide-in {
+  0% {
+    opacity: 0;
+    transform: translate3d(-22px, 8px, 0);
+  }
+  100% {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.assigned-rows .assigned-row {
+  animation: assigned-row-slide-in 240ms var(--mint-ease)
+    calc(var(--row-i, 0) * 45ms) backwards;
+}
+
+/* Number badges (1. 2. 3.) colored by task status: Blue / Yellow / Green */
+.assigned-row .assigned-number {
+  min-width: 34px;
+  height: 34px;
+  padding: 0 8px;
+  border-radius: 10px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: 800;
+  font-size: 13px;
+  border: 1px solid transparent;
+  transition:
+    background-color var(--motion-hover, 150ms) ease,
+    color var(--motion-hover, 150ms) ease,
+    border-color var(--motion-hover, 150ms) ease;
+}
+
+.assigned-row .assigned-number.st-assigned {
+  background: var(--sky-blue) !important;
+  color: var(--navy) !important;
+  border-color: var(--blue-accent);
+}
+
+.assigned-row .assigned-number.st-in_progress {
+  background: var(--status-yellow-bg) !important;
+  color: #8f6814 !important;
+  border-color: rgba(214, 161, 42, 0.45);
+}
+
+.assigned-row .assigned-number.st-completed {
+  background: var(--status-green-bg) !important;
+  color: var(--status-green-fg) !important;
+  border-color: rgba(37, 138, 85, 0.35);
 }
 
 @media (prefers-reduced-motion: reduce) {
