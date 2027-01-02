@@ -841,7 +841,6 @@ function RoomInterior({ room }: { room: Room }) {
         return (
         <Modal
           title={l('อัปเกรดเป็น Premium Office', 'Upgrade to Premium Office')}
-          wide
           onClose={() => setUpgradeOpen(false)}
         >
           <div className="upgrade-office-modal">
@@ -934,27 +933,6 @@ function RoomInterior({ room }: { room: Room }) {
               </div>
             </div>
 
-            {/* Quota Progress Bar */}
-            <div className="upgrade-quota-bar">
-              <div className="upgrade-quota-text">
-                <Crown size={15} aria-hidden="true" />
-                <span>
-                  {l('โควต้า Premium Office ของคุณ:', 'Your Premium Office quota:')}{' '}
-                  <strong>
-                    {usedPremiumRooms} / {maxPremiumRooms} {l('ห้อง', 'rooms')}
-                  </strong>
-                </span>
-              </div>
-              <div className="upgrade-quota-dots" aria-hidden="true">
-                {Array.from({ length: maxPremiumRooms }, (_, i) => (
-                  <span
-                    key={i}
-                    className={`upgrade-quota-seg ${i < usedPremiumRooms ? 'is-used' : ''}`}
-                  />
-                ))}
-              </div>
-            </div>
-
             {data.plan !== 'gold' && (
               <p className="form-error" role="alert" style={{ margin: 0 }}>
                 {l(
@@ -969,50 +947,73 @@ function RoomInterior({ room }: { room: Room }) {
               </p>
             )}
 
-            <div className="upgrade-office-actions">
-              <button
-                type="button"
-                className="secondary-button"
-                onClick={() => setUpgradeOpen(false)}
-              >
-                {t('cancel')}
-              </button>
-              <button
-                type="button"
-                className="primary-action upgrade-office-cta"
-                onClick={() => {
-                  if (data.plan !== 'gold') {
-                    setUpgradeOpen(false)
-                    setGoldStoreOpen(true)
-                    return
-                  }
-                  const res = upgradeRoomToPremium(room.id)
-                  if (res.ok) {
-                    setUpgradeOpen(false)
-                    return
-                  }
-                  if (res.reason === 'limit_reached') {
-                    setUpgradeError(
-                      l(
-                        'คุณใช้โควต้า Premium Office ครบ 3 ห้องแล้ว',
-                        'You have already used all 3 Premium Office slots.',
-                      ),
-                    )
-                  } else if (res.reason === 'not_gold') {
-                    setUpgradeOpen(false)
-                    setGoldStoreOpen(true)
-                  } else {
-                    setUpgradeError(
-                      l('ไม่สามารถอัปเกรดห้องนี้ได้', 'Could not upgrade this room.'),
-                    )
-                  }
-                }}
-              >
-                <Crown size={16} aria-hidden="true" />
-                {data.plan !== 'gold'
-                  ? l('สมัคร Gold Member', 'Buy Gold Member')
-                  : l('ยืนยันอัปเกรดเป็น Premium', 'Confirm Upgrade')}
-              </button>
+            {/* Single Balanced Footer Row: Quota Pill (Left) + Cancel & Upgrade (Right) */}
+            <div className="upgrade-office-footer">
+              <div className="upgrade-quota-bar">
+                <div className="upgrade-quota-text">
+                  <Crown size={15} aria-hidden="true" />
+                  <span>
+                    {l('โควต้า Premium Office ของคุณ:', 'Your Premium quota:')}{' '}
+                    <strong>
+                      {usedPremiumRooms} / {maxPremiumRooms} {l('ห้อง', 'rooms')}
+                    </strong>
+                  </span>
+                </div>
+                <div className="upgrade-quota-dots" aria-hidden="true">
+                  {Array.from({ length: maxPremiumRooms }, (_, i) => (
+                    <span
+                      key={i}
+                      className={`upgrade-quota-seg ${i < usedPremiumRooms ? 'is-used' : ''}`}
+                    />
+                  ))}
+                </div>
+              </div>
+
+              <div className="upgrade-office-actions">
+                <button
+                  type="button"
+                  className="secondary-button"
+                  onClick={() => setUpgradeOpen(false)}
+                >
+                  {t('cancel')}
+                </button>
+                <button
+                  type="button"
+                  className="primary-action upgrade-office-cta"
+                  onClick={() => {
+                    if (data.plan !== 'gold') {
+                      setUpgradeOpen(false)
+                      setGoldStoreOpen(true)
+                      return
+                    }
+                    const res = upgradeRoomToPremium(room.id)
+                    if (res.ok) {
+                      setUpgradeOpen(false)
+                      return
+                    }
+                    if (res.reason === 'limit_reached') {
+                      setUpgradeError(
+                        l(
+                          'คุณใช้โควต้า Premium Office ครบ 3 ห้องแล้ว',
+                          'You have already used all 3 Premium Office slots.',
+                        ),
+                      )
+                    } else if (res.reason === 'not_gold') {
+                      setUpgradeOpen(false)
+                      setGoldStoreOpen(true)
+                    } else {
+                      setUpgradeError(
+                        l('ไม่สามารถอัปเกรดห้องนี้ได้', 'Could not upgrade this room.'),
+                      )
+                    }
+                  }}
+                >
+                  <Crown size={16} aria-hidden="true" />
+                  {data.plan !== 'gold'
+                    ? l('สมัคร Gold Member', 'Buy Gold Member')
+                    : l('ยืนยันอัปเกรดเป็น Premium', 'Confirm Upgrade')}
+                </button>
+              </div>
             </div>
           </div>
         </Modal>

@@ -1753,9 +1753,17 @@ textarea:focus {
 /* ==========================================================================
    Premium Office Upgrade Showcase Modal
    ========================================================================== */
+.modal-card:has(.upgrade-office-modal) {
+  width: min(720px, calc(100vw - 32px)) !important;
+  max-width: 720px !important;
+  height: auto !important;
+  min-height: 0 !important;
+  padding: 22px 24px !important;
+}
+
 .upgrade-office-modal {
   display: grid;
-  gap: 16px;
+  gap: 18px;
 }
 
 .upgrade-office-hero {
@@ -1819,7 +1827,7 @@ textarea:focus {
 .upgrade-office-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 10px;
+  gap: 12px;
 }
 
 @media (max-width: 600px) {
@@ -1929,36 +1937,45 @@ textarea:focus {
   color: var(--ui-text-muted);
 }
 
-.upgrade-quota-bar {
+.upgrade-office-footer {
   display: flex;
   align-items: center;
   justify-content: space-between;
   flex-wrap: wrap;
+  gap: 12px;
+  padding-top: 6px;
+  border-top: 1px solid var(--ui-border);
+}
+
+.upgrade-quota-bar {
+  display: inline-flex;
+  align-items: center;
   gap: 10px;
-  padding: 11px 14px;
-  border-radius: 13px;
+  padding: 9px 13px;
+  border-radius: 12px;
   background: #fffbeb;
   border: 1px solid var(--status-yellow-bg);
   color: #8f6814;
-  font-size: 13px;
+  font-size: 12.5px;
 }
 
 .upgrade-quota-text {
   display: inline-flex;
   align-items: center;
-  gap: 7px;
+  gap: 6px;
   font-weight: 600;
+  white-space: nowrap;
 }
 
 .upgrade-quota-dots {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
+  gap: 4px;
 }
 
 .upgrade-quota-seg {
-  width: 24px;
-  height: 7px;
+  width: 16px;
+  height: 6px;
   border-radius: 999px;
   background: rgba(214, 161, 42, 0.22);
 }
@@ -1968,11 +1985,11 @@ textarea:focus {
 }
 
 .upgrade-office-actions {
-  display: flex;
+  display: inline-flex;
   align-items: center;
   justify-content: flex-end;
   gap: 10px;
-  padding-top: 2px;
+  margin-left: auto;
 }
 
 .upgrade-office-actions .secondary-button {
