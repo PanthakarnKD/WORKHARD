@@ -842,3 +842,271 @@ html[data-theme='dark'] .theme-option-check {
 html[data-theme='dark'] .theme-swatch-dot {
   border-color: rgba(255, 255, 255, 0.22);
 }
+
+/* ==========================================================================
+   Dark Mode Comprehensive Deep-Fix: Topbar Icons, Sidebar Text, Friends Panel,
+   Room/Mini Calendar, Project Accordions & History Modals
+   ========================================================================== */
+
+/* 1. Topbar Icon Buttons (Bell, Theme, Calendar, Logout, Menu) */
+html[data-theme='dark'] .app-shell .topbar .icon-button,
+html[data-theme='dark'] .app-shell .topbar .menu-button,
+html[data-theme='dark'] .app-shell .topbar .notif-bell-btn,
+html[data-theme='dark'] .app-shell .topbar .topbar-theme-btn,
+html[data-theme='dark'] .app-shell .topbar .topbar-calendar-btn {
+  background: #1b2633 !important;
+  border: 1px solid #2b3c4f !important;
+  color: #e6eff6 !important;
+  box-shadow: none !important;
+}
+
+html[data-theme='dark'] .app-shell .topbar .icon-button:hover,
+html[data-theme='dark'] .app-shell .topbar .menu-button:hover,
+html[data-theme='dark'] .app-shell .topbar .topbar-theme-btn.is-open {
+  background: #243547 !important;
+  border-color: rgba(56, 198, 168, 0.5) !important;
+  color: var(--mint-primary) !important;
+}
+
+/* 2. Sidebar Active Child Text, Online Count, & Collapse Toggle Button */
+html[data-theme='dark'] .app-shell .sidebar nav a.active,
+html[data-theme='dark'] .app-shell .sidebar nav .zone-dropdown a.active,
+html[data-theme='dark'] .app-shell .sidebar nav a.active span,
+html[data-theme='dark'] .app-shell .sidebar nav .zone-dropdown a.active span {
+  color: #ffffff !important;
+}
+
+html[data-theme='dark'] .app-shell .sidebar .profile-stats .online-count,
+html[data-theme='dark'] .app-shell .sidebar .profile-stats .online-count b {
+  color: #6ee7b7 !important;
+}
+
+html[data-theme='dark'] .app-shell .sidebar .sidebar-toggle {
+  background: #182330 !important;
+  border-color: #2c3d51 !important;
+  color: #dcebf5 !important;
+}
+
+html[data-theme='dark'] .app-shell .sidebar .sidebar-toggle:hover {
+  background: #233344 !important;
+  border-color: var(--mint-primary) !important;
+  color: var(--mint-primary) !important;
+}
+
+/* 3. Friends Panel (TeamPanel) */
+html[data-theme='dark'] .team-heading-icon {
+  background: #1c2a38 !important;
+  border: 1px solid #2b3c4f !important;
+  color: #7ccbf0 !important;
+}
+
+html[data-theme='dark'] .team-friend-card {
+  background: #151f2a !important;
+  border-color: #253546 !important;
+}
+
+html[data-theme='dark'] .team-friend-nickname {
+  color: #eef5fb !important;
+}
+
+html[data-theme='dark'] .admin-sync-friends-btn {
+  background: #1b2633 !important;
+  border: 1px solid #2b3c4f !important;
+  color: #dbe8f2 !important;
+}
+
+html[data-theme='dark'] .admin-sync-friends-btn:hover {
+  background: #243547 !important;
+  border-color: var(--mint-primary) !important;
+  color: var(--mint-primary) !important;
+}
+
+html[data-theme='dark'] .friend-status-capsule {
+  background: rgba(124, 203, 240, 0.14) !important;
+  border: 1px solid rgba(124, 203, 240, 0.28) !important;
+  color: #9bd9f7 !important;
+}
+
+html[data-theme='dark'] .friend-status-capsule.status-vacation,
+html[data-theme='dark'] .friend-status-capsule.status-sickLeave,
+html[data-theme='dark'] .friend-status-capsule.status-personalLeave {
+  background: rgba(196, 181, 253, 0.16) !important;
+  border-color: rgba(196, 181, 253, 0.32) !important;
+  color: #ddd6fe !important;
+}
+
+html[data-theme='dark'] .star-toggle-btn {
+  background: #1b2633 !important;
+  border: 1px solid #2b3c4f !important;
+  color: #93aabf !important;
+}
+
+html[data-theme='dark'] .star-toggle-btn:hover,
+html[data-theme='dark'] .star-toggle-btn.is-starred {
+  background: rgba(251, 191, 36, 0.16) !important;
+  border-color: rgba(251, 191, 36, 0.42) !important;
+  color: #fbbf24 !important;
+}
+
+/* 4. Room Calendar & Dashboard MiniCalendar */
+html[data-theme='dark'] .mini-cal-icon-badge {
+  background: #1c2b3a !important;
+  border: 1px solid #2c3f54 !important;
+  color: #7ccbf0 !important;
+}
+
+html[data-theme='dark'] .mini-cal-title h2,
+html[data-theme='dark'] .mini-cal-title h3,
+html[data-theme='dark'] .mini-cal-title strong,
+html[data-theme='dark'] .mini-cal-detail-head h3 {
+  color: #eef5fb !important;
+}
+
+html[data-theme='dark'] .mini-cal-title p,
+html[data-theme='dark'] .mini-cal-title small {
+  color: #93aabf !important;
+}
+
+html[data-theme='dark'] .mini-cal-nav-btn,
+html[data-theme='dark'] .mini-cal-today {
+  background: #1b2633 !important;
+  border: 1px solid #2b3c4f !important;
+  color: #e6eff6 !important;
+}
+
+html[data-theme='dark'] .mini-cal-nav-btn:hover,
+html[data-theme='dark'] .mini-cal-today:hover {
+  background: #243547 !important;
+  border-color: var(--mint-primary) !important;
+  color: var(--mint-primary) !important;
+}
+
+html[data-theme='dark'] .mini-cal-weekday {
+  background: #182330 !important;
+  border-color: #253546 !important;
+  color: #9bb2c7 !important;
+}
+
+html[data-theme='dark'] .mini-cal-weekday.is-weekend {
+  color: #fca5a5 !important;
+}
+
+html[data-theme='dark'] .mini-cal-today-pill {
+  background: rgba(56, 198, 168, 0.16) !important;
+  border: 1px solid rgba(56, 198, 168, 0.34) !important;
+  color: #6ee7ce !important;
+}
+
+html[data-theme='dark'] .mini-cal-empty {
+  background: #1b2633 !important;
+  border: 1px dashed #2d4054 !important;
+  color: #93aabf !important;
+}
+
+html[data-theme='dark'] .mini-cal-leave-box,
+html[data-theme='dark'] .mini-cal-notes-box {
+  border-top-color: #263546 !important;
+}
+
+html[data-theme='dark'] .mini-cal-notes-label {
+  color: #cbd9e6 !important;
+}
+
+html[data-theme='dark'] .legend-chip.green {
+  background: rgba(52, 211, 153, 0.16) !important;
+  border: 1px solid rgba(52, 211, 153, 0.28) !important;
+  color: #6ee7b7 !important;
+}
+
+html[data-theme='dark'] .legend-chip.blue {
+  background: rgba(124, 203, 240, 0.16) !important;
+  border: 1px solid rgba(124, 203, 240, 0.28) !important;
+  color: #93d5f6 !important;
+}
+
+html[data-theme='dark'] .legend-chip.red {
+  background: rgba(248, 113, 113, 0.16) !important;
+  border: 1px solid rgba(248, 113, 113, 0.28) !important;
+  color: #fca5a5 !important;
+}
+
+html[data-theme='dark'] .legend-chip.amber {
+  background: rgba(251, 191, 36, 0.16) !important;
+  border: 1px solid rgba(251, 191, 36, 0.28) !important;
+  color: #fde68a !important;
+}
+
+html[data-theme='dark'] .legend-chip.purple {
+  background: rgba(196, 181, 253, 0.16) !important;
+  border: 1px solid rgba(196, 181, 253, 0.28) !important;
+  color: #ddd6fe !important;
+}
+
+/* 5. Room Projects Accordions, Template Button, Due Pills, & History Modal */
+html[data-theme='dark'] .tpl-trigger-btn {
+  background: #1b2633 !important;
+  border: 1px solid #2b3c4f !important;
+  color: #e6eff6 !important;
+}
+
+html[data-theme='dark'] .tpl-trigger-btn:hover {
+  background: #243547 !important;
+  border-color: var(--mint-primary) !important;
+  color: var(--mint-primary) !important;
+}
+
+html[data-theme='dark'] .proj-accordion-bar {
+  background: transparent !important;
+}
+
+html[data-theme='dark'] .proj-accordion-trigger {
+  color: #eef5fb !important;
+}
+
+html[data-theme='dark'] .proj-accordion-title {
+  color: #f0f6fb !important;
+}
+
+html[data-theme='dark'] .proj-accordion-num {
+  color: #93aabf !important;
+}
+
+html[data-theme='dark'] .proj-card-icon {
+  background: #1d2c3b !important;
+  border: 1px solid #2d4054 !important;
+  color: #7ccbf0 !important;
+}
+
+html[data-theme='dark'] .proj-card-due-pill {
+  background: #1b2633 !important;
+  border: 1px solid #2b3c4f !important;
+  color: #dbe8f2 !important;
+}
+
+html[data-theme='dark'] .proj-card-due-pill b {
+  color: #f0f6fb !important;
+}
+
+html[data-theme='dark'] .proj-accordion-chevron {
+  color: #93aabf !important;
+}
+
+html[data-theme='dark'] .office-tier-badge.is-standard {
+  background: rgba(124, 203, 240, 0.16) !important;
+  border: 1px solid rgba(124, 203, 240, 0.3) !important;
+  color: #93d5f6 !important;
+}
+
+html[data-theme='dark'] .history-tab-btn,
+html[data-theme='dark'] .history-item-card,
+html[data-theme='dark'] .history-step-row {
+  background: #1b2633 !important;
+  border-color: #2b3c4f !important;
+  color: #e6eff6 !important;
+}
+
+html[data-theme='dark'] .history-tab-btn.is-active {
+  background: rgba(56, 198, 168, 0.18) !important;
+  border-color: var(--mint-primary) !important;
+  color: var(--mint-primary) !important;
+}
