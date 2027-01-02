@@ -841,5 +841,73 @@
 .admin-support-actions {
   display: flex;
   flex-wrap: wrap;
+  align-items: center;
   gap: 8px;
+  padding-top: 4px;
+}
+
+.admin-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 36px;
+  padding: 7px 14px;
+  border-radius: 11px;
+  border: 1px solid var(--ui-border, #dcebe7);
+  background: var(--pure-white, #ffffff);
+  color: var(--navy, #243b53);
+  font-size: 13px;
+  font-weight: 650;
+  line-height: 1.2;
+  text-decoration: none;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    background-color var(--motion-hover, 150ms) ease,
+    border-color var(--motion-hover, 150ms) ease,
+    color var(--motion-hover, 150ms) ease,
+    box-shadow var(--motion-hover, 150ms) ease,
+    transform var(--motion-press, 100ms) ease;
+}
+
+.admin-btn:hover:not(:disabled) {
+  background: var(--soft-mint, #e8f8f3);
+  border-color: var(--mint-primary, #adebdc);
+  color: var(--deep-mint, #258f7a);
+}
+
+.admin-btn.gold {
+  background: var(--status-green-bg, #b8e8c8);
+  border-color: rgba(37, 138, 85, 0.28);
+  color: var(--status-green-fg, #258a55);
+}
+
+.admin-btn.gold:hover:not(:disabled) {
+  background: var(--deep-mint, #258f7a);
+  border-color: var(--deep-mint, #258f7a);
+  color: var(--pure-white, #ffffff);
+}
+
+.admin-btn.danger {
+  background: var(--status-red-bg, #ffd0cc);
+  border-color: rgba(217, 83, 79, 0.28);
+  color: var(--status-red-fg, #d9534f);
+}
+
+.admin-btn.danger:hover:not(:disabled) {
+  background: var(--status-red-fg, #d9534f);
+  border-color: var(--status-red-fg, #d9534f);
+  color: var(--pure-white, #ffffff);
+}
+
+.admin-btn:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.admin-load-more {
+  display: flex;
+  justify-content: center;
+  margin-top: 8px;
 }
